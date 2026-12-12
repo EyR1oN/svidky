@@ -29,7 +29,7 @@ async function run(browser) {
     return page;
   }
   const host = await open(1280);
-  await host.getByText('3 000 раундів', { exact: false }).waitFor();
+  await host.getByText('6 000 раундів', { exact: false }).waitFor();
   await shot(host, 'home');
   await click(host, 'setup');
   await host.selectOption('[name=level]', 'X');
@@ -49,7 +49,7 @@ async function run(browser) {
       await shot(p, 'mobile');
       // Only the final two expansion rounds remain for this group.
       await p.evaluate(() => localStorage.setItem('sv2:history',
-        JSON.stringify(Array.from({ length: 2998 }, (_, id) => id))));
+        JSON.stringify(Array.from({ length: 5998 }, (_, id) => id))));
       await click(p, 'entry');
       await p.fill('#code', code.toLowerCase());
       await p.click('#entry button');
@@ -112,7 +112,7 @@ async function run(browser) {
     await p.getByText('Розгадка раунду').waitFor();
   const history = await host.evaluate(() => JSON.parse(localStorage.getItem('sv2:history')));
   assert.equal(history.length, 1);
-  assert.ok([2998, 2999].includes(history[0]));
+  assert.ok([5998, 5999].includes(history[0]));
   await shot(host, 'result');
   await click(host, 'next');
   await pages[3].waitForSelector('.paper');

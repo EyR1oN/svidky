@@ -1,5 +1,10 @@
 import { expansion } from './expansion.mjs';
 import { extraClues } from './extra-clues.mjs';
+import sea from './packs/sea.mjs';
+import castle from './packs/castle.mjs';
+import science from './packs/science.mjs';
+import sports from './packs/sports.mjs';
+import farm from './packs/farm.mjs';
 
 // Rows: answer | first witness | second witness. Each scene is a sighting,
 // not a claim that the person caused the incident or works at this location.
@@ -540,6 +545,17 @@ function randomScene(pools) {
     }
   }
 }
+function appendPairs(pools, count) {
+  for (let n = 0; n < count; n++) {
+    const first = randomScene(pools);
+    let second = randomScene(pools);
+    while (second.some((item, i) => item.label === first[i].label))
+      second = randomScene(pools);
+    const pair = [first, second];
+    pair.pools = pools;
+    catalog.push(pair);
+  }
+}
 for (const [index, world] of worlds.entries()) {
   const [theme, ...rows] = world.split('\n');
   const hints = indirect[index].split('\n');
@@ -552,14 +568,7 @@ for (const [index, world] of worlds.entries()) {
   });
   const pools = [0, 1, 2].map((part) => items.slice(part * third, (part + 1) * third));
   themes.set(theme, pools);
-  for (let n = 0; n < PAIRS_PER_WORLD; n += 1) {
-    const first = randomScene(pools);
-    let second = randomScene(pools);
-    while (second.some((item, idx) => item.label === first[idx].label)) second = randomScene(pools);
-    const pair = [first, second];
-    pair.pools = pools;
-    catalog.push(pair);
-  }
+  appendPairs(pools, PAIRS_PER_WORLD);
 }
 
 // Append only after the original 1,000 IDs have been assigned. Older pairs
@@ -603,6 +612,23 @@ for (const pools of themes.values()) {
     if (extra?.length !== 2) throw Error(`Missing clues: ${item.label}`);
     item.clues.push(...extra);
   }
+}
+
+// Append packs in publication order: history stores the position of each pair.
+for (const pack of [sea, castle, science, sports, farm]) {
+  const { theme } = pack;
+  const pools = ['people', 'places', 'events'].map(category =>
+    Object.entries(pack[category]).flatMap(([group, rows]) =>
+      rows.split('\n').map(row => {
+        const [label, ...clues] = row.split('|');
+        if (!label || clues.length !== 5 || clues.some(c => !c.trim()))
+          throw Error(`Invalid row: ${theme} / ${label}`);
+        return { theme, label, clues, group: `${theme}:${category}:${group}` };
+      }),
+    ),
+  );
+  if (pools.some(pool => pool.length !== 20)) throw Error(`Incomplete pack: ${theme}`);
+  appendPairs(pools, 600);
 }
 
 export function shuffle(list) {

@@ -18,22 +18,45 @@ test('original package numbers remain stable and expanded cases are fresh', () =
     'e61c540c25dfdbf8c220afae16bf496cfe7ba3e8ec8505ac6f7aa716960205d4');
   assert.equal(signature(labels.slice(1000, 3000)),
     '2c2646ae34f0d94c5f43806c74a6e3803a38e2b6f41a94a7440b052cc727bad9');
+  assert.equal(signature(labels.slice(3000, 6000)),
+    '60a986b09cf6b618e0bb151d1615843eccd4607774e706f4d03bf96736591f93');
   const old = new Set(original.flat(2));
   for (const side of catalog.slice(1000).flat())
     assert.ok(side.filter(x => !old.has(x.label)).length >= 2);
   for (const i of [0, 1, 2])
-    assert.equal(new Set(catalog.flat().map(side => side[i].label)).size, 100);
+    assert.equal(new Set(catalog.flat().map(side => side[i].label)).size, 200);
   const items = [...new Set(catalog.flat(2))];
-  assert.equal(new Set(items.flatMap(item => item.clues)).size, 1500);
+  assert.equal(new Set(items.map(item => item.label)).size, 600);
+  assert.equal(new Set(items.flatMap(item => item.clues)).size, 3000);
   const themes = new Set(items.map(item => item.theme));
-  assert.equal(themes.size, 5);
+  assert.equal(themes.size, 10);
   for (const theme of themes)
     assert.equal(catalog.filter(pair => pair[0][0].theme === theme).length, 600);
 });
 
-test('3000 distinct pairs, solvable choices, no repeated individual case', () => {
+test('new themes deal all 15 clues and close expert choices for both teams', () => {
+  const excluded = new Set(catalog.keys());
+  for (let id = 3000; id < 6000; id += 600) {
+    excluded.delete(id);
+    const drawn = draw('X', excluded, [15, 15]);
+    excluded.add(id);
+    const pair = catalog[id];
+    for (const side of drawn.sides) {
+      const scene = pair.find(items => items[0].label === side.key[0]);
+      assert.deepEqual(new Set(side.clues), new Set(scene.flatMap(item => item.clues)));
+      side.options.forEach((opts, i) => {
+        const related = pair.pools[i].filter(item => item.group === scene[i].group);
+        assert.equal(new Set(opts).size, 6);
+        assert.ok(opts.includes(scene[i].label));
+        assert.ok(opts.every(label => related.some(item => item.label === label)));
+      });
+    }
+  }
+});
+
+test('6000 distinct pairs, solvable choices, no repeated individual case', () => {
   const unique = new Set();
-  assert.equal(catalog.length, 3000);
+  assert.equal(catalog.length, 6000);
   for (const pair of catalog) {
     const clues = new Set();
     for (const i of [0, 1, 2]) {
@@ -52,10 +75,10 @@ test('3000 distinct pairs, solvable choices, no repeated individual case', () =>
       }
     }
   }
-  assert.equal(unique.size, 6000);
+  assert.equal(unique.size, 12000);
   for (const level of Object.keys(rules)) {
     const last = draw(level, new Set(catalog.slice(0, -1).map((_, i) => i)));
-    assert.equal(last.id, 2999);
+    assert.equal(last.id, 5999);
     for (const side of last.sides)
       side.options.forEach((opts, i) => {
         assert.equal(new Set(opts).size, rules[level].choices);
