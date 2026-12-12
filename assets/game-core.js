@@ -202,11 +202,31 @@
     });
   }
 
-  function generateRound(codeLike, round, data) {
+  function validRoster(roster) {
+    if (!roster || !Array.isArray(roster.A) || !Array.isArray(roster.B)) return null;
+    var seen = new Set();
+    var out = {};
+    var ids = ['A', 'B'];
+    for (var i = 0; i < ids.length; i += 1) {
+      var list = roster[ids[i]];
+      if (list.length < 1) return null;
+      var clean = [];
+      for (var j = 0; j < list.length; j += 1) {
+        var seat = Math.trunc(Number(list[j]));
+        if (!Number.isFinite(seat) || seat < 1 || seat > 12 || seen.has(seat)) return null;
+        seen.add(seat);
+        clean.push(seat);
+      }
+      out[ids[i]] = clean.sort(function (a, b) { return a - b; });
+    }
+    return out;
+  }
+
+  function generateRound(codeLike, round, data, rosterOverride) {
     var codeObj = typeof codeLike === 'string' ? parseCode(codeLike) : codeLike;
     var roundNo = Math.max(1, Math.trunc(Number(round) || 1));
     var difficultyKey = codeObj.difficulty;
-    var teams = teamsFor(codeObj.players);
+    var teams = validRoster(rosterOverride) || teamsFor(codeObj.players);
     var activeTeam = activeTeamForRound(roundNo);
     var activeSeats = teams[activeTeam.id];
 

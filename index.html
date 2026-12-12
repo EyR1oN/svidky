@@ -157,19 +157,15 @@
             <button class="btn btn-ghost" type="button" id="resetAllBtn">Скинути все — з чистого аркуша</button>
           </div>
         </div>
-        <p class="hint"><strong>Найпростіший шлях:</strong> надішли посилання вище в Discord — на телефонах одразу будуть ваші назви команд, код і підказка обрати місце. Код словами — запасний варіант, тоді назви команд телефон не знатиме.</p>
+        <p class="hint"><strong>Найпростіший шлях:</strong> надішли посилання вище в Discord або покажи QR нижче — на телефонах одразу будуть ваші назви команд, і лишиться тільки ввести нік та обрати команду.</p>
         <div class="presence-box">
           <div class="presence-head">
             <div>
-              <span class="field-label">Хто вже зайшов?</span>
+              <span class="field-label">Хто вже в кімнаті</span>
               <strong id="presenceCount" class="presence-count" role="status">0 з 6 тут</strong>
             </div>
-            <div class="presence-actions">
-              <button class="btn btn-secondary btn-small" type="button" id="markAllPresentBtn">Всі тут</button>
-              <button class="btn btn-ghost btn-small" type="button" id="clearPresentBtn">Скинути</button>
-            </div>
           </div>
-          <small class="hint">Без сервера телефон не може сам сказати твоєму браузеру «я зайшов». Гравець каже в Discord «я зайшов, місце N» — тицяй його місце нижче.</small>
+          <small class="hint">Гравці з'являються тут самі, щойно зайдуть за посиланням. Нічого відмічати вручну не треба.</small>
         </div>
         <div id="lobbyBox" class="lobby-box" hidden>
           <div>
@@ -182,7 +178,8 @@
           <div id="inviteQr" class="invite-qr" aria-label="QR-код запрошення"></div>
           <small class="hint">Хтось із друзів на іншому телефоні? Хай сканує QR камерою — одразу потрапить у гру та введе свій нік.</small>
         </div>
-        <div id="seatMap" class="seat-map" aria-label="Місця гравців"></div>
+        <p class="hint roster-hint" id="rosterHint" hidden></p>
+        <div id="seatMap" class="seat-map roster-map" aria-label="Склад команд"></div>
         <p class="copy-ok" id="copyOk" role="status" aria-live="polite"></p>
       </div>
 
@@ -302,8 +299,19 @@
               <span class="sr-only">Твій нік</span>
               <input id="playerNickInput" class="input input-nick" type="text" maxlength="24" autocomplete="nickname"
                      autocapitalize="words" spellcheck="false" placeholder="Напр., Оля">
-              <small class="hint">Нік видно ведучому й команді. Місце й команду гра видасть сама — обирати нічого не треба.</small>
+              <small class="hint">Нік видно ведучому й команді. Місце гра видасть сама.</small>
             </label>
+            <p class="join-step"><strong>Крок 2.</strong> За кого граєш?</p>
+            <div id="teamChoice" class="team-choice" role="radiogroup" aria-label="Вибір команди">
+              <button type="button" class="team-choice-btn team-A is-selected" data-team-choice="A" role="radio" aria-checked="true">
+                <strong id="teamChoiceAName">Команда А</strong><small id="teamChoiceACount">місць вистачає</small>
+              </button>
+              <button type="button" class="team-choice-btn team-B" data-team-choice="B" role="radio" aria-checked="false">
+                <strong id="teamChoiceBName">Команда Б</strong><small id="teamChoiceBCount">місць вистачає</small>
+              </button>
+            </div>
+            <small class="hint">Не сподобається склад — ведучий зможе переставити тебе в іншу команду вже в лобі.</small>
+            <button class="btn btn-ghost btn-small" type="button" id="showManualBtn">Немає з'єднання? Увійти вручну кодом</button>
           </div>
           <div id="manualJoinFields">
             <p class="join-step"><strong>Крок 1.</strong> Код кімнати від ведучого</p>
@@ -357,12 +365,6 @@
                 <button type="button" class="step-btn" id="roundPlusBtn" aria-label="Раунд більший">+</button>
               </div>
               <small class="hint" id="roundSyncHint">Ведучий оголошує номер раунду вголос. Якщо збився — поправ тут, уламки перерахуються на телефоні.</small>
-            </div>
-            <button class="btn btn-primary btn-block" type="button" id="imHereBtn">Я тут — скажи ведучому в Discord</button>
-            <div id="imHereOverlay" class="im-here-overlay" hidden role="status">
-              <span class="im-here-seat" id="imHereSeat">Місце 1</span>
-              <span class="im-here-team" id="imHereTeam">Команда А</span>
-              <small>Скажи в Discord: «Я зайшов, я на місці <b id="imHereSeat2">1</b>». Ведучий відмітить тебе на табло.</small>
             </div>
             <button class="btn btn-ghost btn-small" type="button" id="exitPlayerBtn">Вийти / змінити місце</button>
           </div>

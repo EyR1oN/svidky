@@ -45,6 +45,7 @@
     if (opts.playerToken) url.searchParams.set('ptok', opts.playerToken);
     if (opts.seat) url.searchParams.set('seat', String(opts.seat));
     if (opts.nick) url.searchParams.set('nick', String(opts.nick).slice(0, 24));
+    if (opts.team === 'A' || opts.team === 'B') url.searchParams.set('team', opts.team);
     if (opts.players) url.searchParams.set('players', String(opts.players));
 
     var socket = null;
@@ -53,6 +54,7 @@
     var retryTimer = null;
     var latestState = null;
     var latestPlayerMsg = null;
+    var pendingRaw = [];
 
     function send(obj) {
       if (socket && socket.readyState === 1) {
@@ -73,6 +75,8 @@
         if (onStatus) onStatus(true);
         if (latestState) send(latestState);
         if (latestPlayerMsg) send(latestPlayerMsg);
+        pendingRaw.forEach(send);
+        pendingRaw = [];
       };
       socket.onmessage = function (event) {
         try {
@@ -95,6 +99,11 @@
         if (!payload) return;
         latestState = { type: 'state', payload: payload };
         send(latestState);
+      },
+      publishRaw: function (msg) {
+        if (!msg) return;
+        if (socket && socket.readyState === 1) send(msg);
+        else pendingRaw.push(msg);
       },
       publishPlayer: function (msg) {
         if (!msg) return;

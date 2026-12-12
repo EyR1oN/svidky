@@ -169,4 +169,28 @@ const noLive = core.parsePlayerLink('?code=7319-6M3');
 assert.equal(noLive.room, null);
 assert.equal(noLive.playerToken, null);
 
+// --- явний склад команд: місця не зобов'язані йти підряд ---------------------
+const rosterRound = core.generateRound(
+  { seed: 7319, players: 4, difficulty: 'M' },
+  1,
+  DATA,
+  { A: [2, 5], B: [1, 4, 6] },
+);
+assert.deepEqual(rosterRound.teams, { A: [2, 5], B: [1, 4, 6] });
+assert.equal(rosterRound.activeTeam.id, 'A');
+for (const seat of [2, 5]) {
+  assert.ok((rosterRound.fragmentsBySeat[seat] || []).length >= 1, `roster seat ${seat} must hold a fragment`);
+}
+for (const seat of [1, 4, 6]) {
+  assert.equal(rosterRound.fragmentsBySeat[seat], undefined, `listening seat ${seat} must hold nothing`);
+}
+const rosterRound2 = core.generateRound(
+  { seed: 7319, players: 4, difficulty: 'M' },
+  2,
+  DATA,
+  { A: [2, 5], B: [1, 4, 6] },
+);
+assert.ok((rosterRound2.fragmentsBySeat[1] || []).length >= 1, 'round 2 deals to team B roster seats');
+assert.equal(rosterRound2.fragmentsBySeat[2], undefined, 'round 2 team A seat only listens');
+
 console.log(`core.test.js OK — distinct sampled cases: ${triples.size}, sample code: ${code}`);
