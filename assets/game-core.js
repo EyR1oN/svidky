@@ -262,11 +262,13 @@
     };
   }
 
+  var SESSION_PHASES = ['distribute', 'interrogate', 'guessing', 'result'];
+
   function cleanTeamName(value) {
     return String(value == null ? '' : value).trim().slice(0, 32);
   }
 
-  function buildPlayerLink(baseUrl, codeObj, teamNames, seat) {
+  function buildPlayerLink(baseUrl, codeObj, teamNames, seat, options) {
     var url = new URL(baseUrl);
     url.search = '';
     url.hash = '';
@@ -275,6 +277,8 @@
     if (teamNames && cleanTeamName(teamNames.A)) url.searchParams.set('a', cleanTeamName(teamNames.A));
     if (teamNames && cleanTeamName(teamNames.B)) url.searchParams.set('b', cleanTeamName(teamNames.B));
     if (seat) url.searchParams.set('seat', String(Math.trunc(Number(seat))));
+    var phase = options && options.phase;
+    if (SESSION_PHASES.indexOf(phase) !== -1) url.searchParams.set('phase', phase);
     return url.toString();
   }
 
@@ -286,6 +290,7 @@
       try { codeObj = parseCode(rawCode); } catch (e) { codeObj = null; }
     }
     var seat = Number(params.get('seat'));
+    var phase = params.get('phase');
     return {
       codeObj: codeObj,
       teamNames: {
@@ -293,6 +298,7 @@
         B: cleanTeamName(params.get('b')),
       },
       seat: Number.isInteger(seat) && seat >= 1 && seat <= 12 ? seat : null,
+      phase: SESSION_PHASES.indexOf(phase) !== -1 ? phase : null,
     };
   }
 
@@ -311,6 +317,7 @@
     generateRound: generateRound,
     buildPlayerLink: buildPlayerLink,
     parsePlayerLink: parsePlayerLink,
+    SESSION_PHASES: SESSION_PHASES,
   };
 
   global.SVIDKY_CORE = api;

@@ -149,4 +149,13 @@ const badCode = core.parsePlayerLink('?code=0000-0Z0&a=Сині');
 assert.equal(badCode.codeObj, null, 'broken code in link is ignored, not fatal');
 assert.equal(badCode.teamNames.A, 'Сині');
 
+// --- фаза ведучого їде у посиланні: телефони підхоплюють темп ведучого -------
+assert.deepEqual(core.SESSION_PHASES, ['distribute', 'interrogate', 'guessing', 'result']);
+const phaseLink = core.buildPlayerLink('https://eyr1on.github.io/svidky/', { seed: 7319, players: 6, difficulty: 'M' }, { A: 'Сині', B: 'Червоні' }, null, { phase: 'interrogate' });
+const parsedPhase = core.parsePlayerLink(new URL(phaseLink).search);
+assert.equal(parsedPhase.phase, 'interrogate');
+assert.equal(core.parsePlayerLink('?code=7319-6M3').phase, null);
+assert.equal(core.parsePlayerLink('?code=7319-6M3&phase=bogus').phase, null, 'unknown phase in link is ignored');
+assert.equal(core.parsePlayerLink('?code=7319-6M3&phase=result').phase, 'result');
+
 console.log(`core.test.js OK — distinct sampled cases: ${triples.size}, sample code: ${code}`);

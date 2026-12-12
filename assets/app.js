@@ -463,6 +463,11 @@
     var round = currentHostRound();
     resetTimer(round ? round.settings.timeSeconds : 90);
   });
+  $('timerExtendBtn').addEventListener('click', function () {
+    if (timer.running) timer.endAt += 30000;
+    else timer.remaining += 30;
+    renderTimer();
+  });
 
   $('factForm').addEventListener('submit', function (event) {
     event.preventDefault();
@@ -546,7 +551,7 @@
     var base = new URL(location.href);
     base.search = '';
     base.hash = '';
-    var link = CORE.buildPlayerLink(base.toString(), host.codeObj, host.teamNames);
+    var link = CORE.buildPlayerLink(base.toString(), host.codeObj, host.teamNames, null, { phase: host.phase });
     copyText(
       'Гру «СВІДКИ» запускаємо в Discord!\n1) Відкрий це посилання на телефоні: ' + link + '\n2) Код і назви команд уже в ньому — лишається обрати своє місце (підкаже ведучий на табло)\n3) Скажи в Discord: «Зайшов, місце N» — ведучий відмітить тебе.\nТвій уламок з’явиться на телефоні сам.',
       'Посилання для гравців скопійовано — у ньому вже є код і назви команд.'
@@ -556,12 +561,14 @@
   /* ================= ГРАВЕЦЬ ================= */
   var player = loadJSON(PLAYER_KEY, {
     codeStr: '', codeObj: null, seat: null, selectedSeat: null, round: 1,
-    peeks: {}, opened: {}, notes: '', revealedRound: null,
+    peeks: {}, opened: {}, notes: '', revealedRound: null, phase: 'distribute',
     teamNames: { A: 'Команда А', B: 'Команда Б' },
   });
   if (!player.teamNames || (!player.teamNames.A && !player.teamNames.B)) {
     player.teamNames = { A: 'Команда А', B: 'Команда Б' };
   }
+  if (CORE.SESSION_PHASES.indexOf(player.phase) === -1) player.phase = 'distribute';
+  var pendingInvitePhase = null;
   var fragIndex = 0;
   var viewing = null; // {index, until, totalMs}
 
@@ -628,6 +635,9 @@
     player.codeObj = parsed;
     player.codeStr = CORE.makeCode(parsed);
     player.seat = Number(player.selectedSeat);
+    if (pendingInvitePhase) player.phase = pendingInvitePhase;
+    else if (!sameCode) player.phase = 'distribute';
+    pendingInvitePhase = null;
     if (!sameCode) { player.round = 1; player.peeks = {}; player.opened = {}; player.revealedRound = null; }
     viewing = null;
     fragIndex = 0;
@@ -697,7 +707,13 @@
     $('myRoundOut').textContent = String(player.round);
     if (document.activeElement !== $('playerNotes')) $('playerNotes').value = player.notes || '';
 
-    if (player.revealedRound !== player.round) $('revealPanel').hidden = true;
+    document.querySelectorAll('#phasePicker .phase-pick-btn').forEach(function (btn) {
+      var activePhase = btn.dataset.playerPhase === player.phase;
+      btn.classList.toggle('is-selected', activePhase);
+      btn.setAttribute('aria-checked', activePhase ? 'true' : 'false');
+    });
+    if (player.phase !== 'result' && player.revealedRound !== player.round) $('revealPanel').hidden = true;
+    if (player.phase === 'result' && player.revealedRound !== player.round) renderReveal();
     var isActive = round.activeTeam.id === team.id;
     $('listenerState').hidden = isActive;
     $('witnessState').hidden = !isActive;
@@ -727,10 +743,10 @@
 
     var frag = fragments[fragIndex];
     var isViewingThis = viewing && viewing.index === fragIndex;
-    var alreadySeen = openedList(round.round).indexOf(fragIndex) !== -1;
+    var alreadySeen = player.phase !== 'distribute' || openedList(round.round).indexOf(fragIndex) !== -1;
     $('fragmentEmpty').hidden = Boolean(isViewingThis || alreadySeen);
     $('fragmentViewer').hidden = !isViewingThis;
-    $('fragmentHidden').hidden = Boolean(isViewingThis || !alreadySeen);
+    $('fragmentHidden').hidden = Boolean(isViewingThis || !alreadySeen || player.phase === 'result');
 
     if (isViewingThis && frag) {
       $('fragSlot').textContent = frag.slotLabel;
@@ -759,8 +775,20 @@
   $('peekBtn').addEventListener('click', function () { startViewing(fragIndex, true); });
   $('openAgainBtn').addEventListener('click', function () { startViewing(fragIndex, true); });
 
+  function setPlayerPhase(phase) {
+    if (CORE.SESSION_PHASES.indexOf(phase) === -1 || player.phase === phase) return;
+    if (phase !== 'distribute') stopViewing();
+    player.phase = phase;
+    savePlayer();
+    renderPlayer();
+  }
+  document.querySelectorAll('#phasePicker .phase-pick-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () { setPlayerPhase(btn.dataset.playerPhase); });
+  });
+
   function changeRound(delta) {
     stopViewing();
+    player.phase = 'distribute';
     player.round = clamp(player.round + delta, 1, 999);
     fragIndex = 0;
     savePlayer();
@@ -778,7 +806,7 @@
     notesTimer = window.setTimeout(function () { $('notesSaved').textContent = 'Зберігається тільки на цьому телефоні.'; }, 1800);
   });
 
-  $('revealBtn').addEventListener('click', function () {
+  function renderReveal() {
     var round = playerRound();
     if (!round) return;
     player.revealedRound = round.round;
@@ -794,7 +822,8 @@
         }).join('')
       : '<figure>У цьому раунді тобі уламок не діставався — ти слухав і ловив перехоплення.</figure>';
     $('revealPanel').hidden = false;
-  });
+  }
+  $('revealBtn').addEventListener('click', renderReveal);
 
   $('imHereBtn').addEventListener('click', function () {
     var overlay = $('imHereOverlay');
@@ -803,6 +832,7 @@
 
   $('exitPlayerBtn').addEventListener('click', function () {
     player.seat = null;
+    player.phase = 'distribute';
     viewing = null;
     $('imHereOverlay').hidden = true;
     savePlayer();
@@ -844,6 +874,7 @@
   if (invite.teamNames.A) player.teamNames.A = invite.teamNames.A;
   if (invite.teamNames.B) player.teamNames.B = invite.teamNames.B;
   if (invite.teamNames.A || invite.teamNames.B) savePlayer();
+  pendingInvitePhase = invite.phase || null;
   if (invite.codeObj) {
     $('playerCodeInput').value = CORE.makeCode(invite.codeObj);
     player.selectedSeat = invite.seat || player.selectedSeat;

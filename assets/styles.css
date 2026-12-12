@@ -239,6 +239,26 @@ body {
 .seat-names .input { min-height: 44px; padding: .5rem .7rem; }
 
 .field-wide { grid-column: 1 / -1; }
+.host-led-note {
+  margin: 0 0 1.1rem; padding: 1rem;
+  border: 1px solid rgba(79,209,181,.45); border-radius: 15px;
+  background: rgba(79,209,181,.07); line-height: 1.55; color: var(--muted);
+}
+.host-led-note strong { color: var(--text); }
+.player-phase { margin-bottom: 1.2rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--line); }
+.phase-picker { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.phase-pick-btn {
+  min-height: 52px; display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  border-radius: 13px; border: 1px solid var(--line-strong);
+  background: rgba(8,14,28,.65); color: var(--muted);
+  font: inherit; font-weight: 800; cursor: pointer; touch-action: manipulation;
+}
+.phase-pick-btn span {
+  width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%;
+  background: rgba(148,178,226,.15); font-size: .8rem;
+}
+.phase-pick-btn.is-selected { color: #231703; background: linear-gradient(145deg, var(--amber-2), var(--amber)); border-color: transparent; }
+.phase-pick-btn.is-selected span { background: rgba(0,0,0,.18); color: #231703; }
 .advanced-box { margin: 0 0 1.1rem; padding: .9rem 1rem; border: 1px dashed var(--line-strong); border-radius: 15px; }
 .advanced-box summary, .panel summary { cursor: pointer; font-weight: 800; font-size: 1.05rem; }
 .advanced-box summary:hover, .panel summary:hover { color: var(--amber-2); }
