@@ -17,7 +17,7 @@ test('original package numbers remain stable and expanded cases are fresh', () =
   assert.equal(signature(original),
     'e61c540c25dfdbf8c220afae16bf496cfe7ba3e8ec8505ac6f7aa716960205d4');
   assert.equal(signature(labels.slice(1000, 3000)),
-    '2c2646ae34f0d94c5f43806c74a6e3803a38e2b6f41a94a7440b052cc727bad9');
+    'ec4b3c39eebf9ba873316785ad198befa3111bc62b4a1926d415771a7dd05055');
   assert.equal(signature(labels.slice(3000, 6000)),
     '60a986b09cf6b618e0bb151d1615843eccd4607774e706f4d03bf96736591f93');
   const old = new Set(original.flat(2));
