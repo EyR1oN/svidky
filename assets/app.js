@@ -38,6 +38,7 @@
 
   /* ---------------- навігація ---------------- */
   function showView(name) {
+    document.body.dataset.view = name;
     $('homeView').hidden = name !== 'home';
     $('hostView').hidden = name !== 'host';
     $('playerView').hidden = name !== 'player';
@@ -273,8 +274,15 @@
     $('scoreNameB').textContent = teamName('B');
     $('scoreA').textContent = String(host.scores.A);
     $('scoreB').textContent = String(host.scores.B);
-    $('scoreSeatsA').textContent = 'місця ' + round.teams.A.join(', ');
-    $('scoreSeatsB').textContent = 'місця ' + round.teams.B.join(', ');
+    function rosterNames(teamId) {
+      var seats = (host.rosterTeams && host.rosterTeams[teamId]) || round.teams[teamId];
+      return seats.map(function (seat) {
+        var entry = hostLivePresence[seat];
+        return entry && entry.nick ? entry.nick : ('Місце ' + seat);
+      }).join(', ');
+    }
+    $('scoreSeatsA').textContent = rosterNames('A');
+    $('scoreSeatsB').textContent = rosterNames('B');
     $('roundOut').textContent = String(host.round);
     $('activeTeamOut').textContent = 'Ходить: ' + teamName(round.activeTeam.id);
 
@@ -368,6 +376,14 @@
       primaryPhaseBtn.disabled = true;
     }
     $('backToDistributeBtn').hidden = host.phase === 'distribute' || host.phase === 'lobby';
+
+    var readyEl = $('readyStatusOut');
+    if (host.phase === 'lobby') readyEl.textContent = 'Лобі — чекаємо гравців';
+    else if (host.phase === 'distribute') readyEl.textContent = 'Готові до допиту: ' + readyCount + ' з ' + activeRoster.length;
+    else if (host.phase === 'interrogate') readyEl.textContent = 'Допит триває';
+    else if (host.phase === 'guessing') readyEl.textContent = 'Приймаємо відповіді команди «' + teamName(round.activeTeam.id) + '»';
+    else readyEl.textContent = 'Раунд завершено';
+    $('gotoPlayBtn').hidden = !host.started;
 
     document.querySelectorAll('#phaseSteps li').forEach(function (li) {
       var idx = PHASES.indexOf(li.dataset.phase);
@@ -1216,8 +1232,9 @@
     $('mySeatOrb').textContent = String(player.seat);
     $('mySeatOrb').className = 'seat-orb team-' + team.id;
     $('myIdentityTitle').textContent = (player.nick ? player.nick + ' · ' : '') + 'Місце ' + player.seat + ' · ' + (player.teamNames[team.id] || (team.id === 'A' ? 'Команда А' : 'Команда Б'));
-    $('myIdentitySub').textContent = 'Код ' + player.codeStr + ' · ' + player.codeObj.players + ' гравців · ' + round.settings.label +
-      (playerSyncLive ? " · живе з'єднання з ведучим" : ' · ручний режим');
+    $('myIdentitySub').textContent = (playerSyncLive
+      ? player.codeObj.players + ' гравців · ' + round.settings.label + " · живе з'єднання з ведучим"
+      : 'Код ' + player.codeStr + ' · ' + player.codeObj.players + ' гравців · ' + round.settings.label + ' · ручний режим');
     $('myRoundOut').textContent = String(player.round);
     $('roundMinusBtn').disabled = playerSyncLive;
     $('roundPlusBtn').disabled = playerSyncLive;
@@ -1259,6 +1276,7 @@
       var otherTeam = team.id === 'B' ? 'A' : 'B';
       $('switchTeamBtn').textContent = 'Перейти в «' + (player.teamNames[otherTeam] || otherTeam) + '»';
     }
+    $('revealCard').hidden = playerSyncLive && player.phase !== 'result';
     if (player.phase !== 'result' && player.revealedRound !== player.round) $('revealPanel').hidden = true;
     if (player.phase === 'result' && player.revealedRound !== player.round) renderReveal();
     var isActive = round.activeTeam.id === team.id;
@@ -1314,8 +1332,10 @@
     $('readyBtnText').textContent = isReady
       ? 'Готово ✓ — натиснути, щоб скасувати'
       : (allOpened ? "Я запам'ятав — готовий" : 'Спершу відкрий усі уламки');
-    $('readyHint').hidden = allOpened;
-    $('readyDone').hidden = !isReady;
+    var showReady = player.phase === 'distribute' || player.phase === 'interrogate';
+    $('readyBtn').hidden = !showReady;
+    $('readyHint').hidden = !showReady || allOpened;
+    $('readyDone').hidden = !showReady || !isReady;
     if (isReady) $('readyDone').textContent = 'Готово ✓ Скажи ведучому в Discord: «місце ' + player.seat + ' готовий». Допит почнеться, коли він почує всіх.';
   }
 

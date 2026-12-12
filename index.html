@@ -20,8 +20,8 @@
     </button>
     <nav class="topnav" aria-label="Основна навігація">
       <button class="btn btn-ghost" type="button" id="howOpenBtn">Як грати</button>
-      <button class="btn btn-ghost" type="button" data-show-view="host">Ведучий</button>
-      <button class="btn btn-primary btn-small" type="button" data-show-view="player">Я гравець</button>
+      <button class="btn btn-ghost nav-role" type="button" data-show-view="host">Ведучий</button>
+      <button class="btn btn-primary btn-small nav-role" type="button" data-show-view="player">Я гравець</button>
     </nav>
   </header>
 
@@ -54,8 +54,8 @@
 
       <ol class="steps">
         <li><span>1</span><div><strong>Ведучий створює гру</strong><p>Обирає кількість гравців і складність, називає код кімнати в Discord.</p></div></li>
-        <li><span>2</span><div><strong>Кожен заходить зі свого телефону</strong><p>Код + номер свого місця — телефон сам видає команду й уламок. Нічого нікуди синхронізувати не треба.</p></div></li>
-        <li><span>3</span><div><strong>Допит голосом</strong><p>Активна команда ставить питання, свідки відповідають по пам'яті. Суперники мовчки слухають і можуть перехопити очки.</p></div></li>
+        <li><span>2</span><div><strong>Кожен заходить зі свого телефону</strong><p>За QR або посиланням: нік + вибір команди — місце гра видає сама.</p></div></li>
+        <li><span>3</span><div><strong>Ведучий веде гру</strong><p>Фази змінюються кнопками на табло ведучого й самі доходять до телефонів. Суперники слухають мовчки і можуть перехопити очки.</p></div></li>
       </ol>
 
       <div class="diff-preview" aria-label="Рівні складності">
@@ -77,24 +77,13 @@
         <h3>Нова гра</h3>
         <div class="setup-grid">
           <div class="field">
-            <span class="field-label" id="playersLabel">Скільки вас у голосовому каналі?</span>
+            <span class="field-label" id="playersLabel">Скільки місць у гравців</span>
             <div class="stepper" role="group" aria-labelledby="playersLabel">
               <button type="button" class="step-btn" id="playersMinus" aria-label="Менше гравців">−</button>
               <output id="playerCountOut" for="playersMinus playersPlus">6</output>
               <button type="button" class="step-btn" id="playersPlus" aria-label="Більше гравців">+</button>
             </div>
             <small class="hint">Можна від 4 до 12. Точна кількість наперед не потрібна — беремо тих, хто зараз у каналі.</small>
-          </div>
-
-          <div class="field">
-            <span class="field-label">Цільові очки</span>
-            <select id="targetScore" class="select">
-              <option value="12" selected>До 12 очок</option>
-              <option value="18">До 18 очок</option>
-              <option value="24">До 24 очок</option>
-              <option value="0">Безлімітно — скільки хочемо грати</option>
-            </select>
-            <small class="hint">Повна відповідь на всі три місця = 6 очок.</small>
           </div>
 
           <label class="field field-wide">
@@ -128,6 +117,20 @@
           </div>
         </fieldset>
 
+        <details class="advanced-box">
+          <summary>Цільові очки (необов'язково)</summary>
+          <div class="field">
+            <span class="field-label">Цільові очки</span>
+            <select id="targetScore" class="select">
+              <option value="12" selected>До 12 очок</option>
+              <option value="18">До 18 очок</option>
+              <option value="24">До 24 очок</option>
+              <option value="0">Безлімітно — скільки хочемо грати</option>
+            </select>
+            <small class="hint">Повна відповідь на всі три місця = 6 очок.</small>
+          </div>
+        </details>
+
         <p class="host-led-note">
           <strong>Темп гри контролює ведучий.</strong>
           Фази змінюються тільки твоєю кнопкою: допит можна зупинити, подовжити або повернути назад.
@@ -151,13 +154,21 @@
           </div>
           <div class="code-actions">
             <button class="btn btn-primary" type="button" id="copyInviteBtn">Скопіювати посилання для гравців</button>
-            <button class="btn btn-secondary" type="button" id="copyCodeBtn">Тільки код — словами</button>
             <button class="btn btn-ghost" type="button" id="gotoPlayBtn">Перейти до табло гри ↓</button>
-            <button class="btn btn-ghost" type="button" id="editSetupBtn">Змінити склад / новий код</button>
-            <button class="btn btn-ghost" type="button" id="resetAllBtn">Скинути все — з чистого аркуша</button>
+            <details class="advanced-actions">
+              <summary>Ще: код словами, налаштування, скидання</summary>
+              <button class="btn btn-secondary" type="button" id="copyCodeBtn">Тільки код — словами</button>
+              <button class="btn btn-ghost" type="button" id="editSetupBtn">Змінити склад / новий код</button>
+              <button class="btn btn-ghost btn-danger" type="button" id="resetAllBtn">Скинути все — з чистого аркуша</button>
+            </details>
           </div>
         </div>
         <p class="hint"><strong>Найпростіший шлях:</strong> надішли посилання вище в Discord або покажи QR нижче — на телефонах одразу будуть ваші назви команд, і лишиться тільки ввести нік та обрати команду.</p>
+        <div class="invite-qr-wrap">
+          <div id="inviteQr" class="invite-qr" aria-label="QR-код запрошення"></div>
+          <small class="hint">Хтось із друзів на іншому телефоні? Хай сканує QR камерою — одразу потрапить у гру та введе свій нік.</small>
+        </div>
+        <p class="hint roster-hint" id="rosterHint" hidden></p>
         <div class="presence-box">
           <div class="presence-head">
             <div>
@@ -174,11 +185,6 @@
           </div>
           <button class="btn btn-primary btn-big" type="button" id="startGameBtn">Почати гру</button>
         </div>
-        <div class="invite-qr-wrap">
-          <div id="inviteQr" class="invite-qr" aria-label="QR-код запрошення"></div>
-          <small class="hint">Хтось із друзів на іншому телефоні? Хай сканує QR камерою — одразу потрапить у гру та введе свій нік.</small>
-        </div>
-        <p class="hint roster-hint" id="rosterHint" hidden></p>
         <div id="seatMap" class="seat-map roster-map" aria-label="Склад команд"></div>
         <p class="copy-ok" id="copyOk" role="status" aria-live="polite"></p>
       </div>
@@ -194,6 +200,7 @@
             <span class="field-label">Раунд</span>
             <strong id="roundOut">1</strong>
             <small id="activeTeamOut">Ходить команда А</small>
+            <small id="readyStatusOut" class="ready-status"></small>
           </div>
           <div class="team-card team-B">
             <span class="team-badge" aria-hidden="true">Б</span>
@@ -233,7 +240,7 @@
                 <button class="btn btn-secondary" type="button" id="timerExtendBtn">+30 с</button>
                 <button class="btn btn-secondary" type="button" id="timerResetBtn">Скинути</button>
               </div>
-              <small class="hint" id="timerHint">Тисни «Почати допит» лише коли всі свідки сказали в Discord «готовий». Таймер можна ставити на паузу й додавати час кнопкою +30 с — телефони гравців він не вимикає.</small>
+              <small class="hint" id="timerHint">Тисни «Почати допит», коли лічильник готовності в картці раунду покаже всіх свідків. Таймер можна ставити на паузу й додавати час кнопкою +30 с — телефони гравців він не вимикає.</small>
             </div>
           </div>
 
@@ -420,15 +427,18 @@
               </div>
             </div>
 
+            <details class="notes-box">
+              <summary>Нотатки (тільки для тебе)</summary>
             <label class="field notes-field">
               <span class="field-label">Твої нотатки цього раунду</span>
               <textarea id="playerNotes" class="textarea" rows="3" placeholder="Ключові слова, щоб не забути під час допиту…"></textarea>
               <small class="hint" id="notesSaved" role="status">Зберігається тільки на цьому телефоні.</small>
             </label>
+            </details>
           </div>
         </div>
 
-        <div class="panel reveal-card">
+        <div class="panel reveal-card" id="revealCard">
           <h3>Розгадка</h3>
           <p class="hint">Кнопка — після слів ведучого «відкриваємо». До того її тицяти не можна, це чесна гра.</p>
           <button class="btn btn-secondary btn-big" type="button" id="revealBtn">Показати розгадку раунду</button>
@@ -443,31 +453,30 @@
   </main>
 
   <footer class="footer">
-    <p>«СВІДКИ» живе на статичному хостингу без сервера: код кімнати однаково рахують усі телефони, ведучий лише веде табло в Discord.</p>
+    <p>«СВІДКИ» — гра для Discord: ведучий веде табло, а телефони гравців синхронізуються самі.</p>
   </footer>
 
   <dialog id="howDialog" class="how-dialog" aria-labelledby="howTitle">
     <button class="dialog-close btn btn-ghost btn-small" type="button" id="howCloseBtn" aria-label="Закрити">✕</button>
     <h2 id="howTitle">Як грати</h2>
-    <h3>Підключення (1 хвилина)</h3>
+    <h3>Як почати</h3>
     <ol>
-      <li>Ведучий відкриває «Я ведучий», обирає кількість людей у голосовому каналі й складність, тисне «Створити гру» і каже код вголос.</li>
-      <li>Кожен гравець відкриває той самий лінк на телефоні, тисне «Я гравець», вводить код і обирає своє місце.</li>
-      <li>Телефони самі видають кожному команду й уламок — без сервера і без синхронізації в реальному часі.</li>
+      <li>Ведучий відкриває «Я ведучий», обирає кількість місць, складність і назви команд, створює гру та показує друзям <strong>QR-код</strong> або надсилає посилання.</li>
+      <li>Кожен гравець сканує QR чи відкриває посилання, вписує свій <strong>нік</strong> і обирає <strong>команду</strong> — місце гра видає сама, обирати нічого не треба.</li>
+      <li>Ведучий бачить ніки в лобі (може переставити гравців між командами кліками по картках) і тисне <strong>«Почати гру»</strong>, коли в кожній команді щонайменше двоє.</li>
     </ol>
     <h3>Раунд</h3>
     <ol>
-      <li>Ведучий каже «Раунд N, уламки». Активна команда вивчає свої уламки — вони зникають через кілька секунд.</li>
-      <li>90 секунд допиту в Discord: капітан питає, свідки відповідають своїми словами по пам'яті. Підглянути ще раз можна обмежену кількість разів.</li>
+      <li>Телефони самі показують уламки активної команди — кожен свій, лише на кілька секунд.</li>
+      <li>Свідок переказує свій уламок своїми словами по пам'яті, натискає <strong>«Я запам'ятав — готовий»</strong>. Ведучий бачить готовність і, коли всі готові, сам вмикає таймер допиту (його можна паузити й подовжувати).</li>
       <li>Команда називає три відповіді: хто це, де це, що трапилось. Вірно — 2 очки за місце.</li>
-      <li>Суперники слухали мовчки. Якщо активна команда помилилася, вони можуть перехопити місце за 1 очко.</li>
-      <li>Наступний раунд веде інша команда. Виграє та, що першою набере цільові очки.</li>
+      <li>Суперники слухали мовчки: якщо активна команда помилилася, вони можуть перехопити місце за 1 очко. Потім усі бачать розгадку.</li>
     </ol>
     <h3>Якщо щось збилося</h3>
     <ul>
-      <li>Забув номер раунду — крутилки «±» на екрані гравця.</li>
-      <li>Не зайшов посеред партії — слухай раунд спостерігачем, наступний раунд граєш повноцінно.</li>
-      <li>Вийшов гравець — або перезапустити партію новим кодом, або грати без його уламка.</li>
+      <li><strong>Випадково закрив сторінку</strong> — відкрий те саме посилання: гра впізнає тебе й поверне на те саме місце з тим самим ніком.</li>
+      <li><strong>Хочеш новий нік або іншу команду</strong> — у лобі це робиться прямо в картці гравця, без виходу. Кнопка «Вийти з кімнати» звільняє місце, тоді можна зайти з новим ніком.</li>
+      <li><strong>Ведучий закрив гру</strong> — кімната зникне сама, а гравець повернеться на форму входу; треба нове посилання від ведучого.</li>
     </ul>
   </dialog>
 

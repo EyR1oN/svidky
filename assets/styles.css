@@ -78,6 +78,14 @@ body {
 .brand-text { font-weight: 800; letter-spacing: .14em; font-size: 1.05rem; line-height: 1.05; }
 .brand-text small { display: block; letter-spacing: .02em; font-weight: 600; font-size: .72rem; color: var(--muted); margin-top: .15rem; }
 .topnav { display: flex; gap: .5rem; flex-wrap: wrap; }
+body[data-view="host"] .nav-role, body[data-view="player"] .nav-role { display: none; }
+.advanced-actions { display: grid; gap: .5rem; }
+.advanced-actions summary { cursor: pointer; font-weight: 750; color: var(--muted); padding: .35rem 0; }
+.advanced-actions summary:hover { color: var(--amber-2); }
+.btn-danger { border-color: rgba(255,122,122,.5); color: #ffb3b3; }
+.ready-status { color: var(--teal); font-weight: 800; }
+.notes-box summary { cursor: pointer; font-weight: 800; margin-bottom: .7rem; }
+.notes-box summary:hover { color: var(--amber-2); }
 
 /* ---------- кнопки та поля ---------- */
 .btn {
@@ -101,6 +109,7 @@ body {
 .btn-small { min-height: 42px; padding: .45rem .85rem; font-size: .88rem; }
 .btn-block { width: 100%; }
 .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+#createMatchBtn { position: sticky; bottom: 12px; z-index: 5; }
 
 :focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; border-radius: 8px; }
 
