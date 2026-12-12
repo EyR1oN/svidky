@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { catalog, draw, rules, semanticSimilarity } from '../worker/src/cases.mjs';
 import {
@@ -9,16 +10,41 @@ import {
   expire,
 } from '../worker/src/game.mjs';
 
-test('1000 distinct pairs, solvable choices, no repeated individual case', () => {
+test('original package numbers remain stable and expanded cases are fresh', () => {
+  const labels = catalog.map(pair => pair.map(side => side.map(x => x.label)));
+  const signature = pairs => createHash('sha256').update(JSON.stringify(pairs)).digest('hex');
+  const original = labels.slice(0, 1000);
+  assert.equal(signature(original),
+    'e61c540c25dfdbf8c220afae16bf496cfe7ba3e8ec8505ac6f7aa716960205d4');
+  assert.equal(signature(labels.slice(1000, 3000)),
+    '2c2646ae34f0d94c5f43806c74a6e3803a38e2b6f41a94a7440b052cc727bad9');
+  const old = new Set(original.flat(2));
+  for (const side of catalog.slice(1000).flat())
+    assert.ok(side.filter(x => !old.has(x.label)).length >= 2);
+  for (const i of [0, 1, 2])
+    assert.equal(new Set(catalog.flat().map(side => side[i].label)).size, 100);
+  const items = [...new Set(catalog.flat(2))];
+  assert.equal(new Set(items.flatMap(item => item.clues)).size, 1500);
+  const themes = new Set(items.map(item => item.theme));
+  assert.equal(themes.size, 5);
+  for (const theme of themes)
+    assert.equal(catalog.filter(pair => pair[0][0].theme === theme).length, 600);
+});
+
+test('3000 distinct pairs, solvable choices, no repeated individual case', () => {
   const unique = new Set();
-  assert.equal(catalog.length, 1000);
+  assert.equal(catalog.length, 3000);
   for (const pair of catalog) {
     const clues = new Set();
+    for (const i of [0, 1, 2]) {
+      assert.notEqual(pair[0][i].label, pair[1][i].label);
+      assert.equal(pair.pools[i].length, 20);
+    }
     for (const side of pair) {
       assert.equal(side.length, 3);
       unique.add(side.map((x) => x.label).join('|'));
       for (const item of side) {
-        assert.equal(item.clues.length, 3);
+        assert.equal(item.clues.length, 5);
         for (const clue of item.clues) {
           assert.ok(clue.length > 8 && !clues.has(clue), clue);
           clues.add(clue);
@@ -26,10 +52,10 @@ test('1000 distinct pairs, solvable choices, no repeated individual case', () =>
       }
     }
   }
-  assert.equal(unique.size, 2000);
+  assert.equal(unique.size, 6000);
   for (const level of Object.keys(rules)) {
     const last = draw(level, new Set(catalog.slice(0, -1).map((_, i) => i)));
-    assert.equal(last.id, 999);
+    assert.equal(last.id, 2999);
     for (const side of last.sides)
       side.options.forEach((opts, i) => {
         assert.equal(new Set(opts).size, rules[level].choices);
@@ -125,14 +151,14 @@ test('each slot uses its own leading vote, even on early finish', () => {
 });
 test('history union across devices, last unseen case and expiry', () => {
   const { g, act } = fixture('L');
-  g.players[2].seen = [...catalog.keys()].filter(
-    (i) => ![43, 55, 57, 711].includes(i),
-  );
+  act('host', 'resume', { seen: [...catalog.keys()].filter(
+    (i) => ![43, 55, 57, 2711].includes(i),
+  ) });
   disconnect(g, 'p0', 0);
   assert.throws(() => act('host', 'next'));
   act('p0', 'resume');
   act('host', 'next');
-  assert.equal(g.case.id, 711);
+  assert.equal(g.case.id, 2711);
   assert.equal(g.timer.end, 60000);
   for (let i = 0; i < 4; i++) act('host', 'next', {}, 61000);
   assert.throws(() => act('host', 'next'), /нових немає/);
@@ -144,7 +170,36 @@ test('history union across devices, last unseen case and expiry', () => {
   assert.equal(expire(g, 600004), true);
 });
 
-test('large lobby, duplicate nick retry, shuffle and shared clues', () => {
+test('deals balance the three questions and exhaust distinct clues before repeating', () => {
+  const items = new Map(catalog.flat(2).map(item => [item.label, item]));
+  for (const level of Object.keys(rules)) {
+    for (const size of [2, 6, 7, 9, 10, 12, 13, 15, 16, 31]) {
+      const { g, act } = fixture(level);
+      for (let i = 2; i < size; i++)
+        act('extra' + i, 'join', { team: 0, nick: 'extra' + i });
+      act('host', 'next');
+      for (const team of [0, 1]) {
+        const players = g.players.filter(p => p.team === team);
+        const dealt = players.flatMap(p => view(g, p.id, 0).clues);
+        const distinct = new Set(dealt);
+        assert.equal(dealt.length, Math.max(6, players.length));
+        assert.equal(distinct.size, Math.min(15, dealt.length));
+        const counts = g.case.sides[team].key.map(label => {
+          const clues = items.get(label).clues;
+          const base = level === 'L' ? [0, 1] : level === 'M' ? [0, 2] : [1, 2];
+          assert.ok(base.every(i => distinct.has(clues[i])));
+          if (players.length <= 12 && ['S', 'X'].includes(level))
+            assert.ok(!distinct.has(clues[0]));
+          return clues.filter(c => distinct.has(c)).length;
+        });
+        assert.equal(counts.reduce((a, b) => a + b), distinct.size);
+        assert.ok(Math.max(...counts) - Math.min(...counts) <= 1);
+      }
+    }
+  }
+});
+
+test('large lobby, duplicate nick retry, shuffle and private clues', () => {
   const { g, act } = fixture();
   for (let i = 4; i < 11; i++)
     act('p' + i, 'join', { team: i % 2, nick: 'user' + i });
@@ -166,7 +221,7 @@ test('large lobby, duplicate nick retry, shuffle and shared clues', () => {
   assert.equal(g.players.length, 17);
   assert.ok(g.players.every((p) => p.clues.length === 1));
   for (const p of g.players) assert.ok(g.case.sides[p.team].clues.includes(p.clues[0]));
-  assert.equal(new Set(g.players.flatMap((p) => p.clues)).size, 12);
+  assert.equal(new Set(g.players.flatMap((p) => p.clues)).size, 17);
   assert.throws(() => act('new', 'edit', { team: 0, nick: 'other' }));
   for (let i = 0; i < 4; i++) act('host', 'next', {}, 26000);
   assert.deepEqual(g.scores, [0, 0]);

@@ -126,7 +126,8 @@ export class GameRoom {
     const g = this.game,
       now = Date.now();
     if (!g || expire(g, now)) return this.close();
-    if (typeof raw !== 'string' || raw.length > 10000) return end(s, 'invalid');
+    // Auth and join may include all 3,000 played IDs (13,891 characters).
+    if (typeof raw !== 'string' || raw.length > 16384) return end(s, 'invalid');
     let m;
     try {
       m = JSON.parse(raw);

@@ -84,7 +84,7 @@ const link = () => `${location.origin}/?code=${room}`;
 const seen = () => {
   const ids = read('history', []);
   return Array.isArray(ids)
-    ? ids.filter((i) => Number.isInteger(i) && i >= 0 && i < 1000)
+    ? ids.filter((i) => Number.isInteger(i) && i >= 0 && i < 3000)
     : [];
 };
 const codeRE = /^[A-HJ-NP-Z2-9]{6}$/;
@@ -121,7 +121,7 @@ function home() {
     <div class="row">${button('setup', 'Створити кімнату →', 'primary')}${button('entry', 'Приєднатися')}</div>
     ${last ? `<p>${button('restore', 'Повернутися до табло · ' + esc(last.code), 'quiet')}</p>` : ''}
     </div><img src="/assets/night.svg" alt=""></section>
-    <div class="spread line"><b>Від 4 гравців + ведучий</b><span>2 команди　·　1 000 раундів</span><small>У голосовому чаті</small></div>`;
+    <div class="spread line"><b>Від 4 гравців + ведучий</b><span>2 команди　·　3 000 раундів</span><small>У голосовому чаті</small></div>`;
 }
 function setup() {
   app.innerHTML = wrap(`<span class="kicker">Ведучий</span><h1>Нова кімната</h1>

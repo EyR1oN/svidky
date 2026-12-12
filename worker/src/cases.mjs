@@ -1,3 +1,6 @@
+import { expansion } from './expansion.mjs';
+import { extraClues } from './extra-clues.mjs';
+
 // Rows: answer | first witness | second witness. Each scene is a sighting,
 // not a claim that the person caused the incident or works at this location.
 const worlds = [
@@ -503,7 +506,8 @@ function pickDecoys(level, item, pool) {
   else if (level === 'M') {
     const start = Math.floor(ranked.length / 3);
     band = ranked.slice(start, start + 4);
-  } else band = ranked.slice(0, 5);
+  } else if (level === 'S') band = ranked.slice(0, 8);
+  else band = ranked.slice(0, 5);
   const picked = shuffle(band).slice(0, need);
   if (picked.length < need) {
     const rest = ranked.filter((r) => !picked.includes(r));
@@ -525,6 +529,7 @@ export const catalog = [];
 const PAIRS_PER_WORLD = 200;
 const usedTriples = new Set();
 const catalogRandom = seededRandom(987654321);
+const themes = new Map();
 function randomScene(pools) {
   for (;;) {
     const scene = pools.map((pool) => pool[Math.floor(catalogRandom() * pool.length)]);
@@ -546,6 +551,7 @@ for (const [index, world] of worlds.entries()) {
     return { theme, label, clues, group: LABEL_GROUP.get(label) || `self:${label}` };
   });
   const pools = [0, 1, 2].map((part) => items.slice(part * third, (part + 1) * third));
+  themes.set(theme, pools);
   for (let n = 0; n < PAIRS_PER_WORLD; n += 1) {
     const first = randomScene(pools);
     let second = randomScene(pools);
@@ -555,6 +561,50 @@ for (const [index, world] of worlds.entries()) {
     catalog.push(pair);
   }
 }
+
+// Append only after the original 1,000 IDs have been assigned. Older pairs
+// share the expanded pools for decoys, but keep their original solutions.
+for (const [theme, pools] of themes) {
+  const originalSize = pools.map((pool) => pool.length);
+  for (const [i, category] of ['люди', 'місця', 'події'].entries()) {
+    for (const row of expansion[theme][category].split('\n')) {
+      const [group, label, ...clues] = row.split('|');
+      if (!Object.hasOwn(SEMANTIC_GROUPS[theme][category], group) ||
+          !label || clues.length !== 3 || clues.some((clue) => !clue))
+        throw Error(`Invalid expansion row: ${theme} / ${label}`);
+      pools[i].push({ theme, label, clues, group: `${theme}:${category}:${group}` });
+    }
+  }
+  // Each new case uses either three additions or two plus one familiar detail.
+  // Keep this sequence independent of randomness during live play.
+  for (let n = 0; n < 400; n++) {
+    const pair = [];
+    for (let attempt = 0; pair.length < 2 && attempt < 100; attempt++) {
+      const familiar = Math.floor(catalogRandom() * 4);
+      const scene = pools.map((pool, i) => {
+        const start = familiar === i ? 0 : originalSize[i];
+        const end = familiar === i ? originalSize[i] : pool.length;
+        return pool[start + Math.floor(catalogRandom() * (end - start))];
+      });
+      if (pair.length && scene.some((item, i) => item === pair[0][i])) continue;
+      const key = scene.map((item) => item.label).join('|');
+      if (usedTriples.has(key)) continue;
+      usedTriples.add(key);
+      pair.push(scene);
+    }
+    if (pair.length !== 2) throw Error(`Cannot fill pair: ${theme} / ${n}`);
+    pair.pools = pools;
+    catalog.push(pair);
+  }
+}
+for (const pools of themes.values()) {
+  for (const item of pools.flat()) {
+    const extra = extraClues.get(item.label);
+    if (extra?.length !== 2) throw Error(`Missing clues: ${item.label}`);
+    item.clues.push(...extra);
+  }
+}
+
 export function shuffle(list) {
   const a = list.slice();
   for (let i = a.length - 1; i > 0; i--) {
@@ -563,7 +613,23 @@ export function shuffle(list) {
   }
   return a;
 }
-export function draw(level, excluded) {
+function dealClues(scene, level, size) {
+  // First two per question preserve the difficulty. Use the skipped original
+  // observation last, so hard games keep the most direct hint out up to 12.
+  const order = level === 'L' ? [0, 1, 2] : level === 'M' ? [0, 2, 1] : [1, 2, 0];
+  const decks = scene.map(({ clues }) => [
+    clues[order[0]], clues[order[1]],
+    ...shuffle(clues.slice(3)),
+    clues[order[2]],
+  ]);
+  const selected = [];
+  for (let i = 0; i < decks[0].length; i++) {
+    selected.push(...shuffle(decks.map(deck => deck[i])));
+  }
+  return shuffle(selected.slice(0, Math.max(6, size)));
+}
+
+export function draw(level, excluded, teamSizes = [6, 6]) {
   const free = catalog.map((_, i) => i).filter((i) => !excluded.has(i));
   if (!free.length) return null;
   // Avoid familiar details from the previous few cases when possible.
@@ -575,17 +641,9 @@ export function draw(level, excluded) {
       catalog[i].every((scene) => scene.every((item) => !recent.has(item))),
     ) ?? shuffle(free)[0];
   const pair = catalog[id];
-  const sides = shuffle(pair).map((scene) => ({
+  const sides = shuffle(pair).map((scene, team) => ({
     key: scene.map((x) => x.label),
-    clues: shuffle(
-      scene.flatMap((x) =>
-        level === 'L'
-          ? x.clues.slice(0, 2)
-          : level === 'M'
-            ? [x.clues[0], x.clues[2]]
-            : x.clues.slice(1),
-      ),
-    ),
+    clues: dealClues(scene, level, teamSizes[team]),
     options: scene.map((item, i) =>
       shuffle([item.label, ...pickDecoys(level, item, pair.pools[i])]),
     ),

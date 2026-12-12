@@ -1,4 +1,4 @@
-import { draw, rules, shuffle } from './cases.mjs';
+import { catalog, draw, rules, shuffle } from './cases.mjs';
 
 const teams = [0, 1];
 const grace = 300000;
@@ -13,7 +13,7 @@ const members = (g, t) => g.players.filter((p) => p.team === t);
 const clampHistory = (list) => [
   ...new Set(
     Array.isArray(list)
-      ? list.filter((v) => Number.isInteger(v) && v >= 0 && v < 1000)
+      ? list.filter((v) => Number.isInteger(v) && v >= 0 && v < catalog.length)
       : [],
   ),
 ];
@@ -76,21 +76,22 @@ function begin(g, phase, seconds, now) {
   g.timer = seconds ? { end: now + seconds * 1000 } : null;
 }
 function deal(g, now) {
+  const groups = teams.map(t => members(g, t).filter(p => p.online));
   valid(
-    teams.every((t) => members(g, t).filter((p) => p.online).length >= 2),
+    groups.every(group => group.length >= 2),
     'Потрібно по двоє онлайн в кожній команді.',
   );
   const excluded = new Set(
     g.players.flatMap((p) => p.seen).concat(g.hostSeen || [], g.used),
   );
-  const next = draw(g.level, excluded);
+  const next = draw(g.level, excluded, groups.map(group => group.length));
   valid(next, 'Ви пройшли всі доступні справи. Для цього складу нових немає.');
   g.case = next;
   g.used.push(next.id);
   g.round++;
   resetVotes(g);
   for (const team of teams) {
-    const group = members(g, team).filter((p) => p.online);
+    const group = groups[team];
     const clues = next.sides[team].clues;
     for (let i = 0; i < Math.max(group.length, clues.length); i++)
       group[(i + g.round) % group.length].clues.push(clues[i % clues.length]);
