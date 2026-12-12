@@ -1,0 +1,14 @@
+{
+  "name": "svidky",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local --ip 127.0.0.1 --port 8794",
+    "test": "node --check public/assets/app.js && node --check worker/src/index.js && node --test tests/*.test.mjs",
+    "browser": "node tests/browser.cjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.55.0",
+    "wrangler": "4.173.1"
+  }
+}

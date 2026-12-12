@@ -1,0 +1,612 @@
+const $ = (id) => document.getElementById(id);
+const app = $('app');
+const esc = (value) =>
+  String(value ?? '').replace(
+    /[&<>"']/g,
+    (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+        ch
+      ],
+  );
+const teams = [0, 1],
+  slots = ['Хто?', 'Де?', 'Що трапилося?'];
+const phases = {
+  study: 'Уламки',
+  talkA: 'Допит А',
+  talkB: 'Допит Б',
+  answers: 'Відповіді',
+  result: 'Підсумок',
+};
+const levels = {
+  L: 'Легко · 60 с',
+  M: 'Звичайно · 45 с',
+  S: 'Складно · 35 с',
+  X: 'Експерт · 25 с',
+};
+const memory = new Map();
+function read(key, fallback) {
+  try {
+    return (
+      JSON.parse(localStorage.getItem('sv2:' + key)) ??
+      memory.get(key) ??
+      fallback
+    );
+  } catch {
+    return memory.get(key) ?? fallback;
+  }
+}
+function save(key, value) {
+  memory.set(key, value);
+  try {
+    localStorage.setItem('sv2:' + key, JSON.stringify(value));
+  } catch {
+    notify('Браузер не зберігає історію. Не закривай вкладку під час гри.');
+  }
+}
+let toastTimer;
+function notify(text) {
+  $('toast').textContent = text;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($('toast').hidden = true), 4200);
+}
+const button = (cmd, text, style = '', disabled = false) =>
+  `<button type="button" data-cmd="${cmd}" class="${style}" ${disabled ? 'disabled' : ''}>${text}</button>`;
+const wrap = (body) => `<div class="center">${body}</div>`;
+const select = (values, choice) =>
+  Object.entries(values)
+    .map(
+      ([v, label]) =>
+        `<option value="${esc(v)}" ${String(choice) === v ? 'selected' : ''}>${esc(label)}</option>`,
+    )
+    .join('');
+let ws,
+  room,
+  token,
+  hosting,
+  g,
+  me,
+  selected,
+  draft = [[], []],
+  retry,
+  attempts = 0,
+  offset = 0,
+  preferred = null;
+let nick = read('nick', ''),
+  dirty = false;
+const uuid = () => crypto.randomUUID();
+const name = (t) => esc(g.names[t]);
+const teamClass = (t) => (t ? 'b' : 'a');
+const roster = (t) => g.players.filter((p) => p.team === t);
+const full = (t) => roster(t).length >= Math.floor((g.capacity + 1 - t) / 2);
+const canPlay = () =>
+  teams.every((t) => roster(t).filter((p) => p.online).length >= 2);
+const link = () => `${location.origin}/?code=${room}`;
+const seen = () => {
+  const ids = read('history', []);
+  return Array.isArray(ids)
+    ? ids.filter((i) => Number.isInteger(i) && i >= 0 && i < 1000)
+    : [];
+};
+const codeRE = /^[A-HJ-NP-Z2-9]{6}$/;
+function incoming(raw) {
+  let text = raw.trim();
+  if (text.includes('?')) {
+    try {
+      text = new URL(text, location.href).searchParams.get('code') || '';
+    } catch {
+      return '';
+    }
+  }
+  return text.toUpperCase();
+}
+function reset() {
+  clearTimeout(retry);
+  const old = ws;
+  ws = null;
+  old?.close();
+  g = me = preferred = selected = null;
+  draft = [[], []];
+  dirty = false;
+  attempts = 0;
+  history.replaceState(null, '', '/');
+  window.scrollTo(0, 0);
+}
+function home() {
+  reset();
+  const last = read('host', null);
+  app.innerHTML = `<section class="hero"><div>
+    <span class="kicker">Детективна гра на пам’ять</span>
+    <h1>Кожен бачив <em>лише частину.</em></h1>
+    <p>Запам’ятайте підказки, зберіть історію разом і перехопіть бали в суперників.</p>
+    <div class="row">${button('setup', 'Створити кімнату →', 'primary')}${button('entry', 'Приєднатися')}</div>
+    ${last ? `<p>${button('restore', 'Повернутися до табло · ' + esc(last.code), 'quiet')}</p>` : ''}
+    </div><img src="/assets/night.svg" alt=""></section>
+    <div class="spread line"><b>4–12 гравців + ведучий</b><span>2 команди　·　1 000 раундів</span><small>За столом або в голосовому чаті</small></div>`;
+}
+function setup() {
+  app.innerHTML = wrap(`<span class="kicker">Ведучий</span><h1>Нова кімната</h1>
+    <form id="setup" class="panel stack">
+    <label>Максимум гравців без ведучого<select name="capacity">${select(Object.fromEntries(Array.from({ length: 9 }, (_, i) => [i + 4, i + 4])), 12)}</select></label>
+    <div class="row"><label>Команда А<input name="a" value="Сови" maxlength="24" required></label>
+    <label>Команда Б<input name="b" value="Лисиці" maxlength="24" required></label></div>
+    <label>Складність · час на запам’ятовування<select name="level">${select(levels, 'M')}</select></label>
+    <label>До скількох балів граємо?<select name="target">${select({ 12: '12 балів', 18: '18 балів', 24: '24 бали', 0: 'Без обмеження' }, 12)}</select></label>
+    <button class="primary full">Створити лобі →</button></form>`);
+}
+function entry(message = '') {
+  reset();
+  const last = read('last', null);
+  app.innerHTML = wrap(`<span class="kicker">Гравець</span><h1>Приєднатися</h1>
+    ${message ? `<div class="notice">${esc(message)}</div>` : ''}
+    <form class="panel" id="entry"><label>Код кімнати або посилання
+    <input required id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Наприклад, R7CX3K"></label>
+    <button class="primary full">Знайти кімнату →</button></form>
+    ${last ? button('resume', 'Повернутися · ' + esc(last), 'quiet') : ''}`);
+}
+function connect(code, hostToken) {
+  reset();
+  if (!codeRE.test(code)) return entry('Перевір код кімнати.');
+  room = code;
+  hosting = !!hostToken;
+  token = hostToken || read('id:' + room, null) || uuid();
+  if (!hosting) save('id:' + room, token);
+  history.replaceState(null, '', hosting ? '/?role=host' : '/?code=' + code);
+  openSocket();
+}
+function openSocket() {
+  app.innerHTML =
+    wrap(`<h2>${attempts ? 'Відновлюємо зв’язок…' : 'Підключення…'}</h2>
+    <p>Кімната ${room}</p>${button('home', 'На головну', 'quiet')}`);
+  const socket = new WebSocket(
+    `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?room=${room}`,
+  );
+  ws = socket;
+  const deadline = setTimeout(() => socket.close(), 10000);
+  socket.onopen = () =>
+    socket.send(
+      JSON.stringify({ type: 'auth', host: hosting, id: token, seen: seen() }),
+    );
+  socket.onmessage = (e) => {
+    if (ws !== socket) return;
+    clearTimeout(deadline);
+    const data = JSON.parse(e.data);
+    if (data.error) {
+      if (me && dirty) {
+        nick = me.nick;
+        dirty = false;
+        render();
+      }
+      notify(data.error);
+      return;
+    }
+    attempts = 0;
+    const changed = g?.turn !== data.turn;
+    if (changed) {
+      draft = [[], []];
+      selected = null;
+      dirty = false;
+    }
+    g = data;
+    offset = g.now - Date.now();
+    me = g.players.find((p) => p.number === g.me);
+    if (me) {
+      save('last', room);
+      if (!dirty || nick === me.nick) {
+        nick = me.nick;
+        dirty = false;
+      }
+      save('nick', me.nick);
+    }
+    if (Number.isInteger(g.package))
+      save('history', [...new Set([...seen(), g.package])]);
+    render();
+    if (changed) window.scrollTo(0, 0);
+  };
+  socket.onclose = (e) => {
+    clearTimeout(deadline);
+    if (ws !== socket) return;
+    if (e.code === 4000) {
+      if (e.reason === 'replaced') {
+        home();
+        notify('Гру відкрито в іншій вкладці.');
+        return;
+      }
+      if (hosting) {
+        save('host', null);
+        home();
+        notify('Кімнату закрито.');
+      } else {
+        if (read('last') === room) save('last', null);
+        save('id:' + room, null);
+        entry(
+          e.reason === 'left'
+            ? 'Ти вийшов з кімнати.'
+            : 'Кімнату закрито або код неправильний.',
+        );
+      }
+      return;
+    }
+    attempts++;
+    app.innerHTML = wrap(
+      `<h2>Зв’язок перервався</h2><p>Повертаємо тебе в кімнату ${room}…</p>${button('home', 'На головну', 'quiet')}`,
+    );
+    retry = setTimeout(openSocket, Math.min(8000, 500 * 2 ** attempts));
+  };
+}
+function send(type, extra = {}) {
+  if (ws?.readyState !== 1) return notify('Чекаємо на підключення.');
+  ws.send(JSON.stringify({ type, turn: g.turn, ...extra }));
+}
+function join() {
+  const locked = g.phase !== 'lobby';
+  if (preferred === null || full(preferred))
+    preferred = full(0) || roster(0).length > roster(1).length ? 1 : 0;
+  return wrap(`<span class="kicker">Кімната ${room}</span><h1>${locked ? 'Гра вже триває' : 'Обери команду'}</h1>
+  ${
+    locked
+      ? '<p>Склад зафіксовано. Дочекайся повернення в лобі або відкрий гру в браузері, з якого ти приєднався.</p>'
+      : `<form id="join" class="panel"><label>Твій нік<input id="nick" value="${esc(nick)}" placeholder="Від 2 символів" minlength="2" maxlength="24" autocomplete="nickname" required></label>
+    <div class="grid">${teams.map((t) => button('team:' + t, `${name(t)}<br><small>${full(t) ? 'Місць немає' : roster(t).length + ' / ' + Math.floor((g.capacity + 1 - t) / 2)}</small>`, teamClass(t) + (t === preferred ? ' selected' : ''), full(t))).join('')}</div>
+    <p></p><button class="primary full" ${full(preferred) ? 'disabled' : ''}>${full(preferred) ? 'Кімната заповнена' : 'Приєднатися →'}</button></form>`
+  }
+    ${button('entry', 'Інша кімната', 'quiet')}`);
+}
+function lobby() {
+  const chosen = g.players.find((p) => p.number === selected && p.online);
+  const cards = teams
+    .map(
+      (t) => `<section class="panel ${teamClass(t)}">
+    <h3 class="team">${name(t)} · ${roster(t).length}</h3>
+    ${
+      roster(t)
+        .map((p) => {
+          const text = `<span>${esc(p.nick)}${p === me ? ' (ти)' : ''}</span><small>${p.online ? (p.cap ? '★ Капітан' : '') : 'Поза мережею'}</small>`;
+          return hosting && p.online
+            ? button(
+                'select:' + p.number,
+                text,
+                'person' + (p === chosen ? ' selected' : ''),
+              )
+            : `<div class="person line">${text}</div>`;
+        })
+        .join('') || '<small>Чекаємо на гравців</small>'
+    }</section>`,
+    )
+    .join('');
+  return `<div class="spread"><h1>Лобі</h1><p>${g.players.filter((p) => p.online).length} / ${g.capacity} онлайн</p></div>
+    ${
+      hosting
+        ? `<section class="panel spread"><div><small>Код кімнати</small><div class="code">${room}</div></div>
+    <div>${button('copy', 'Копіювати посилання', 'primary')} ${button('qr', 'QR-код', 'quiet')}</div></section>`
+        : ''
+    }
+    <div class="grid">${cards}</div>
+    ${
+      hosting
+        ? `${
+            chosen
+              ? `<div class="panel"><b>${esc(chosen.nick)}</b><p>Для обміну натисни на гравця з іншої команди.</p>
+      <div class="row">${button('move', 'Перевести в «' + name(1 - chosen.team) + '»', '', full(1 - chosen.team))}
+      ${chosen.cap ? '' : button('captain', '★ Призначити капітаном')}${button('cancel', 'Скасувати', 'quiet')}</div></div>`
+              : '<p>Натисни на гравця, щоб змінити команду або призначити капітана.</p>'
+          }
+      <div class="spread line"><span>${canPlay() ? `${levels[g.level]} · ${g.target ? 'до ' + g.target + ' балів' : 'без ліміту'}` : 'Для старту потрібно по двоє в кожній команді.'}</span>
+      ${button('next', 'Роздати уламки всім →', 'primary', !canPlay())}</div>`
+        : `<p>${me.cap ? 'Ти капітан. Після обговорень ти подаси відповіді за команду.' : 'Ти свідок. Поділися підказками, коли настане черга твоєї команди.'} Ведучий почне гру.</p>
+      <details id="profile"><summary>Змінити нік або команду</summary>
+      <label>Нік · зберігається автоматично<input id="nick" value="${esc(nick)}" maxlength="24"></label>
+      ${button('switch', 'Перейти в «' + name(1 - me.team) + '»', '', full(1 - me.team))}</details>`
+    }`;
+}
+function answers() {
+  const statuses = teams
+    .map(
+      (t) =>
+        `<div class="line spread"><b>${name(t)}</b>${g.submitted[t] ? '✓ Надіслано' : 'Чекаємо на капітана'}</div>`,
+    )
+    .join('');
+  if (!g.options)
+    return `<section class="panel"><h2>Відповіді</h2>${statuses}
+    ${hosting ? button('force', 'Завершити достроково', 'quiet') : ''}</section>`;
+  const group = (t) =>
+    g.options[t]
+      .map(
+        (opts, i) =>
+          `<label>${slots[i]}<select data-t="${t}" data-i="${i}"><option value="">— Обрати —</option>${select(Object.fromEntries(opts.map((x) => [x, x])), draft[t][i])}</select></label>`,
+      )
+      .join('');
+  return `<section class="panel"><h2>Ваша справа · ${name(me.team)}</h2>
+    <p>По 2 бали за кожну правильну відповідь.</p>${group(me.team)}
+    <details id="bonus"><summary>Перехоплення · ${name(1 - me.team)} (необов’язково)</summary>
+    <p>+1 за правильну відповідь, якщо суперники помилились у цьому пункті.</p>${group(1 - me.team)}</details>
+    ${button('submit', 'Підтвердити відповіді', 'primary full')}</section>`;
+}
+function results() {
+  return `<h2>${g.winner !== null ? 'Перемога команди «' + name(g.winner) + '»!' : 'Розгадка раунду'}</h2>
+    <div class="grid">${g.rows
+      .map(
+        (
+          rows,
+          t,
+        ) => `<section class="panel ${teamClass(t)}"><h3 class="team">Справа · ${name(t)}</h3>
+    ${rows
+      .map(
+        (
+          r,
+          i,
+        ) => `<div class="line"><small>${slots[i]}</small><br><strong>${esc(r.correct)}</strong>
+    <br>${name(t)}: ${esc(r.own || '—')} ${r.points === 2 ? '✓ +2' : ''}
+    <br>${name(1 - t)}: ${esc(r.steal || '—')} ${r.points === 1 ? '✓ +1' : ''}</div>`,
+      )
+      .join('')}</section>`,
+      )
+      .join('')}</div>
+    ${
+      hosting
+        ? g.winner === null
+          ? button(
+              'next',
+              'Наступний раунд · роздати уламки',
+              'primary',
+              !canPlay(),
+            ) +
+            (canPlay()
+              ? ''
+              : '<p>Дочекайтеся підключення щонайменше двох гравців у кожній команді.</p>')
+          : button('lobby', 'Зіграти ще · в лобі', 'primary')
+        : ''
+    }`;
+}
+function playing() {
+  const heading = `<div class="spread"><span class="kicker">Раунд ${g.round}　/　${esc(g.theme)}</span><small>${g.target ? 'Ціль: ' + g.target : 'Без ліміту'}</small></div>
+    <div class="grid score">${teams
+      .map(
+        (
+          t,
+        ) => `<div class="panel ${teamClass(t)}"><div class="spread"><span class="team">${name(t)}</span>${g.scores[t]}</div>
+      <small>${roster(t)
+        .map(
+          (p) =>
+            (p.cap ? '★ ' : '') + esc(p.nick) + (p.online ? '' : ' (офлайн)'),
+        )
+        .join(', ')}</small></div>`,
+      )
+      .join('')}</div>
+    <div class="steps">${Object.entries(phases)
+      .map(([k, v]) => (k === g.phase ? `<b>${v}</b>` : `<span>${v}</span>`))
+      .join('')}</div>`;
+  if (g.phase === 'result') return heading + results();
+  if (g.phase === 'answers') return heading + answers();
+  const study = g.phase === 'study',
+    t = g.phase === 'talkA' ? 0 : 1;
+  return (
+    heading +
+    `<section class="panel">
+    <div class="spread"><h2>${study ? 'Запам’ятовування' : 'Говорить команда «' + name(t) + '»'}</h2><div class="clock" id="clock"></div></div>
+    <p id="instruction">${
+      study
+        ? hosting
+          ? 'Усі читають свої підказки мовчки. Час спливе — текст зникне.'
+          : 'Читай мовчки. Після відліку підказки зникнуть.'
+        : hosting
+          ? 'Друга команда слухає. Коли обговорення завершиться, переходь далі.'
+          : me.team === t
+            ? 'Перекажіть підказки з пам’яті. Визначте, хто, де і що трапилось.'
+            : 'Слухайте суперників. За їхні пропущені відповіді можна отримати бали.'
+    }</p>
+    <div id="clues">${(g.clues || []).map((c, i) => `<div class="paper"><small>УЛАМОК ${i + 1}</small>${esc(c)}</div>`).join('')}</div>
+    ${
+      hosting
+        ? `<div class="spread"><div>${button('pause', g.timer.end ? 'Пауза' : 'Продовжити', 'quiet')} ${button('extend', '+30 с', 'quiet')}</div>
+      ${button('next', study ? 'Почати допит · ' + name(0) : t ? 'До відповідей →' : 'Допит · ' + name(1), 'primary', study)}</div>`
+        : ''
+    }
+    </section>`
+  );
+}
+function tick() {
+  if (!$('clock') || !g?.timer) return;
+  const left = Math.max(
+    0,
+    Math.ceil(
+      (g.timer.end ? g.timer.end - Date.now() - offset : g.timer.left) / 1000,
+    ),
+  );
+  $('clock').textContent =
+    `${g.timer.end ? '' : 'Ⅱ '}${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  if (g.phase === 'study') {
+    const next = app.querySelector('[data-cmd="next"]');
+    if (next) next.disabled = left > 0 || !g.timer.end;
+    if (hosting)
+      for (const el of app.querySelectorAll(
+        '[data-cmd=pause],[data-cmd=extend]',
+      ))
+        el.disabled = !left;
+    if (!left || !g.timer.end) {
+      $('clues').replaceChildren();
+      $('instruction').textContent = left
+        ? 'Пауза. Текст повернеться після продовження.'
+        : hosting
+          ? 'Час минув. Можна починати допит.'
+          : 'Підказки приховано. Дочекайся своєї черги.';
+    }
+  }
+}
+setInterval(tick, 150);
+document.addEventListener('visibilitychange', tick);
+function render() {
+  const focus = document.activeElement;
+  const editing = focus?.id === 'nick';
+  const cursor = editing ? focus.selectionStart : null;
+  const expanded = [...app.querySelectorAll('details[open]')].map(
+    (el) => el.id,
+  );
+  app.innerHTML =
+    (!hosting && !g.hostOnline
+      ? '<div class="notice">Ведучий відновлює зв’язок. Чекаємо до 5 хвилин.</div>'
+      : '') +
+    (!hosting && !me
+      ? join()
+      : (hosting
+          ? ''
+          : `<p>${esc(me.nick)}　·　${name(me.team)}　·　${me.cap ? '★ Капітан' : 'Свідок'}</p>`) +
+        (g.phase === 'lobby' ? lobby() : playing()) +
+        `<div class="spread line"><small>Кімната ${room}</small>
+    ${hosting ? `<details id="menu"><summary>Керування кімнатою</summary>${g.phase !== 'lobby' ? button('lobby', 'Повернути всіх у лобі', 'quiet') : ''} ${button('close', 'Закрити кімнату', 'quiet danger')}</details>` : button('leave', 'Вийти з кімнати', 'quiet')}</div>`);
+  for (const id of expanded) if ($(id)) $(id).open = true;
+  if (editing && $('nick')) {
+    $('nick').focus({ preventScroll: true });
+    $('nick').setSelectionRange(cursor, cursor);
+  }
+  tick();
+}
+app.oninput = (e) => {
+  if (e.target.id === 'nick') {
+    nick = e.target.value;
+    dirty = true;
+  }
+};
+app.onchange = (e) => {
+  const el = e.target;
+  if (el.dataset.t !== undefined)
+    draft[+el.dataset.t][+el.dataset.i] = el.value;
+  if (el.id === 'nick' && me && dirty) send('edit', { nick, team: me.team });
+};
+app.onkeydown = (e) => {
+  if (e.key === 'Enter' && e.target.id === 'nick' && me) e.target.blur();
+};
+app.onsubmit = async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  if (form.id === 'entry') {
+    const code = incoming($('code').value);
+    if (!codeRE.test(code))
+      return notify('Введи шість символів із табло або встав посилання.');
+    connect(code);
+  } else if (form.id === 'setup') {
+    const data = new FormData(form);
+    const btn = form.querySelector('button');
+    btn.disabled = true;
+    try {
+      const response = await fetch('/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          level: data.get('level'),
+          capacity: +data.get('capacity'),
+          target: +data.get('target'),
+          names: [data.get('a'), data.get('b')],
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok)
+        return notify(result.error || 'Не вдалося створити кімнату.');
+      save('host', result);
+      connect(result.code, result.token);
+    } catch {
+      notify('Не вдалося створити кімнату. Перевір підключення.');
+    } finally {
+      btn.disabled = false;
+    }
+  } else if (form.id === 'join')
+    send('join', { team: preferred, nick, seen: seen() });
+};
+app.onclick = async (e) => {
+  const btn = e.target.closest('[data-cmd]');
+  if (!btn) return;
+  const [cmd, n] = btn.dataset.cmd.split(':');
+  switch (cmd) {
+    case 'home':
+      return home();
+    case 'setup':
+      return setup();
+    case 'entry':
+      return entry();
+    case 'resume':
+      return connect(read('last'));
+    case 'restore': {
+      const last = read('host');
+      return connect(last.code, last.token);
+    }
+    case 'copy':
+      try {
+        await navigator.clipboard.writeText(link());
+        notify('Посилання скопійовано');
+      } catch {
+        prompt('Скопіюй посилання', link());
+      }
+      return;
+    case 'qr': {
+      const dialog = document.createElement('dialog');
+      dialog.innerHTML = `<form method="dialog"><button class="quiet">Закрити</button></form><h2>${room}</h2><div id="qr"></div>`;
+      document.body.append(dialog);
+      dialog.onclose = () => dialog.remove();
+      dialog.showModal();
+      new QRCode($('qr'), { text: link(), width: 200, height: 200 });
+      return;
+    }
+    case 'team':
+      preferred = +n;
+      render();
+      return;
+    case 'select': {
+      const a = g.players.find((p) => p.number === selected);
+      const b = g.players.find((p) => p.number === +n);
+      if (a && b && a.team !== b.team) {
+        send('swap', { a: selected, b: +n });
+        selected = null;
+      } else selected = selected === +n ? null : +n;
+      render();
+      return;
+    }
+    case 'cancel':
+      selected = null;
+      render();
+      return;
+    case 'move':
+    case 'captain':
+      send(cmd, { a: selected });
+      selected = null;
+      return;
+    case 'switch':
+      return send('edit', { nick, team: 1 - me.team });
+    case 'force':
+      if (confirm('Показати розгадку? Ненадіслані відповіді дадуть 0 балів.'))
+        send('next');
+      return;
+    case 'lobby':
+      if (confirm('Повернути всіх у лобі й обнулити рахунок?')) send(cmd);
+      return;
+    case 'close':
+      if (confirm('Закрити кімнату для всіх?')) send(cmd);
+      return;
+    case 'leave':
+      if (
+        g.phase === 'lobby' ||
+        confirm('Вийти? Повернутися можна буде лише в лобі.')
+      )
+        send(cmd);
+      return;
+    case 'submit':
+      return send(cmd, { picks: draft });
+    case 'next':
+    case 'pause':
+    case 'extend':
+      return send(cmd);
+  }
+};
+$('help').onclick = () => $('guide').showModal();
+$('brand').onclick = (e) => {
+  e.preventDefault();
+  home();
+};
+const params = new URLSearchParams(location.search);
+const initial = incoming(params.get('code') || '');
+const lastHost = read('host', null);
+if (codeRE.test(initial)) connect(initial);
+else if (params.get('role') === 'player') entry();
+else if (params.get('role') === 'host') {
+  if (lastHost) connect(lastHost.code, lastHost.token);
+  else setup();
+} else home();

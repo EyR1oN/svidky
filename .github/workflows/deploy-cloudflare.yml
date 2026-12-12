@@ -1,72 +1,50 @@
-name: Deploy to Cloudflare
-
-# Ручний запуск: власник репозиторію додає секрети CLOUDFLARE_API_TOKEN
-# і CLOUDFLARE_ACCOUNT_ID (Settings → Secrets and variables → Actions),
-# після чого цей workflow деплоїть сайт + сервер кімнат на Workers.
+name: Svidky CI and Cloudflare
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
-
+concurrency:
+  group: svidky-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
-  deploy:
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Unit tests перед деплоєм
-        run: node tests/core.test.js
-
-      - name: Перевірити секрети Cloudflare
-        env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if [ -z "$CF_TOKEN" ] || [ -z "$CF_ACCOUNT" ]; then
-            echo "::error::Бракує секретів CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID у Settings → Secrets and variables → Actions."
-            exit 1
-          fi
-
-      - name: Зареєструвати workers.dev піддомен, якщо ще немає
-        env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          API="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/subdomain"
-          AUTH="Authorization: Bearer $CF_TOKEN"
-          existing=$(curl -s -H "$AUTH" "$API")
-          if echo "$existing" | grep -q '"success":true'; then
-            echo "workers.dev піддомен уже зареєстровано: $existing"
-            exit 0
-          fi
-          for sub in svidky-ua svidky-party svidky-game-ua; do
-            avail=$(curl -s -H "$AUTH" "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/subdomains/$sub")
-            echo "Перевірка $sub: $avail"
-            # Wrangler трактує код 10032 як "ім'я вільне, можна реєструвати"
-            if echo "$avail" | grep -q '10032'; then
-              echo "Реєструю піддомен $sub ..."
-              curl -s -X PUT -H "$AUTH" -H "Content-Type: application/json" \
-                -d "{\"subdomain\":\"$sub\"}" "$API"
-              echo ""
-              exit 0
-            fi
-          done
-          echo "::error::Не знайдено вільного піддомену серед svidky-ua / svidky-party / svidky-game-ua. Зареєструй вручну: https://dash.cloudflare.com/$CF_ACCOUNT/workers/onboarding"
-          exit 1
-
-      - name: Deploy Worker
-        id: deploy
-        uses: cloudflare/wrangler-action@v4
+      - uses: actions/checkout@v6
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: "4"
-
-      - name: Показати адресу гри
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/build"
+      - name: Play a full round with four browser contexts
         run: |
-          echo "### Гра задеплоєна 🚀" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "${{ steps.deploy.outputs.deployment-url }}" >> "$GITHUB_STEP_SUMMARY"
+          npx wrangler dev --local --ip 127.0.0.1 --port 8794 > "$RUNNER_TEMP/worker.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          curl --retry 10 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:8794/api/health || { cat "$RUNNER_TEMP/worker.log"; exit 1; }
+          node tests/browser.cjs
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx wrangler deploy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - run: curl --retry 3 -fsS https://svidky.svidky-ua.workers.dev/api/health | grep '"version":2'

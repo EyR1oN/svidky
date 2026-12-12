@@ -1,0 +1,119 @@
+const { chromium } = require('playwright-core');
+const assert = require('node:assert/strict');
+const url = process.argv[2] || 'http://127.0.0.1:8794/';
+const errors = [];
+const click = (page, cmd) => page.locator(`[data-cmd="${cmd}"]`).click();
+const shot = async (page, label) => {
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    label + ' overflow',
+  );
+  if (process.env.SHOTS)
+    await page.screenshot({
+      path: `${process.env.SHOTS}/${label}.png`,
+      fullPage: true,
+    });
+};
+async function run(browser) {
+  async function open(width, path = '') {
+    const page = await browser.newPage({
+      viewport: { width, height: 850 },
+      permissions: ['clipboard-read', 'clipboard-write'],
+    });
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('dialog', (d) => d.accept());
+    page.setDefaultTimeout(9000);
+    await page.goto(url + path);
+    return page;
+  }
+  const host = await open(1280);
+  await shot(host, 'home');
+  await click(host, 'setup');
+  await host.selectOption('[name=level]', 'X');
+  await host.selectOption('[name=capacity]', '4');
+  await host.click('#setup button');
+  await click(host, 'copy');
+  const code = await host.innerText('.code');
+  const invite = await host.evaluate(() => navigator.clipboard.readText());
+  assert.equal(invite, url + '?code=' + code);
+  await click(host, 'qr');
+  await host.waitForSelector('#qr img:visible, #qr canvas:visible');
+  await host.keyboard.press('Escape');
+  const pages = [];
+  for (let i = 0; i < 4; i++) {
+    const p = await open([360, 390, 320, 1200][i], i ? '?code=' + code : '');
+    pages.push(p);
+    if (!i) {
+      await shot(p, 'mobile');
+      await click(p, 'entry');
+      await p.fill('#code', code.toLowerCase());
+      await p.click('#entry button');
+    }
+    await p.fill('#nick', 'Свідок ' + i);
+    await click(p, 'team:' + (i % 2));
+    await p.click('#join button.primary');
+    await p.waitForSelector('#profile');
+  }
+  await shot(host, 'lobby');
+  await click(host, 'select:3');
+  await click(host, 'captain');
+  await pages[2].getByText('Ти капітан.', { exact: false }).waitFor();
+  await pages[1].goto('about:blank');
+  await host.getByText('Поза мережею').waitFor();
+  await pages[1].goto(invite);
+  await pages[1].waitForSelector('#profile');
+  await host.getByText('4 / 4 онлайн').waitFor();
+  await click(host, 'next');
+  const texts = [];
+  for (const p of pages) {
+    await p.waitForSelector('.paper');
+    texts.push(...(await p.locator('.paper').allInnerTexts()));
+  }
+  assert.equal(new Set(texts.map((t) => t.split('\n').at(-1))).size, 12);
+  await shot(pages[0], 'study');
+  await click(host, 'pause');
+  await pages[0].waitForSelector('.paper', { state: 'detached' });
+  await click(host, 'pause');
+  await host.locator('[data-cmd="next"]:enabled').waitFor({ timeout: 65000 });
+  for (const label of ['Допит · Лисиці', 'До відповідей']) {
+    await click(host, 'next');
+    await host.getByText(label, { exact: false }).waitFor();
+  }
+  await click(host, 'next');
+  await host.waitForSelector('[data-cmd=force]');
+  for (const i of [2, 3]) {
+    const p = pages[i];
+    await p.waitForSelector('[data-cmd=submit]');
+    for (const select of await p.locator(`select[data-t="${i % 2}"]`).all())
+      await select.selectOption({ index: 1 });
+    await click(p, 'submit');
+    if (i === 2) await host.getByText('✓ Надіслано').waitFor();
+  }
+  for (const p of [host, ...pages])
+    await p.getByText('Розгадка раунду').waitFor();
+  await shot(host, 'result');
+  await click(host, 'next');
+  await pages[3].waitForSelector('.paper');
+  await host.click('#menu summary');
+  await click(host, 'close');
+  await pages[3].waitForSelector('#code');
+  assert.deepEqual(errors, []);
+  console.log(
+    'OK: invitation, QR, last seat, reassignment, reconnect, 12 clues, pause, both talks, captain submissions, results, next round, close',
+  );
+}
+chromium
+  .launch({ channel: 'chrome' })
+  .then(async (b) => {
+    try {
+      await run(b);
+    } finally {
+      await b.close();
+    }
+  })
+  .catch((e) => {
+    console.error(e, errors);
+    process.exitCode = 1;
+  });
