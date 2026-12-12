@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { catalog, draw, rules } from '../worker/src/cases.mjs';
+import { catalog, draw, rules, semanticSimilarity } from '../worker/src/cases.mjs';
 import {
   action,
   create,
@@ -134,4 +134,32 @@ test('lobby last seat, duplicate nick retry, full team and leave', () => {
   for (let i = 0; i < 4; i++) act('host', 'next', {}, 26000);
   assert.deepEqual(g.scores, [0, 0]);
   assert.equal(g.phase, 'result');
+});
+
+test('decoys get semantically closer as level rises', () => {
+  const byLabel = new Map();
+  for (const pair of catalog) for (const side of pair) for (const item of side) {
+    if (!byLabel.has(item.label)) byLabel.set(item.label, item);
+  }
+  assert.ok([...byLabel.values()].every((x) => x.group && !x.group.startsWith('self:')));
+  const averages = {};
+  for (const level of ['L', 'M', 'S', 'X']) {
+    const scores = [];
+    for (let n = 0; n < 150; n += 1) {
+      const drawn = draw(level, new Set());
+      drawn.sides.forEach((side, s) => {
+        side.key.forEach((key, i) => {
+          const item = byLabel.get(key);
+          side.options[i]
+            .filter((o) => o !== key)
+            .forEach((o) => scores.push(semanticSimilarity(item, byLabel.get(o))));
+        });
+      });
+    }
+    averages[level] = scores.reduce((sum, v) => sum + v, 0) / scores.length;
+  }
+  assert.ok(averages.L < averages.M, `easy ${averages.L} < medium ${averages.M}`);
+  assert.ok(averages.M < averages.S, `medium ${averages.M} < hard ${averages.S}`);
+  assert.ok(averages.X >= averages.S - 0.05, `expert ${averages.X} not below hard ${averages.S}`);
+  assert.ok(averages.X > averages.M);
 });

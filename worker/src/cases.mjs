@@ -317,30 +317,243 @@ export const rules = {
   S: { study: 35, talk: 75, choices: 5 },
   X: { study: 25, talk: 60, choices: 6 },
 };
+
+// Semantic groups by label: items sharing a group are meaning-level neighbours
+// (same kind of person / place / event), so decoys can be picked near or far
+// by difficulty instead of at random. Labels not listed get a unique group.
+const SEMANTIC_GROUPS = {
+  Фестиваль: {
+    люди: {
+      музиканти: ['Діджей', 'Барабанщик', 'Гітаристка', 'Скрипалька', 'Звукорежисер'],
+      виступи: ['Фокусниця', 'Аквагримерка', 'Жонглер'],
+      сервіс: ['Репортер', 'Волонтерка'],
+    },
+    місця: {
+      сцена: ['Головна сцена', 'Танцмайданчик', 'Колесо огляду', 'Фотозона'],
+      торгівля: ['Намет із мерчем', 'Квиткова каса', 'Фудкорт'],
+      залаштунки: ['Гримерка', 'Пункт першої допомоги'],
+      природа: ['Кемпінг'],
+    },
+    події: {
+      техніка: ['Зник звук', 'Приземлився дрон'],
+      втрати: ['Розірвався браслет', 'Помінялися рюкзаками', 'Загубили обручку', 'Розсипався бісер'],
+      свято: ['Полетіло конфеті', 'Почався флешмоб'],
+      одяг_погода: ['Злетіла перука', 'Пішов град'],
+    },
+  },
+  Готель: {
+    люди: {
+      сервіс: ['Покоївка', 'Консьєрж', 'Носій багажу'],
+      оздоровлення: ['Масажистка', 'Інструктор з йоги'],
+      їжа: ['Кондитер', 'Сомельє'],
+      події: ['Весільна фотографка', 'Піаніст'],
+      комунікація: ['Перекладачка'],
+    },
+    місця: {
+      сервіс: ['Стійка реєстрації', 'Пральня'],
+      оздоровлення: ['Сауна', 'Критий басейн', 'Тренажерна зала'],
+      події: ['Банкетна зала', 'Конференц-зала'],
+      природа: ['Зимовий сад'],
+      напої: ['Бар на даху'],
+      інфраструктура: ['Ліфт'],
+    },
+    події: {
+      техніка: ['Зникла електрика', 'Спрацювала сигналізація'],
+      поломки: ['Розклеїлася валіза', 'Розбився келих', 'Зламався підбор'],
+      проливання: ['Пролилася кава'],
+      втрати: ['Загубили ключ-картку', 'Втекла кішка'],
+      свято: ['Зробили пропозицію'],
+      гроші: ['Виявили фальшиву купюру'],
+    },
+  },
+  'Велика подорож': {
+    люди: {
+      повітря: ['Пілотеса', 'Бортпровідник'],
+      пригоди: ['Альпініст', 'Велотуристка'],
+      контроль: ['Митна інспекторка'],
+      провідники: ['Екскурсовод', 'Паломниця'],
+      наука: ['Геолог', 'Орнітологиня'],
+      медіа: ['Тревел-блогер'],
+    },
+    місця: {
+      повітря: ['Зал вильоту'],
+      залізниця: ['Залізнична платформа'],
+      вода: ['Поромна переправа'],
+      дорога: ['Автостанція', 'Прокат автомобілів', 'Стоянка таксі'],
+      гори: ['Станція канатної дороги'],
+      сервіс: ['Камера схову', 'Обмінник', 'Туристичний інфоцентр'],
+    },
+    події: {
+      документи: ['Порвався паспорт', 'Переплутали дати'],
+      техніка: ['Сів телефон'],
+      багаж: ['Відірвалося коліщатко', 'Застрягла блискавка'],
+      гроші: ['Знайшли чужий гаманець'],
+      час: ['Перевели годинники'],
+      втрати: ['Загубився пес', 'Загубили окуляри'],
+      проливання: ['Потекла пляшка'],
+    },
+  },
+  Кіномістечко: {
+    люди: {
+      творці: ['Режисерка', 'Сценарист'],
+      дія: ['Каскадер'],
+      костюми: ['Костюмерка', 'Бутафор'],
+      камера: ['Кінооператор', 'Освітлювачка'],
+      організація: ['Продюсерка'],
+      постпродакшн: ['Монтажерка'],
+      голос: ['Актор дубляжу'],
+    },
+    місця: {
+      декорації: ['Декорація салуну', 'Макет космічного корабля', 'Зала трону', 'Майстерня декорацій'],
+      технології: ['Павільйон із зеленим екраном', 'Студія звукозапису'],
+      костюми: ['Костюмерна'],
+      перегляд: ['Переглядова зала'],
+      транспорт: ['Гараж кіностудії'],
+      побут: ['Вагончик зірки'],
+    },
+    події: {
+      техніка: ['Зламалася хлопавка', 'Заповнилася карта пам’яті', 'Загубили мікрофон'],
+      документи: ['Зник сценарій'],
+      костюми: ['Порвався костюм', 'Відклеїлися вуса'],
+      втручання: ['У кадр забіг кіт'],
+      плутанина: ['Переплутали реквізит'],
+      репліки: ['Забули репліку'],
+      ефекти: ['Увімкнувся штучний сніг'],
+    },
+  },
+  'Міська пригода': {
+    люди: {
+      доставка: ['Листоноша', 'Кур’єр'],
+      надворі: ['Сажотрус', 'Пасічник'],
+      тварини: ['Дресирувальниця'],
+      мистецтво: ['Флористка', 'Художниця'],
+      ремесло: ['Годинникар'],
+      ігри: ['Шахіст'],
+      архітектура: ['Архітекторка'],
+    },
+    місця: {
+      ринок: ['Книжковий ярмарок', 'Блошиний ринок'],
+      природа: ['Річковий пляж', 'Ботанічний сад'],
+      спорт: ['Скейтпарк', 'Стадіон'],
+      інфраструктура: ['Оглядовий майданчик', 'Трамвайна зупинка', 'Площа з фонтаном'],
+      школа: ['Подвір’я школи'],
+    },
+    події: {
+      погода: ['Злетів капелюх', 'Раптово полив дощ'],
+      поломки: ['Відклеїлася підошва', 'Зламалася парасоля', 'Прокололи шину', 'Зламався самокат'],
+      втрати: ['Полетіла кулька', 'Зник велосипед'],
+      проливання: ['Перекинувся кошик'],
+      тварини: ['Заплутався повідець'],
+    },
+  },
+};
+const LABEL_GROUP = new Map();
+for (const [theme, byCategory] of Object.entries(SEMANTIC_GROUPS)) {
+  for (const [category, groups] of Object.entries(byCategory)) {
+    for (const [group, labels] of Object.entries(groups)) {
+      for (const label of labels) LABEL_GROUP.set(label, `${theme}:${category}:${group}`);
+    }
+  }
+}
+
+function normalizeLabel(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[’'`]/g, "'")
+    .replace(/[^a-zа-яіїєґ0-9' ]+/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+function trigrams(text) {
+  const compact = text.replace(/ /g, '');
+  const out = new Set();
+  for (let i = 0; i + 3 <= compact.length; i += 1) out.add(compact.slice(i, i + 3));
+  return out;
+}
+export function lexicalSimilarity(a, b) {
+  const na = normalizeLabel(a);
+  const nb = normalizeLabel(b);
+  if (!na || !nb) return 0;
+  const wa = new Set(na.split(' ').filter(Boolean));
+  const wb = new Set(nb.split(' ').filter(Boolean));
+  let inter = 0;
+  wa.forEach((w) => { if (wb.has(w)) inter += 1; });
+  const wordJ = inter / Math.max(1, wa.size + wb.size - inter);
+  const ta = trigrams(na);
+  const tb = trigrams(nb);
+  let triInter = 0;
+  ta.forEach((g) => { if (tb.has(g)) triInter += 1; });
+  const triJ = triInter / Math.max(1, ta.size + tb.size - triInter);
+  const lenSim = 1 - Math.abs(na.length - nb.length) / Math.max(na.length, nb.length, 1);
+  return 0.55 * triJ + 0.35 * wordJ + 0.1 * lenSim;
+}
+export function semanticSimilarity(a, b) {
+  if (!a || !b) return 0;
+  const sameGroup = a.group && b.group && a.group === b.group && !a.group.startsWith('self:') ? 1 : 0;
+  return 0.8 * sameGroup + 0.2 * lexicalSimilarity(a.label, b.label);
+}
+function pickDecoys(level, item, pool) {
+  const need = rules[level].choices - 1;
+  const ranked = pool
+    .filter((x) => x !== item)
+    .map((x) => ({ x, score: semanticSimilarity(item, x) }))
+    .sort((p, q) => q.score - p.score);
+  let band;
+  if (level === 'L') band = ranked.slice(Math.max(0, ranked.length - 4));
+  else if (level === 'M') {
+    const start = Math.floor(ranked.length / 3);
+    band = ranked.slice(start, start + 4);
+  } else band = ranked.slice(0, 5);
+  const picked = shuffle(band).slice(0, need);
+  if (picked.length < need) {
+    const rest = ranked.filter((r) => !picked.includes(r));
+    picked.push(...shuffle(rest).slice(0, need - picked.length));
+  }
+  return picked.map((r) => r.x.label);
+}
+function seededRandom(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let x = Math.imul(a ^ (a >>> 15), 1 | a);
+    x ^= x + Math.imul(x ^ (x >>> 7), 61 | x);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export const catalog = [];
+const PAIRS_PER_WORLD = 200;
+const usedTriples = new Set();
+const catalogRandom = seededRandom(987654321);
+function randomScene(pools) {
+  for (;;) {
+    const scene = pools.map((pool) => pool[Math.floor(catalogRandom() * pool.length)]);
+    const key = scene.map((x) => x.label).join('|');
+    if (!usedTriples.has(key)) {
+      usedTriples.add(key);
+      return scene;
+    }
+  }
+}
 for (const [index, world] of worlds.entries()) {
   const [theme, ...rows] = world.split('\n');
   const hints = indirect[index].split('\n');
-  if (rows.length !== 30 || hints.length !== 30) throw Error(theme);
+  if (rows.length === 0 || rows.length % 3 !== 0 || hints.length !== rows.length) throw Error(theme);
+  const third = rows.length / 3;
   const items = rows.map((row, i) => {
     const [label, ...clues] = row.split('|');
     clues.push(hints[i]);
-    return { theme, label, clues };
+    return { theme, label, clues, group: LABEL_GROUP.get(label) || `self:${label}` };
   });
-  const pools = [0, 10, 20].map((start) => items.slice(start, start + 10));
-  // Each half uses a different person, location and event. Fixed order = stable IDs.
-  for (let i = 0; i < 5; i++)
-    for (let j = 0; j < 10; j++)
-      for (let k = 0; k < 4; k++) {
-        const scene = (a, b) => [
-          items[a],
-          items[10 + b],
-          items[20 + ((a + b + k) % 10)],
-        ];
-        const pair = [scene(i, j), scene(i + 5, (j + 4) % 10)];
-        pair.pools = pools;
-        catalog.push(pair);
-      }
+  const pools = [0, 1, 2].map((part) => items.slice(part * third, (part + 1) * third));
+  for (let n = 0; n < PAIRS_PER_WORLD; n += 1) {
+    const first = randomScene(pools);
+    let second = randomScene(pools);
+    while (second.some((item, idx) => item.label === first[idx].label)) second = randomScene(pools);
+    const pair = [first, second];
+    pair.pools = pools;
+    catalog.push(pair);
+  }
 }
 function shuffle(list) {
   const a = list.slice();
@@ -374,12 +587,7 @@ export function draw(level, excluded) {
       ),
     ),
     options: scene.map((item, i) =>
-      shuffle([
-        item.label,
-        ...shuffle(pair.pools[i].filter((x) => x !== item))
-          .slice(0, rules[level].choices - 1)
-          .map((x) => x.label),
-      ]),
+      shuffle([item.label, ...pickDecoys(level, item, pair.pools[i])]),
     ),
   }));
   return { id, theme: pair[0][0].theme, sides };
