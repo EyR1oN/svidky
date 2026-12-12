@@ -262,6 +262,40 @@
     };
   }
 
+  function cleanTeamName(value) {
+    return String(value == null ? '' : value).trim().slice(0, 32);
+  }
+
+  function buildPlayerLink(baseUrl, codeObj, teamNames, seat) {
+    var url = new URL(baseUrl);
+    url.search = '';
+    url.hash = '';
+    url.searchParams.set('role', 'player');
+    url.searchParams.set('code', makeCode(codeObj));
+    if (teamNames && cleanTeamName(teamNames.A)) url.searchParams.set('a', cleanTeamName(teamNames.A));
+    if (teamNames && cleanTeamName(teamNames.B)) url.searchParams.set('b', cleanTeamName(teamNames.B));
+    if (seat) url.searchParams.set('seat', String(Math.trunc(Number(seat))));
+    return url.toString();
+  }
+
+  function parsePlayerLink(search) {
+    var params = new URLSearchParams(search || '');
+    var codeObj = null;
+    var rawCode = params.get('code');
+    if (rawCode) {
+      try { codeObj = parseCode(rawCode); } catch (e) { codeObj = null; }
+    }
+    var seat = Number(params.get('seat'));
+    return {
+      codeObj: codeObj,
+      teamNames: {
+        A: cleanTeamName(params.get('a')),
+        B: cleanTeamName(params.get('b')),
+      },
+      seat: Number.isInteger(seat) && seat >= 1 && seat <= 12 ? seat : null,
+    };
+  }
+
   var api = {
     DIFFICULTIES: DIFFICULTIES,
     SLOT_LABELS: SLOT_LABELS,
@@ -275,6 +309,8 @@
     teamForSeat: teamForSeat,
     activeTeamForRound: activeTeamForRound,
     generateRound: generateRound,
+    buildPlayerLink: buildPlayerLink,
+    parsePlayerLink: parsePlayerLink,
   };
 
   global.SVIDKY_CORE = api;

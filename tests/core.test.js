@@ -133,4 +133,20 @@ for (const ch of DATA.characters) {
   assert.ok(ch.eventRefs.every((id) => eventIds.has(id)), `${ch.id} references a missing event`);
 }
 
+// --- player invite links (назви команд їдуть у посиланні) -------------------
+const link = core.buildPlayerLink('https://eyr1on.github.io/svidky/', { seed: 7319, players: 6, difficulty: 'M' }, { A: 'Сині Ведмеді', B: 'Червоні Вовки' }, 4);
+assert.ok(link.startsWith('https://eyr1on.github.io/svidky/?'), `invite link shape: ${link}`);
+const parsedLink = core.parsePlayerLink(new URL(link).search);
+assert.deepEqual(parsedLink.codeObj, { seed: 7319, players: 6, difficulty: 'M' });
+assert.deepEqual(parsedLink.teamNames, { A: 'Сині Ведмеді', B: 'Червоні Вовки' });
+assert.equal(parsedLink.seat, 4);
+
+const noNames = core.parsePlayerLink('?code=7319-6M3');
+assert.deepEqual(noNames.teamNames, { A: '', B: '' });
+assert.equal(noNames.seat, null);
+
+const badCode = core.parsePlayerLink('?code=0000-0Z0&a=Сині');
+assert.equal(badCode.codeObj, null, 'broken code in link is ignored, not fatal');
+assert.equal(badCode.teamNames.A, 'Сині');
+
 console.log(`core.test.js OK — distinct sampled cases: ${triples.size}, sample code: ${code}`);

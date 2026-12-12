@@ -238,6 +238,14 @@ body {
 .seat-names label { display: grid; gap: .3rem; font-size: .82rem; color: var(--muted); font-weight: 700; }
 .seat-names .input { min-height: 44px; padding: .5rem .7rem; }
 
+.field-wide { grid-column: 1 / -1; }
+.advanced-box { margin: 0 0 1.1rem; padding: .9rem 1rem; border: 1px dashed var(--line-strong); border-radius: 15px; }
+.advanced-box summary, .panel summary { cursor: pointer; font-weight: 800; font-size: 1.05rem; }
+.advanced-box summary:hover, .panel summary:hover { color: var(--amber-2); }
+.advanced-box .field { margin-top: .9rem; margin-bottom: .2rem; }
+.facts-panel summary, .log-panel summary { margin-bottom: .4rem; }
+.log-panel .match-log { margin-top: .8rem; }
+
 /* ---------- код кімнати ---------- */
 .code-panel { border-color: rgba(245,184,76,.4); background: linear-gradient(160deg, rgba(46,37,18,.55), var(--panel)); }
 .code-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
@@ -259,6 +267,15 @@ body {
 .seat-chip b { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; font-size: .85rem; }
 .seat-chip.team-A b { background: var(--blue); color: #06182f; }
 .seat-chip.team-B b { background: var(--coral); color: #2f0d06; }
+button.seat-chip { font: inherit; cursor: pointer; touch-action: manipulation; }
+button.seat-chip:hover { border-color: var(--amber); }
+button.seat-chip.is-present { border-color: rgba(79,209,181,.75); background: rgba(79,209,181,.14); }
+button.seat-chip.is-present::after { content: "✓ тут"; color: var(--teal); font-size: .78rem; font-weight: 900; }
+.presence-box { margin-top: 1.1rem; padding: 1rem; border-radius: 15px; border: 1px solid rgba(79,209,181,.4); background: rgba(79,209,181,.07); }
+.presence-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.presence-head .field-label { margin-bottom: .2rem; }
+.presence-count { font-size: 1.35rem; color: var(--teal); }
+.presence-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 
 /* ---------- табло ---------- */
 .scoreboard { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .9rem; align-items: stretch; margin-bottom: 1rem; }
@@ -359,6 +376,21 @@ body {
 .match-log li::marker { color: var(--amber); }
 
 /* ---------- гравець ---------- */
+.invite-banner {
+  margin: 0 0 1rem; padding: .8rem 1rem; border-radius: 13px;
+  border: 1px solid rgba(79,209,181,.5); background: rgba(79,209,181,.1);
+  font-weight: 750; line-height: 1.5;
+}
+.join-step { font-size: 1.05rem; margin: 0 0 .6rem; }
+.im-here-overlay {
+  margin: .8rem 0; padding: 1.2rem 1rem; text-align: center;
+  border-radius: 16px; border: 2px solid var(--amber);
+  background: linear-gradient(160deg, rgba(245,184,76,.18), rgba(8,14,28,.8));
+  display: flex; flex-direction: column; gap: .35rem; align-items: center;
+}
+.im-here-seat { font-size: 1.6rem; font-weight: 900; color: var(--amber-2); }
+.im-here-team { font-weight: 800; font-size: 1.1rem; }
+.im-here-overlay small { color: var(--muted); line-height: 1.5; max-width: 22rem; }
 .seat-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: .55rem; }
 .seat-pick-btn {
   min-height: 56px; border-radius: 14px; cursor: pointer; touch-action: manipulation;
