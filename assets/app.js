@@ -160,6 +160,7 @@
     });
     hostSyncClient.publishRaw({ type: 'deal', round: host.round, code: host.code, deals: deals });
     saveHost();
+    renderHost();
   }
   var hostSelectedSeat = null;
   function hostSeatConnected(seat) {
