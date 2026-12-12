@@ -561,7 +561,7 @@
   /* ================= ГРАВЕЦЬ ================= */
   var player = loadJSON(PLAYER_KEY, {
     codeStr: '', codeObj: null, seat: null, selectedSeat: null, round: 1,
-    peeks: {}, opened: {}, notes: '', revealedRound: null, phase: 'distribute',
+    peeks: {}, opened: {}, notes: '', revealedRound: null, readyRound: null, phase: 'distribute',
     teamNames: { A: 'Команда А', B: 'Команда Б' },
   });
   if (!player.teamNames || (!player.teamNames.A && !player.teamNames.B)) {
@@ -638,7 +638,7 @@
     if (pendingInvitePhase) player.phase = pendingInvitePhase;
     else if (!sameCode) player.phase = 'distribute';
     pendingInvitePhase = null;
-    if (!sameCode) { player.round = 1; player.peeks = {}; player.opened = {}; player.revealedRound = null; }
+    if (!sameCode) { player.round = 1; player.peeks = {}; player.opened = {}; player.revealedRound = null; player.readyRound = null; }
     viewing = null;
     fragIndex = 0;
     errorEl.textContent = '';
@@ -678,6 +678,7 @@
       player.peeks[String(round.round)] = (player.peeks[String(round.round)] || 0) + 1;
       savePlayer();
     }
+    player.readyRound = null;
     fragIndex = index;
     viewing = { index: index, until: Date.now() + seconds * 1000, totalMs: seconds * 1000, isPeek: Boolean(isPeek) };
     renderPlayer();
@@ -760,6 +761,16 @@
     $('peekBtn').disabled = left <= 0;
     $('openAgainBtn').disabled = left <= 0;
     $('hideNowBtn').disabled = !isViewingThis;
+
+    var allOpened = fragments.every(function (_, idx) { return openedList(round.round).indexOf(idx) !== -1; });
+    var isReady = player.readyRound === round.round;
+    $('readyBtn').disabled = !allOpened;
+    $('readyBtnText').textContent = isReady
+      ? 'Готово ✓ — натиснути, щоб скасувати'
+      : (allOpened ? "Я запам'ятав — готовий" : 'Спершу відкрий усі уламки');
+    $('readyHint').hidden = allOpened;
+    $('readyDone').hidden = !isReady;
+    if (isReady) $('readyDone').textContent = 'Готово ✓ Скажи ведучому в Discord: «місце ' + player.seat + ' готовий». Допит почнеться, коли він почує всіх.';
   }
 
   function updateFragTimer() {
@@ -774,6 +785,13 @@
   $('hideNowBtn').addEventListener('click', function () { stopViewing(); renderPlayer(); });
   $('peekBtn').addEventListener('click', function () { startViewing(fragIndex, true); });
   $('openAgainBtn').addEventListener('click', function () { startViewing(fragIndex, true); });
+  $('readyBtn').addEventListener('click', function () {
+    var round = playerRound();
+    if (!round) return;
+    player.readyRound = player.readyRound === round.round ? null : round.round;
+    savePlayer();
+    renderPlayer();
+  });
 
   function setPlayerPhase(phase) {
     if (CORE.SESSION_PHASES.indexOf(phase) === -1 || player.phase === phase) return;
@@ -833,6 +851,7 @@
   $('exitPlayerBtn').addEventListener('click', function () {
     player.seat = null;
     player.phase = 'distribute';
+    player.readyRound = null;
     viewing = null;
     $('imHereOverlay').hidden = true;
     savePlayer();

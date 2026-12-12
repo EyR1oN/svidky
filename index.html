@@ -225,7 +225,7 @@
                 <button class="btn btn-secondary" type="button" id="timerExtendBtn">+30 с</button>
                 <button class="btn btn-secondary" type="button" id="timerResetBtn">Скинути</button>
               </div>
-              <small class="hint" id="timerHint">Фаза «Допит»: активна команда питає, суперники мовчать і нотатують для перехоплення.</small>
+              <small class="hint" id="timerHint">Тисни «Почати допит» лише коли всі свідки сказали в Discord «готовий». Таймер можна ставити на паузу й додавати час кнопкою +30 с — телефони гравців він не вимикає.</small>
             </div>
           </div>
 
@@ -372,6 +372,9 @@
                 <span class="big-emoji" aria-hidden="true">▣</span>
                 <strong>Уламок заховано</strong>
                 <p>Тепер переказуєш його своїми словами по пам'яті. Комедія зіпсованої пам'яті — частина гри.</p>
+                <button class="btn btn-primary btn-big" type="button" id="readyBtn"><span id="readyBtnText">Я запам'ятав — готовий</span></button>
+                <p class="ready-done" id="readyDone" hidden></p>
+                <small class="hint" id="readyHint">Спершу відкрий усі свої уламки, тоді тисни «готовий» і скажи це ведучому в Discord. Він почне допит, коли почує всіх.</small>
                 <button class="btn btn-secondary" type="button" id="openAgainBtn"><span>Показати ще раз (<span id="peekLeft2">1</span>)</span></button>
               </div>
             </div>

@@ -456,6 +456,12 @@ button.seat-chip.is-present::after { content: "✓ тут"; color: var(--teal); 
 .frag-progress span { display: block; height: 100%; width: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--teal), var(--amber)); transition: width .2s linear; }
 .frag-timer { color: var(--muted); font-weight: 700; margin: 0 0 1rem; font-variant-numeric: tabular-nums; }
 .frag-actions { display: flex; gap: .6rem; flex-wrap: wrap; }
+.ready-done {
+  margin: .9rem 0 .2rem; padding: .9rem 1rem; border-radius: 14px;
+  border: 1px solid rgba(79,209,181,.65); background: rgba(79,209,181,.12);
+  color: var(--teal); font-weight: 850; font-size: 1.08rem; line-height: 1.45;
+}
+#readyBtn { margin-top: .2rem; }
 .notes-field { margin-top: 1.2rem; }
 .reveal-fragments { display: grid; gap: .6rem; margin-top: .6rem; }
 .reveal-fragments figure {
