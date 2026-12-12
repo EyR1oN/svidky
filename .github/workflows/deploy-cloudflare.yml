@@ -27,6 +27,33 @@ jobs:
             exit 1
           fi
 
+      - name: Зареєструвати workers.dev піддомен, якщо ще немає
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          API="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/subdomain"
+          AUTH="Authorization: Bearer $CF_TOKEN"
+          existing=$(curl -s -H "$AUTH" "$API")
+          if echo "$existing" | grep -q '"success":true'; then
+            echo "workers.dev піддомен уже зареєстровано: $existing"
+            exit 0
+          fi
+          for sub in svidky-ua svidky-party svidky-game-ua; do
+            avail=$(curl -s -H "$AUTH" "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/subdomains/$sub")
+            echo "Перевірка $sub: $avail"
+            # Wrangler трактує код 10032 як "ім'я вільне, можна реєструвати"
+            if echo "$avail" | grep -q '10032'; then
+              echo "Реєструю піддомен $sub ..."
+              curl -s -X PUT -H "$AUTH" -H "Content-Type: application/json" \
+                -d "{\"subdomain\":\"$sub\"}" "$API"
+              echo ""
+              exit 0
+            fi
+          done
+          echo "::error::Не знайдено вільного піддомену серед svidky-ua / svidky-party / svidky-game-ua. Зареєструй вручну: https://dash.cloudflare.com/$CF_ACCOUNT/workers/onboarding"
+          exit 1
+
       - name: Deploy Worker
         id: deploy
         uses: cloudflare/wrangler-action@v4
