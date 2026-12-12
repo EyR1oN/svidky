@@ -1,8 +1,8 @@
 /* «СВІДКИ» — WebSocket-клієнт живої синхронізації.
  *
  * Ведучий публікує стан фази/раунду, гравці шлють присутність і готовність.
- * Без налаштованого сервера (GitHub Pages) клієнт мовчки вимикається,
- * і сайт працює в ручному режимі — як і раніше.
+ * Гра жива тільки з сервером кімнат: без нього клієнт чесно показує
+ * відсутність з'єднання, а не перемикається в інший режим.
  */
 (function (global) {
   'use strict';
@@ -16,11 +16,6 @@
     var loc = global.location;
     if (!loc || !loc.host) return null;
     if (loc.hostname.endsWith('.github.io')) return null;
-    var isWorkersDev = loc.hostname.endsWith('.workers.dev');
-    var isLocalWrangler = loc.port === '8787';
-    var forced = false;
-    try { forced = new URLSearchParams(loc.search).get('sync') === '1'; } catch (e) { /* noop */ }
-    if (!isWorkersDev && !isLocalWrangler && !forced) return null;
     var proto = loc.protocol === 'https:' ? 'wss:' : 'ws:';
     return proto + '//' + loc.host;
   }

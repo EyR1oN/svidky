@@ -285,7 +285,6 @@
     }
 
     var round = currentHostRound();
-    $('roomCodeText').textContent = host.code;
     $('scoreNameA').textContent = teamName('A');
     $('scoreNameB').textContent = teamName('B');
     $('scoreA').textContent = String(host.scores.A);
@@ -502,7 +501,24 @@
     $('codePanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
+  function refreshRosterForNextRound() {
+    if (!host.codeObj || !Object.keys(hostLivePresence || {}).length) return;
+    var roster = hostTeamSeats();
+    var total = roster.A.length + roster.B.length;
+    if (roster.A.length < 1 || roster.B.length < 1 || total < 2) return;
+    var current = host.rosterTeams;
+    var same = current && current.A.join(',') === roster.A.join(',') && current.B.join(',') === roster.B.join(',');
+    if (same) return;
+    host.rosterTeams = roster;
+    var resized = { seed: host.codeObj.seed, players: total, difficulty: host.codeObj.difficulty };
+    host.codeObj = resized;
+    host.code = CORE.makeCode(resized);
+    host.players = total;
+    addLog('Склад на наступний раунд оновлено: ' + total + ' гравців.');
+  }
+
   function resetRoundState() {
+    refreshRosterForNextRound();
     host.facts = [];
     host.guesses = {}; host.stealGuesses = {}; host.stealSlots = [];
     host.checked = false; host.activePoints = 0; host.stealPoints = 0;
@@ -770,9 +786,6 @@
     $('copyOk').textContent = okMessage;
     window.setTimeout(function () { $('copyOk').textContent = ''; }, 2600);
   }
-  $('copyCodeBtn').addEventListener('click', function () {
-    copyText(host.code, 'Код скопійовано — кинь його в Discord або скажи вголос.');
-  });
   $('copyInviteBtn').addEventListener('click', function () {
     var base = new URL(location.href);
     base.search = '';
@@ -1024,7 +1037,24 @@
         } else if (event.type === 'error') {
           joinRequested = false;
           if (joinTimer) { clearTimeout(joinTimer); joinTimer = null; }
-          if (player.seat) {
+          if (event.code === 'room-not-found') {
+            playerSyncLive = false;
+            playerWelcomed = false;
+            pendingRoomToken = null;
+            pendingPlayerToken = null;
+            pendingInviteNames = null;
+            pendingInviteCodeStr = null;
+            pendingInviteCodeObj = null;
+            pendingInvitePhase = null;
+            clearPlayerSession();
+            player.codeObj = null;
+            player.codeStr = '';
+            savePlayer();
+            showLiveJoinFields();
+            $('inviteLinkInput').value = '';
+            showPlayerJoinError('Цієї кімнати вже немає або її закрив ведучий. Відкрий нове посилання від ведучого.');
+            if (playerSyncClient) { playerSyncClient.close(); playerSyncClient = null; }
+          } else if (player.seat) {
             $('identityMsg').textContent = event.message || 'Не вдалося зберегти зміни.';
           } else {
             showPlayerJoinError(event.message || 'Не вдалося зайняти місце. Спробуй ще раз.');
@@ -1275,6 +1305,9 @@
       };
       liveStatus.hidden = false;
       liveStatus.textContent = 'Раунд ' + player.round + ' · ' + (phaseTexts[player.phase] || 'Ведучий веде гру…');
+    } else if (player.seat) {
+      liveStatus.hidden = false;
+      liveStatus.textContent = 'Немає з\'єднання з ведучим — воно відновиться автоматично, щойно зв\'язок повернеться. Якщо кімнату закрито, кнопка нижче дозволить зайти в іншу.';
     } else {
       liveStatus.hidden = true;
     }

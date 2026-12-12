@@ -143,21 +143,20 @@
           Ти бачитимеш ніки на табло лобі й натиснеш «Почати гру», коли всі зайдуть.
         </p>
 
-        <button class="btn btn-primary btn-big" type="button" id="createMatchBtn">Створити гру й показати код</button>
+        <button class="btn btn-primary btn-big" type="button" id="createMatchBtn">Створити гру і лобі</button>
       </div>
 
       <div id="codePanel" class="panel code-panel" hidden>
         <div class="code-head">
           <div>
-            <span class="field-label">Код кімнати — скажи його в Discord</span>
-            <div class="room-code" id="roomCodeText">—</div>
+            <span class="field-label">Кімната готова — запроси друзів</span>
+            <p class="hint">Посилання нижче або QR-код одразу приводять на твій телефон у цю кімнату.</p>
           </div>
           <div class="code-actions">
             <button class="btn btn-primary" type="button" id="copyInviteBtn">Скопіювати посилання для гравців</button>
             <button class="btn btn-ghost" type="button" id="gotoPlayBtn">Перейти до табло гри ↓</button>
             <details class="advanced-actions">
-              <summary>Ще: код словами, налаштування, скидання</summary>
-              <button class="btn btn-secondary" type="button" id="copyCodeBtn">Тільки код — словами</button>
+              <summary>Ще: налаштування і скидання</summary>
               <button class="btn btn-ghost" type="button" id="editSetupBtn">Змінити склад / новий код</button>
               <button class="btn btn-ghost btn-danger" type="button" id="resetAllBtn">Скинути все — з чистого аркуша</button>
             </details>
@@ -447,7 +446,7 @@
     </ul>
   </dialog>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="assets/vendor/qrcode.min.js"></script>
   <script src="assets/game-data.js"></script>
   <script src="assets/game-core.js"></script>
   <script src="assets/sync-config.js"></script>
