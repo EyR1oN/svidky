@@ -299,6 +299,14 @@
 
       <div id="playerJoinPanel" class="panel narrow">
         <p class="invite-banner" id="inviteBanner" hidden></p>
+        <div id="resumeCard" class="resume-card" hidden>
+          <strong>У тебе є незавершена кімната</strong>
+          <p id="resumeText" class="hint"></p>
+          <div class="resume-actions">
+            <button class="btn btn-primary btn-small" type="button" id="resumeBtn">Продовжити там</button>
+            <button class="btn btn-ghost btn-small" type="button" id="forgetResumeBtn">Забути й увійти в іншу</button>
+          </div>
+        </div>
         <form id="playerJoinForm" novalidate>
           <div id="liveJoinFields" hidden>
             <p class="join-step"><strong>Як тебе звати?</strong></p>
@@ -325,7 +333,7 @@
             <label class="field">
               <span class="sr-only">Код кімнати від ведучого</span>
               <input id="playerCodeInput" class="input input-code" type="text" inputmode="text" autocomplete="off"
-                     autocapitalize="characters" spellcheck="false" placeholder="Напр., 7319-6M3" required>
+                     autocapitalize="characters" spellcheck="false" placeholder="Код кімнати або посилання від ведучого" required>
             </label>
             <label class="field">
               <span class="field-label">Твій нік</span>
@@ -364,6 +372,7 @@
               </div>
               <small class="hint" id="playerPhaseHint">Став ту фазу, яку зараз назвав ведучий. Можна із запізненням на кілька секунд — нічого не ламається, таймер уламка іде від твого відкриття.</small>
             </div>
+            <button class="btn btn-ghost btn-small" type="button" id="forgetSessionBtn" hidden>Не вдається підключитися? Увійти в іншу кімнату</button>
             <div id="lobbyEditBox" class="lobby-edit-box" hidden>
               <label class="field">
                 <span class="field-label">Твій нік у лобі</span>
