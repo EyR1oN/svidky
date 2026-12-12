@@ -262,6 +262,23 @@ details {
   color: var(--team);
   font-weight: 850;
 }
+#ballot nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+#ballot a {
+  padding: 8px 4px;
+  background: var(--card);
+  border-radius: 12px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+#ballot section {
+  scroll-margin-top: 12px;
+}
 .selected {
   outline: 3px solid var(--gold);
   outline-offset: 2px;

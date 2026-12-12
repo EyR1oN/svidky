@@ -32,7 +32,6 @@ async function run(browser) {
   await shot(host, 'home');
   await click(host, 'setup');
   await host.selectOption('[name=level]', 'X');
-  await host.selectOption('[name=capacity]', '4');
   await host.click('#setup button');
   await click(host, 'copy');
   const code = await host.innerText('.code');
@@ -52,19 +51,26 @@ async function run(browser) {
       await p.click('#entry button');
     }
     await p.fill('#nick', 'Свідок ' + i);
+    if (i === 2) {
+      for (const t of [0, 1])
+        await p.locator(`[data-cmd="team:${t}"]`).getByText('Свідок ' + t).waitFor();
+      await shot(p, 'join');
+    }
     await click(p, 'team:' + (i % 2));
     await p.click('#join button.primary');
     await p.waitForSelector('#profile');
   }
   await shot(host, 'lobby');
   await click(host, 'select:3');
-  await click(host, 'captain');
-  await pages[2].getByText('Ти капітан.', { exact: false }).waitFor();
+  await click(host, 'move');
+  await host.waitForSelector('[data-cmd=next]:disabled');
+  await click(host, 'shuffle');
+  await host.waitForSelector('[data-cmd=next]:enabled');
   await pages[1].goto('about:blank');
   await host.getByText('Поза мережею').waitFor();
   await pages[1].goto(invite);
   await pages[1].waitForSelector('#profile');
-  await host.getByText('4 / 4 онлайн').waitFor();
+  await host.getByText('4 онлайн').waitFor();
   await click(host, 'next');
   const texts = [];
   for (const p of pages) {
@@ -83,13 +89,20 @@ async function run(browser) {
   }
   await click(host, 'next');
   await host.waitForSelector('[data-cmd=force]');
-  for (const i of [2, 3]) {
+  for (const i of [0, 1, 2, 3]) {
     const p = pages[i];
     await p.waitForSelector('[data-cmd=submit]');
-    for (const select of await p.locator(`select[data-t="${i % 2}"]`).all())
+    assert.equal(await p.locator('#bonus select:visible').count(), 3);
+    if (i === 2 || i === 3) await shot(p, 'answers-' + i);
+    if (i === 2) {
+      await p.click('a[href="#bonus"]');
+      await p.waitForFunction(() => document.querySelector('#bonus').getBoundingClientRect().top < innerHeight);
+    }
+    for (const select of await p.locator('#own select, #bonus select').all())
       await select.selectOption({ index: 1 });
     await click(p, 'submit');
-    if (i === 2) await host.getByText('✓ Надіслано').waitFor();
+    if (i < 3) await p.getByText('Твої відповіді прийнято', { exact: false }).waitFor();
+    if (!i) await host.getByText('Відповіли: 1 з 2', { exact: false }).waitFor();
   }
   for (const p of [host, ...pages])
     await p.getByText('Розгадка раунду').waitFor();
@@ -101,7 +114,7 @@ async function run(browser) {
   await pages[3].waitForSelector('#code');
   assert.deepEqual(errors, []);
   console.log(
-    'OK: invitation, QR, last seat, reassignment, reconnect, 12 clues, pause, both talks, captain submissions, results, next round, close',
+    'OK: invitation, QR, rosters, shuffle, reconnect, 12 clues, pause, both talks, individual votes and steals, results, next round, close',
   );
 }
 chromium

@@ -555,7 +555,7 @@ for (const [index, world] of worlds.entries()) {
     catalog.push(pair);
   }
 }
-function shuffle(list) {
+export function shuffle(list) {
   const a = list.slice();
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));

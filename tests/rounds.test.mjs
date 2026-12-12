@@ -41,7 +41,7 @@ test('1000 distinct pairs, solvable choices, no repeated individual case', () =>
 
 function fixture(level = 'X') {
   const g = create(
-    { names: ['Сови', 'Лисиці'], capacity: 12, level, target: 12 },
+    { names: ['Сови', 'Лисиці'], level, target: 12 },
     'host',
     0,
   );
@@ -60,7 +60,7 @@ test('role boundaries, private deals, timer, simultaneous scoring and no duplica
   const { g, act } = fixture();
   assert.throws(() => act('p1', 'next'));
   act('host', 'swap', { a: 1, b: 2 });
-  act('host', 'captain', { a: 3 });
+  assert.equal(g.players[0].team, 1);
   act('host', 'next');
   assert.throws(() => act('host', 'next'));
   assert.throws(() => act('host', 'swap', { a: 1, b: 2 }));
@@ -77,17 +77,25 @@ test('role boundaries, private deals, timer, simultaneous scoring and no duplica
   act('host', 'pause', {}, 30000);
   assert.equal(view(g, 'p0', 54000).clues, undefined);
   for (let i = 0; i < 3; i++) act('host', 'next', {}, 54000);
-  assert.ok(!view(g, 'p1', 54000).options);
+  for (const p of g.players) assert.ok(view(g, p.id, 54000).options);
+  assert.ok(!view(g, 'host', 54000).options);
   const [a, b] = g.case.sides;
   const wrong = b.options[0].find((x) => x !== b.key[0]);
   const picks = [a.key, b.key];
-  assert.throws(() => act('p1', 'submit', { picks }));
+  assert.throws(() => act('p1', 'submit', { picks: [[], b.key] }));
   act('p2', 'submit', { picks });
   assert.throws(() => act('p2', 'submit', { picks }));
-  assert.deepEqual(view(g, 'host', 54000).submitted, [true, false]);
+  disconnect(g, 'p2', 54000);
+  act('p2', 'resume');
+  assert.ok(!view(g, 'p2', 54000).options);
+  assert.deepEqual(view(g, 'host', 54000).submitted, [1, 0]);
   assert.equal(view(g, 'host', 54000).rows, undefined);
   const turn = g.turn;
   act('p0', 'submit', { picks: [[], [wrong, ...b.key.slice(1)]] });
+  assert.equal(g.phase, 'answers');
+  act('p1', 'submit', { picks: [a.key, []] });
+  act('p3', 'submit', { picks });
+  assert.equal(g.rows[1][0].ownTie, true);
   assert.equal(g.phase, 'result');
   assert.deepEqual(g.scores, [7, 4]);
   assert.throws(() => act('host', 'next', { turn }));
@@ -97,13 +105,31 @@ test('role boundaries, private deals, timer, simultaneous scoring and no duplica
   assert.equal(new Set(g.used).size, 2);
   assert.ok(!view(g, 'p0', 0).rows);
 });
-test('history union across devices, last unseen case, expiry and captain failover', () => {
+test('each slot uses its own leading vote, even on early finish', () => {
+  const { g, act } = fixture();
+  act('p4', 'join', { nick: 'user4', team: 0 });
+  act('host', 'next');
+  for (let i = 0; i < 3; i++) act('host', 'next', {}, 26000);
+  const [a, b] = g.case.sides;
+  const wrong = a.options.map((opts, i) => opts.find((x) => x !== a.key[i]));
+  for (const [i, id] of ['p0', 'p2', 'p4'].entries()) {
+    const own = a.key.map((answer, j) => (j === i ? wrong[j] : answer));
+    act(id, 'submit', { picks: [own, i === 0 ? b.key : []] });
+  }
+  act('p4', 'leave');
+  act('host', 'next');
+  assert.deepEqual(g.scores, [9, 0]);
+  assert.deepEqual(g.rows[0].map((row) => row.own), a.key);
+  act('host', 'next');
+  assert.deepEqual(view(g, 'host', 0).submitted, [0, 0]);
+});
+test('history union across devices, last unseen case and expiry', () => {
   const { g, act } = fixture('L');
   g.players[2].seen = [...catalog.keys()].filter(
     (i) => ![43, 55, 57, 711].includes(i),
   );
   disconnect(g, 'p0', 0);
-  assert.ok(g.players[2].cap);
+  assert.throws(() => act('host', 'next'));
   act('p0', 'resume');
   act('host', 'next');
   assert.equal(g.case.id, 711);
@@ -118,18 +144,29 @@ test('history union across devices, last unseen case, expiry and captain failove
   assert.equal(expire(g, 600004), true);
 });
 
-test('lobby last seat, duplicate nick retry, full team and leave', () => {
+test('large lobby, duplicate nick retry, shuffle and shared clues', () => {
   const { g, act } = fixture();
   for (let i = 4; i < 11; i++)
     act('p' + i, 'join', { team: i % 2, nick: 'user' + i });
   assert.throws(() => act('p11', 'join', { team: 1, nick: 'User0' }));
-  assert.throws(() => act('p11', 'join', { team: 0, nick: 'user11' }));
-  act('p11', 'join', { team: 1, nick: 'user11' });
+  act('p11', 'join', { team: 0, nick: 'user11' });
   act('p11', 'leave');
   act('new', 'join', { team: 1, nick: 'user11' });
+  for (let i = 12; i < 17; i++)
+    act('p' + i, 'join', { team: 0, nick: 'user' + i });
+  assert.throws(() => act('new', 'shuffle'));
+  act('host', 'shuffle');
+  assert.ok([8, 9].includes(g.players.filter((p) => p.team === 0).length));
+  const original = g.players.map((p) => p.team);
+  act('host', 'shuffle');
+  assert.ok(g.players.some((p, i) => p.team !== original[i]));
+  assert.ok(g.players.some((p, i) => p.team === original[i]));
   act('host', 'next');
-  assert.equal(g.players.length, 12);
+  assert.throws(() => act('host', 'shuffle'));
+  assert.equal(g.players.length, 17);
   assert.ok(g.players.every((p) => p.clues.length === 1));
+  for (const p of g.players) assert.ok(g.case.sides[p.team].clues.includes(p.clues[0]));
+  assert.equal(new Set(g.players.flatMap((p) => p.clues)).size, 12);
   assert.throws(() => act('new', 'edit', { team: 0, nick: 'other' }));
   for (let i = 0; i < 4; i++) act('host', 'next', {}, 26000);
   assert.deepEqual(g.scores, [0, 0]);

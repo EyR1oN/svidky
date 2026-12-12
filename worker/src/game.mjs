@@ -1,4 +1,4 @@
-import { draw, rules } from './cases.mjs';
+import { draw, rules, shuffle } from './cases.mjs';
 
 const teams = [0, 1];
 const grace = 300000;
@@ -10,7 +10,6 @@ const valid = (ok, error) => {
   if (!ok) throw Error(error);
 };
 const members = (g, t) => g.players.filter((p) => p.team === t);
-const capacity = (g, t) => Math.floor((g.capacity + 1 - t) / 2);
 const clampHistory = (list) => [
   ...new Set(
     Array.isArray(list)
@@ -20,14 +19,10 @@ const clampHistory = (list) => [
 ];
 
 export function create(config, host, now) {
-  const { level, target, capacity } = config;
+  const { level, target } = config;
   const names = [clean(config.names?.[0]), clean(config.names?.[1])];
   valid(
-    Object.hasOwn(rules, level) &&
-      [12, 18, 24, 0].includes(target) &&
-      Number.isInteger(capacity) &&
-      capacity >= 4 &&
-      capacity <= 12,
+    Object.hasOwn(rules, level) && [12, 18, 24, 0].includes(target),
     'Перевір налаштування кімнати.',
   );
   valid(
@@ -37,7 +32,6 @@ export function create(config, host, now) {
   return {
     level,
     target,
-    capacity,
     names,
     host,
     hostAway: now + grace,
@@ -48,19 +42,20 @@ export function create(config, host, now) {
     turn: 0,
     round: 0,
     scores: [0, 0],
-    sub: [null, null],
+    votes: [[], []],
     expires: now + 12 * 3600000,
   };
 }
-function captains(g) {
-  for (const t of teams) {
-    const group = members(g, t);
-    const cap =
-      group.find((p) => p.online && p.cap) ||
-      group.find((p) => p.online) ||
-      group[0];
-    group.forEach((p) => (p.cap = p === cap));
+function resetVotes(g) {
+  g.votes = [[], []];
+  for (const p of g.players) {
+    p.voted = false;
+    p.clues = [];
   }
+}
+function finishIfReady(g, now) {
+  if (g.phase === 'answers' && g.players.every((p) => p.voted))
+    finish(g, now);
 }
 export function disconnect(g, id, now) {
   if (id === g.host) g.hostAway = now + grace;
@@ -69,11 +64,10 @@ export function disconnect(g, id, now) {
     p.online = false;
     p.until = now + grace;
   }
-  captains(g);
 }
 export function expire(g, now) {
   g.players = g.players.filter((p) => p.online || p.until > now);
-  captains(g);
+  finishIfReady(g, now);
   return g.expires <= now || (!!g.hostAway && g.hostAway <= now);
 }
 function begin(g, phase, seconds, now) {
@@ -94,24 +88,33 @@ function deal(g, now) {
   g.case = next;
   g.used.push(next.id);
   g.round++;
-  g.sub = [null, null];
-  for (const p of g.players) p.clues = [];
+  resetVotes(g);
   for (const team of teams) {
     const group = members(g, team).filter((p) => p.online);
-    next.sides[team].clues.forEach((text, i) =>
-      group[(i + g.round) % group.length].clues.push(text),
-    );
+    const clues = next.sides[team].clues;
+    for (let i = 0; i < Math.max(group.length, clues.length); i++)
+      group[(i + g.round) % group.length].clues.push(clues[i % clues.length]);
   }
   begin(g, 'study', rules[g.level].study, now);
+}
+function tally(votes, side, slot) {
+  const counts = new Map();
+  for (const picks of votes) {
+    const choice = picks[side][slot];
+    if (choice) counts.set(choice, (counts.get(choice) || 0) + 1);
+  }
+  const top = Math.max(0, ...counts.values());
+  const leaders = [...counts.keys()].filter((x) => counts.get(x) === top);
+  return [leaders.length === 1 ? leaders[0] : '', leaders.length > 1];
 }
 function finish(g, now) {
   g.rows = g.case.sides.map(({ key }, team) =>
     key.map((correct, i) => {
-      const own = g.sub[team]?.[team][i] || '';
-      const steal = g.sub[1 - team]?.[team][i] || '';
+      const [own, ownTie] = tally(g.votes[team], team, i);
+      const [steal, stealTie] = tally(g.votes[1 - team], team, i);
       const points = own === correct ? 2 : steal === correct ? 1 : 0;
       if (points) g.scores[points === 2 ? team : 1 - team] += points;
-      return { correct, own, steal, points };
+      return { correct, own, steal, points, ownTie, stealTie };
     }),
   );
   const [a, b] = g.scores;
@@ -132,12 +135,11 @@ export function action(g, id, m, now) {
       p.until = null;
       p.seen = clampHistory(p.seen.concat(clampHistory(m.seen)));
     }
-    captains(g);
     return;
   }
   if (m.type === 'leave' && p) {
     g.players.splice(g.players.indexOf(p), 1);
-    captains(g);
+    finishIfReady(g, now);
     return;
   }
   valid(m.turn === g.turn, 'Етап уже змінився.');
@@ -153,13 +155,8 @@ export function action(g, id, m, now) {
         ),
         'Цей нік зайнятий. Обери інший.',
       );
-      valid(
-        teams.includes(team) &&
-          (p?.team === team || members(g, team).length < capacity(g, team)),
-        'У команді немає місць.',
-      );
+      valid(teams.includes(team), 'Обери команду.');
       if (p) {
-        if (p.team !== team) p.cap = false;
         Object.assign(p, { nick, team });
       } else
         g.players.push({
@@ -167,40 +164,41 @@ export function action(g, id, m, now) {
           nick,
           team,
           online: true,
-          cap: false,
           number: ++g.serial,
           seen: clampHistory(m.seen),
         });
-      captains(g);
       return;
     }
-    if (host && ['captain', 'swap', 'move'].includes(m.type)) {
+    if (host && m.type === 'shuffle') {
+      const online = shuffle(g.players.filter((x) => x.online));
+      valid(online.length >= 2, 'Потрібно двоє гравців онлайн.');
+      const first = shuffle(teams)[0];
+      // Avoid returning the same groups, even with the team names reversed.
+      if (
+        online.length >= 3 &&
+        online[0].team !== online[1].team &&
+        online.every((x, i) => x.team === online[i % 2].team)
+      )
+        [online[0], online[1]] = [online[1], online[0]];
+      online.forEach((x, i) => (x.team = (first + i) % 2));
+      return;
+    }
+    if (host && ['swap', 'move'].includes(m.type)) {
       const a = g.players.find((x) => x.number === m.a);
       const b = g.players.find((x) => x.number === m.b);
       valid(a?.online, 'Гравець не в мережі.');
-      if (m.type === 'captain')
-        members(g, a.team).forEach((x) => (x.cap = x === a));
-      if (m.type === 'move') {
-        valid(
-          members(g, 1 - a.team).length < capacity(g, 1 - a.team),
-          'У команді немає місць.',
-        );
-        a.team = 1 - a.team;
-        a.cap = false;
-      }
+      if (m.type === 'move') a.team = 1 - a.team;
       if (m.type === 'swap') {
         valid(b?.online && b.team !== a.team, 'Обери гравця з іншої команди.');
         [a.team, b.team] = [b.team, a.team];
-        [a.cap, b.cap] = [b.cap, a.cap];
       }
-      captains(g);
       return;
     }
   }
   if (m.type === 'submit') {
     valid(
-      g.phase === 'answers' && p?.online && p.cap && !g.sub[p.team],
-      'Відповіді вже прийнято або їх подає інший капітан.',
+      g.phase === 'answers' && p?.online && !p.voted,
+      'Відповіді вже прийнято або етап завершено.',
     );
     const picks = g.case.sides.map((side, t) =>
       side.options.map((opts, i) => {
@@ -210,8 +208,9 @@ export function action(g, id, m, now) {
         return v;
       }),
     );
-    g.sub[p.team] = picks;
-    if (g.sub.every(Boolean)) finish(g, now);
+    g.votes[p.team].push(picks);
+    p.voted = true;
+    finishIfReady(g, now);
     return;
   }
   valid(host, 'Керує лише ведучий.');
@@ -221,8 +220,7 @@ export function action(g, id, m, now) {
     g.winner = null;
     g.round = 0;
     g.scores = [0, 0];
-    g.sub = [null, null];
-    for (const x of g.players) x.clues = [];
+    resetVotes(g);
     return begin(g, 'lobby', 0, now);
   }
   if (m.type === 'pause' || m.type === 'extend') {
@@ -261,11 +259,10 @@ export function action(g, id, m, now) {
 }
 export function view(g, id, now) {
   const p = g.players.find((x) => x.id === id);
-  const { names, capacity, level, target, phase, turn, round, scores, timer } =
+  const { names, level, target, phase, turn, round, scores, timer } =
     g;
   const state = {
     names,
-    capacity,
     level,
     target,
     phase,
@@ -275,22 +272,22 @@ export function view(g, id, now) {
     timer,
     now,
     hostOnline: !g.hostAway,
-    players: g.players.map(({ nick, number, team, cap, online }) => ({
+    players: g.players.map(({ nick, number, team, online, voted }) => ({
       nick,
       number,
       team,
-      cap,
+      voted,
       online,
     })),
     me: p?.number,
     host: id === g.host,
-    submitted: g.sub.map(Boolean),
+    submitted: g.votes.map((votes) => votes.length),
   };
   if (!p && !state.host) return state;
   if (g.case) {
     state.theme = g.case.theme;
     if (phase === 'study' && p && timer.end > now) state.clues = p.clues;
-    if (phase === 'answers' && p?.cap && !g.sub[p.team])
+    if (phase === 'answers' && p && !p.voted)
       state.options = g.case.sides.map((s) => s.options);
     if (phase === 'result')
       Object.assign(state, {
