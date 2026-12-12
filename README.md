@@ -41,6 +41,8 @@ npx wrangler deploy  # із кореня репозиторію
 
 Wrangler надрукує адресу виду `https://svidky.<твій-акаунт>.workers.dev` — це і є єдине посилання для всіх: сайт і сервер кімнат живуть на ньому разом. Оновлення гри потім: `git push` + ще раз `npx wrangler deploy`.
 
+Альтернатива без локального Wrangler: у Cloudflare створити API-токен (Account API tokens → Create Token → **Edit Cloudflare Workers**, скоуп — лише твій акаунт), додати в GitHub `Settings → Secrets and variables → Actions` два секрети — `CLOUDFLARE_API_TOKEN` і `CLOUDFLARE_ACCOUNT_ID` (ID акаунта видно на головній панелі Cloudflare), і запустити workflow **Deploy to Cloudflare** вручну (Actions → Deploy to Cloudflare → Run workflow). Токен ніколи не пиши в чат і не коміть у репозиторій.
+
 Локальна розробка з живою синхронізацією: `npx wrangler dev` — сайт і сокет на `http://localhost:8787`.
 
 Без деплою (чистий GitHub Pages) усе працює як раніше в ручному режимі: код кімнати словами, фази перемикають гравці самі за озвученими ведучим командами. Якщо воркер деплоїться окремо від фронту, адресу сокета можна прописати в `assets/sync-config.js` (`window.SVIDKY_SYNC_ENDPOINT`).
