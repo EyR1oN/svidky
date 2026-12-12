@@ -291,6 +291,7 @@ button.seat-chip { font: inherit; cursor: pointer; touch-action: manipulation; }
 button.seat-chip:hover { border-color: var(--amber); }
 button.seat-chip.is-present { border-color: rgba(79,209,181,.75); background: rgba(79,209,181,.14); }
 button.seat-chip.is-present::after { content: "✓ тут"; color: var(--teal); font-size: .78rem; font-weight: 900; }
+button.seat-chip.is-ready { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
 .presence-box { margin-top: 1.1rem; padding: 1rem; border-radius: 15px; border: 1px solid rgba(79,209,181,.4); background: rgba(79,209,181,.07); }
 .presence-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .presence-head .field-label { margin-bottom: .2rem; }

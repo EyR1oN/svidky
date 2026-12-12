@@ -158,4 +158,14 @@ assert.equal(core.parsePlayerLink('?code=7319-6M3').phase, null);
 assert.equal(core.parsePlayerLink('?code=7319-6M3&phase=bogus').phase, null, 'unknown phase in link is ignored');
 assert.equal(core.parsePlayerLink('?code=7319-6M3&phase=result').phase, 'result');
 
+// --- live-кімната Cloudflare: room + player token їдуть у посиланні ----------
+const liveLink = core.buildPlayerLink('https://svidky.example.workers.dev/', { seed: 7319, players: 6, difficulty: 'M' }, { A: 'Сині', B: 'Червоні' }, null, { phase: 'guessing', room: 'a1b2c3d4e5f6a1b2', playerToken: 'tokenplayer123456' });
+const parsedLive = core.parsePlayerLink(new URL(liveLink).search);
+assert.equal(parsedLive.phase, 'guessing');
+assert.equal(parsedLive.room, 'a1b2c3d4e5f6a1b2');
+assert.equal(parsedLive.playerToken, 'tokenplayer123456');
+const noLive = core.parsePlayerLink('?code=7319-6M3');
+assert.equal(noLive.room, null);
+assert.equal(noLive.playerToken, null);
+
 console.log(`core.test.js OK — distinct sampled cases: ${triples.size}, sample code: ${code}`);

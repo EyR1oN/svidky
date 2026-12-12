@@ -279,6 +279,12 @@
     if (seat) url.searchParams.set('seat', String(Math.trunc(Number(seat))));
     var phase = options && options.phase;
     if (SESSION_PHASES.indexOf(phase) !== -1) url.searchParams.set('phase', phase);
+    if (options && /^[a-f0-9]{8,64}$/i.test(String(options.room || ''))) {
+      url.searchParams.set('room', String(options.room).toLowerCase());
+    }
+    if (options && /^[A-Za-z0-9_-]{8,128}$/.test(String(options.playerToken || ''))) {
+      url.searchParams.set('ptok', String(options.playerToken));
+    }
     return url.toString();
   }
 
@@ -299,6 +305,8 @@
       },
       seat: Number.isInteger(seat) && seat >= 1 && seat <= 12 ? seat : null,
       phase: SESSION_PHASES.indexOf(phase) !== -1 ? phase : null,
+      room: /^[a-f0-9]{8,64}$/i.test(params.get('room') || '') ? params.get('room').toLowerCase() : null,
+      playerToken: /^[A-Za-z0-9_-]{8,128}$/.test(params.get('ptok') || '') ? params.get('ptok') : null,
     };
   }
 

@@ -1,0 +1,12 @@
+worker/
+tests/
+docs/
+.github/
+.git/
+README.md
+LICENSE
+wrangler.toml
+package.json
+package-lock.json
+node_modules/
+.wrangler/

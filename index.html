@@ -320,7 +320,7 @@
                 <button type="button" class="phase-pick-btn" data-player-phase="guessing" role="radio" aria-checked="false"><span>3</span>Відповіді</button>
                 <button type="button" class="phase-pick-btn" data-player-phase="result" role="radio" aria-checked="false"><span>4</span>Розгадка</button>
               </div>
-              <small class="hint">Став ту фазу, яку зараз назвав ведучий. Можна із запізненням на кілька секунд — нічого не ламається, таймер уламка іде від твого відкриття.</small>
+              <small class="hint" id="playerPhaseHint">Став ту фазу, яку зараз назвав ведучий. Можна із запізненням на кілька секунд — нічого не ламається, таймер уламка іде від твого відкриття.</small>
             </div>
             <div class="round-sync">
               <span class="field-label">Зараз раунд</span>
@@ -433,6 +433,8 @@
 
   <script src="assets/game-data.js"></script>
   <script src="assets/game-core.js"></script>
+  <script src="assets/sync-config.js"></script>
+  <script src="assets/sync.js"></script>
   <script src="assets/app.js"></script>
 </body>
 </html>
