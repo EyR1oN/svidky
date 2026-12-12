@@ -906,6 +906,7 @@
           if (ownEntry) {
             if (ownEntry.nick) player.nick = ownEntry.nick;
             if (ownEntry.team) player.teamId = ownEntry.team;
+            $('identityMsg').textContent = '';
             savePlayer();
           }
           renderTeamChoice();
@@ -936,6 +937,11 @@
           if (event.team) player.teamId = event.team;
           if (event.nick) player.nick = event.nick;
           playerSyncLive = true;
+          pendingRoomToken = null;
+          pendingPlayerToken = null;
+          pendingInviteNames = null;
+          pendingInviteCodeStr = null;
+          pendingInviteCodeObj = null;
           savePlayer();
           renderPlayer();
           publishPlayerSync();
@@ -973,6 +979,8 @@
           return;
         }
         playerSyncLive = online && welcomed;
+        var manualBtn2 = $('showManualBtn');
+        if (manualBtn2) manualBtn2.hidden = online;
         if (!online) {
           var manualBtn = $('showManualBtn');
           if (manualBtn) manualBtn.hidden = false;
@@ -1029,6 +1037,7 @@
       joinRequested = false;
       pendingRoomToken = null;
       pendingPlayerToken = null;
+      pendingInviteCodeObj = null;
       $('liveJoinFields').hidden = true;
       $('manualJoinFields').hidden = false;
       $('joinSubmitBtn').textContent = 'Зайти в гру вручну';
@@ -1068,7 +1077,7 @@
     var a = player.teamNames.A || 'Команда А';
     var b = player.teamNames.B || 'Команда Б';
     if (a !== 'Команда А' || b !== 'Команда Б') {
-      banner.textContent = 'Ця партія: «' + a + '» проти «' + b + '». Код уже вписано — лишилося обрати місце.';
+      banner.textContent = 'Ця партія: «' + a + '» проти «' + b + '». Лишилося ввести свій нік і обрати команду.';
       banner.hidden = false;
     } else {
       banner.hidden = true;
@@ -1108,10 +1117,6 @@
           B: pendingInviteNames && pendingInviteNames.B ? pendingInviteNames.B : (player.teamNames.B || 'Команда Б'),
         };
       }
-      pendingRoomToken = null;
-      pendingPlayerToken = null;
-      pendingInviteNames = null;
-      pendingInviteCodeObj = null;
       pendingInvitePhase = null;
       if (!liveSameCode) player.teamId = null;
       viewing = null;
@@ -1286,6 +1291,7 @@
     var isActive = round.activeTeam.id === team.id;
     $('listenerState').hidden = isActive || player.phase === 'lobby';
     $('witnessState').hidden = !isActive || player.phase === 'lobby';
+    $('shardCard').hidden = player.phase === 'lobby';
     if (!isActive) {
       viewing = null;
       return;
@@ -1374,22 +1380,20 @@
   document.querySelectorAll('#phasePicker .phase-pick-btn').forEach(function (btn) {
     btn.addEventListener('click', function () { setPlayerPhase(btn.dataset.playerPhase); });
   });
-  $('saveNickBtn').addEventListener('click', function () {
+  $('editNickInput').addEventListener('change', function () {
     var nick = cleanNick($('editNickInput').value);
     $('identityMsg').textContent = '';
     if (nick.length < 2) {
       $('identityMsg').textContent = 'Нік занадто короткий — треба щонайменше 2 символи.';
       return;
     }
-    if (!playerSyncClient) return;
+    if (nick === player.nick || !playerSyncClient) return;
     playerSyncClient.publishRaw({ type: 'nick', nick: nick });
-    $('identityMsg').textContent = 'Зберігаємо нік…';
   });
   $('switchTeamBtn').addEventListener('click', function () {
     if (!playerSyncClient || !player.teamId) return;
     var other = player.teamId === 'B' ? 'A' : 'B';
     playerSyncClient.publishRaw({ type: 'team', team: other });
-    $('identityMsg').textContent = 'Переходимо…';
   });
 
   function changeRound(delta) {

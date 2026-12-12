@@ -370,7 +370,6 @@
                 <input id="editNickInput" class="input" type="text" maxlength="24" autocomplete="nickname" autocapitalize="words" spellcheck="false">
               </label>
               <div class="lobby-edit-actions">
-                <button class="btn btn-secondary btn-small" type="button" id="saveNickBtn">Зберегти нік</button>
                 <button class="btn btn-secondary btn-small" type="button" id="switchTeamBtn">Перейти в іншу команду</button>
               </div>
               <p class="hint" id="identityMsg" role="status"></p>
@@ -387,7 +386,7 @@
             <button class="btn btn-ghost btn-small" type="button" id="exitPlayerBtn">Вийти з кімнати</button>
           </div>
 
-          <div class="panel shard-card">
+          <div class="panel shard-card" id="shardCard">
             <div id="listenerState" class="listener-state" hidden>
               <span class="big-emoji" aria-hidden="true">◉</span>
               <strong>Цей раунд ти слухаєш</strong>
