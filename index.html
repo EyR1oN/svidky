@@ -182,7 +182,10 @@
             <strong>Лобі</strong>
             <p class="hint" id="lobbyHint">Чекаємо гравців…</p>
           </div>
-          <button class="btn btn-primary btn-big" type="button" id="startGameBtn">Почати гру</button>
+          <div class="lobby-actions">
+            <button class="btn btn-primary btn-big" type="button" id="startGameBtn">Почати гру</button>
+            <button class="btn btn-secondary btn-small" type="button" id="setCommanderBtn" hidden>Зробити командиром</button>
+          </div>
         </div>
         <div id="seatMap" class="seat-map roster-map" aria-label="Склад команд"></div>
         <p class="copy-ok" id="copyOk" role="status" aria-live="polite"></p>
@@ -211,9 +214,10 @@
         <ol class="phase-steps" id="phaseSteps" aria-label="Фази раунду">
           <li data-phase="lobby"><span>•</span>Лобі</li>
           <li data-phase="distribute"><span>1</span>Уламки</li>
-          <li data-phase="interrogate"><span>2</span>Допит</li>
-          <li data-phase="guessing"><span>3</span>Відповіді</li>
-          <li data-phase="result"><span>4</span>Результат</li>
+          <li data-phase="interrogateA"><span>2</span>Допит А</li>
+          <li data-phase="interrogateB"><span>3</span>Допит Б</li>
+          <li data-phase="guessing"><span>4</span>Відповіді</li>
+          <li data-phase="result"><span>5</span>Результат</li>
         </ol>
         <div class="phase-controls" role="group" aria-label="Керування фазами">
           <button class="btn btn-primary btn-big" type="button" id="primaryPhaseBtn">Почати допит · таймер сам стартує</button>
@@ -243,33 +247,16 @@
             </div>
           </div>
 
-          <details class="panel facts-panel">
-            <summary>Що встановили — нотатки ведучого</summary>
-            <form id="factForm" class="fact-form">
-              <label class="sr-only" for="factInput">Новий факт</label>
-              <input id="factInput" class="input" type="text" maxlength="120" placeholder="Напр.: пахло металом, справа нічна…" autocomplete="off">
-              <button class="btn btn-secondary" type="submit">Додати</button>
-            </form>
-            <ol id="factsList" class="facts-list"></ol>
-            <button class="btn btn-ghost btn-small" type="button" id="clearFactsBtn">Очистити факти</button>
-          </details>
         </div>
 
         <div id="guessPanel" class="panel" hidden>
           <h3 id="guessTitle">Відповіді активної команди</h3>
-          <p class="hint">Команда називає три відповіді вголос — ведучий тицяє тут. Телефони гравців синхронізуються голосом: усі на фазі «Відповіді».</p>
-          <div class="guess-grid" id="guessGrid"></div>
+          <p class="hint">Відповіді записує командир кожної команди у своєму телефоні. Коли обидва надішлють — кнопка вгорі порівнює їх із реальними відповідями.</p>
+          <p class="submission-status" id="submissionStatus" role="status"></p>
+          <div id="submissionList" class="submission-list"></div>
           <div class="guess-actions">
-            <button class="btn btn-primary btn-big" type="button" id="checkGuessesBtn">Перевірити відповіді</button>
-            <button class="btn btn-secondary btn-big" type="button" id="skipStealBtn" hidden>Без перехоплення → результат</button>
+            <button class="btn btn-ghost" type="button" id="forceResultBtn" hidden>Підбити підсумки зараз, без усіх</button>
           </div>
-        </div>
-
-        <div id="stealPanel" class="panel steal-panel" hidden>
-          <h3>Перехоплення!</h3>
-          <p class="hint">Команда, що слухала, називає свої варіанти лише для місць, де активна команда помилилася. Кожне вірне перехоплення — 1 очко.</p>
-          <div class="guess-grid" id="stealGrid"></div>
-          <button class="btn btn-primary btn-big" type="button" id="awardStealBtn">Зарахувати перехоплення й показати результат</button>
         </div>
 
         <div id="resultPanel" class="panel result-panel" hidden>
@@ -283,10 +270,6 @@
           </div>
         </div>
 
-        <details class="panel log-panel">
-          <summary>Журнал партії</summary>
-          <ol id="matchLog" class="match-log"></ol>
-        </details>
       </div>
     </section>
 
@@ -405,11 +388,25 @@
           </div>
         </div>
 
+        <div class="panel commander-card" id="commanderCard" hidden>
+          <h3>Відповіді команди</h3>
+          <p class="hint">Ти командир — саме твої відповіді підуть у залік команди.</p>
+          <div id="commanderAnswers"></div>
+          <details id="predictionBox" class="prediction-box">
+            <summary>Підказка суперникам (необов'язково)</summary>
+            <div id="commanderPrediction"></div>
+            <p class="hint">Якщо суперники помилиться, а твоя підказка виявиться правильною, вони отримають за це місце +1 замість 0.</p>
+          </details>
+          <button class="btn btn-primary btn-big btn-block" type="button" id="submitAnswersBtn">Надіслати відповіді</button>
+          <p class="hint" id="answerStatus" role="status"></p>
+        </div>
+
         <div class="panel reveal-card" id="revealCard">
           <h3>Розгадка</h3>
           <p class="hint">З'являється автоматично в кінці раунду.</p>
           <div id="revealPanel" hidden>
             <div id="revealAnswers" class="result-answers"></div>
+            <p id="revealBreakdown" class="breakdown" role="status"></p>
             <h4>Твої уламки в цьому раунді</h4>
             <div id="revealFragments" class="reveal-fragments"></div>
           </div>

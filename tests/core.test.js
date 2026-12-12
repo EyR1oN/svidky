@@ -65,17 +65,13 @@ for (const slot of ['who', 'where', 'what']) {
   assert.ok(round1.options[slot].includes(round1.answer[slot].label), `${slot} includes the answer`);
 }
 
-// Active-team witnesses: every active seat holds >=1 fragment, inactive none.
-const activeSeats = round1.teams[round1.activeTeam.id];
-const inactiveSeats = round1.teams[round1.activeTeam.id === 'A' ? 'B' : 'A'];
+// Parallel investigation: every roster seat in BOTH teams holds >=1 fragment.
+const activeSeats = [...round1.teams.A, ...round1.teams.B];
 for (const seat of activeSeats) {
   assert.ok((round1.fragmentsBySeat[seat] || []).length >= 1, `seat ${seat} must hold a fragment`);
 }
-for (const seat of inactiveSeats) {
-  assert.equal(round1.fragmentsBySeat[seat], undefined, `seat ${seat} only listens this round`);
-}
 
-// No fragment text may be disjoint across seats.
+// No fragment text may be dealt twice anywhere in the round.
 const seen = new Set();
 for (const seat of activeSeats) {
   for (const frag of round1.fragmentsBySeat[seat]) {
@@ -107,7 +103,7 @@ assert.ok(triples.size >= 300, `expected >=300 distinct cases in sample, got ${t
 const easy = core.generateRound({ seed: 44, players: 6, difficulty: 'L' }, 1, DATA);
 const chaos = core.generateRound({ seed: 44, players: 6, difficulty: 'X' }, 1, DATA);
 const countFrags = (r) => Object.values(r.fragmentsBySeat).flat().length;
-assert.equal(countFrags(easy), 3);
+assert.equal(countFrags(easy), 6, 'easy deals 3 fragments to each of the two teams');
 assert.ok(countFrags(chaos) > countFrags(easy));
 assert.deepEqual(easy.forbiddenWords, []);
 assert.ok(chaos.forbiddenWords.length >= 2);
@@ -150,10 +146,10 @@ assert.equal(badCode.codeObj, null, 'broken code in link is ignored, not fatal')
 assert.equal(badCode.teamNames.A, 'Сині');
 
 // --- фаза ведучого їде у посиланні: телефони підхоплюють темп ведучого -------
-assert.deepEqual(core.SESSION_PHASES, ['lobby', 'distribute', 'interrogate', 'guessing', 'result']);
-const phaseLink = core.buildPlayerLink('https://eyr1on.github.io/svidky/', { seed: 7319, players: 6, difficulty: 'M' }, { A: 'Сині', B: 'Червоні' }, null, { phase: 'interrogate' });
+assert.deepEqual(core.SESSION_PHASES, ['lobby', 'distribute', 'interrogateA', 'interrogateB', 'guessing', 'result']);
+const phaseLink = core.buildPlayerLink('https://eyr1on.github.io/svidky/', { seed: 7319, players: 6, difficulty: 'M' }, { A: 'Сині', B: 'Червоні' }, null, { phase: 'interrogateA' });
 const parsedPhase = core.parsePlayerLink(new URL(phaseLink).search);
-assert.equal(parsedPhase.phase, 'interrogate');
+assert.equal(parsedPhase.phase, 'interrogateA');
 assert.equal(core.parsePlayerLink('?code=7319-6M3').phase, null);
 assert.equal(core.parsePlayerLink('?code=7319-6M3&phase=bogus').phase, null, 'unknown phase in link is ignored');
 assert.equal(core.parsePlayerLink('?code=7319-6M3&phase=result').phase, 'result');
@@ -178,11 +174,12 @@ const rosterRound = core.generateRound(
 );
 assert.deepEqual(rosterRound.teams, { A: [2, 5], B: [1, 4, 6] });
 assert.equal(rosterRound.activeTeam.id, 'A');
-for (const seat of [2, 5]) {
+for (const seat of [2, 5, 1, 4, 6]) {
   assert.ok((rosterRound.fragmentsBySeat[seat] || []).length >= 1, `roster seat ${seat} must hold a fragment`);
 }
-for (const seat of [1, 4, 6]) {
-  assert.equal(rosterRound.fragmentsBySeat[seat], undefined, `listening seat ${seat} must hold nothing`);
+for (const [team, seats] of Object.entries(rosterRound.teams)) {
+  const texts = seats.flatMap((s) => rosterRound.fragmentsBySeat[s].map((f) => f.text));
+  assert.equal(new Set(texts).size, texts.length, `team ${team} fragments must be unique within the team`);
 }
 const rosterRound2 = core.generateRound(
   { seed: 7319, players: 4, difficulty: 'M' },
@@ -191,6 +188,7 @@ const rosterRound2 = core.generateRound(
   { A: [2, 5], B: [1, 4, 6] },
 );
 assert.ok((rosterRound2.fragmentsBySeat[1] || []).length >= 1, 'round 2 deals to team B roster seats');
-assert.equal(rosterRound2.fragmentsBySeat[2], undefined, 'round 2 team A seat only listens');
+assert.ok((rosterRound2.fragmentsBySeat[2] || []).length >= 1, 'round 2 also deals to team A (parallel investigation)');
+assert.ok(core.DIFFICULTIES.L.studySeconds > core.DIFFICULTIES.X.studySeconds);
 
 console.log(`core.test.js OK — distinct sampled cases: ${triples.size}, sample code: ${code}`);

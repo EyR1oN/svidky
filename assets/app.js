@@ -11,7 +11,7 @@
 
   var HOST_KEY = 'svidky.host.v1';
   var PLAYER_KEY = 'svidky.player.v1';
-  var PHASES = ['lobby', 'distribute', 'interrogate', 'guessing', 'result'];
+  var PHASES = ['lobby', 'distribute', 'interrogateA', 'interrogateB', 'guessing', 'result'];
 
   function $(id) { return document.getElementById(id); }
   function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
@@ -83,7 +83,7 @@
       code: null, codeObj: null, players: 6, difficulty: 'M', target: 12,
       teamNames: { A: 'Команда А', B: 'Команда Б' }, seatNames: [],
       roomToken: null, hostToken: null, playerToken: null, rosterTeams: null,
-      scores: { A: 0, B: 0 }, round: 1, phase: 'lobby', started: false, facts: [],
+      scores: { A: 0, B: 0 }, round: 1, phase: 'lobby', started: false, dealtRound: 0, submissions: { round: 0, teams: {} }, lastResult: null, facts: [],
       guesses: {}, stealGuesses: {}, stealSlots: [], checked: false,
       activePoints: 0, stealPoints: 0, log: [], finished: false,
     };
@@ -134,6 +134,7 @@
       finished: Boolean(host.finished),
       started: Boolean(host.started),
       rosterTeams: host.rosterTeams || null,
+      result: host.phase === 'result' ? host.lastResult || null : null,
       scores: { A: host.scores.A || 0, B: host.scores.B || 0 },
       timer: {
         running: Boolean(timer.running),
@@ -147,6 +148,7 @@
   }
   function publishHostDeal() {
     if (!hostSyncClient || !host.codeObj || !host.started) return;
+    host.dealtRound = host.round;
     var round = currentHostRound();
     if (!round) return;
     var deals = {};
@@ -156,6 +158,7 @@
       });
     });
     hostSyncClient.publishRaw({ type: 'deal', round: host.round, code: host.code, deals: deals });
+    saveHost();
   }
   var hostSelectedSeat = null;
   function hostSeatConnected(seat) {
@@ -182,6 +185,10 @@
       function (event) {
         if (event && event.type === 'presence') {
           hostLivePresence = event.seats || {};
+          renderHost();
+        } else if (event && event.type === 'submissions') {
+          host.submissions = { round: event.round, teams: event.teams || {} };
+          saveJSON(HOST_KEY, host);
           renderHost();
         }
       },
@@ -212,7 +219,7 @@
 
   function setPhase(phase) {
     host.phase = phase;
-    if (phase === 'interrogate') {
+    if (phase === 'interrogateA' || phase === 'interrogateB') {
       var round = currentHostRound();
       resetTimer(round ? round.settings.timeSeconds : 90);
     } else {
@@ -374,18 +381,29 @@
     renderInviteQr();
 
     var primaryPhaseBtn = $('primaryPhaseBtn');
+    var subsNow = (host.submissions && host.submissions.round === host.round) ? host.submissions.teams : {};
+    var bothSubmitted = Boolean(subsNow.A && subsNow.B);
     if (host.phase === 'lobby') {
       primaryPhaseBtn.textContent = 'Гру ще не почато — старт кнопкою вгорі';
       primaryPhaseBtn.disabled = true;
     } else if (host.phase === 'distribute') {
-      primaryPhaseBtn.textContent = 'Почати допит · таймер сам стартує';
+      if (host.dealtRound !== host.round) {
+        primaryPhaseBtn.textContent = 'Роздати уламки всім гравцям';
+      } else {
+        primaryPhaseBtn.textContent = 'Уламки роздано · До допиту команди А';
+      }
       primaryPhaseBtn.disabled = false;
-    } else if (host.phase === 'interrogate') {
-      primaryPhaseBtn.textContent = 'Закінчити допит · збираю відповіді';
+    } else if (host.phase === 'interrogateA') {
+      primaryPhaseBtn.textContent = 'Завершити допит А · до допиту команди Б';
+      primaryPhaseBtn.disabled = false;
+    } else if (host.phase === 'interrogateB') {
+      primaryPhaseBtn.textContent = 'Завершити допит Б · до відповідей';
       primaryPhaseBtn.disabled = false;
     } else if (host.phase === 'guessing') {
-      primaryPhaseBtn.textContent = 'Збираємо відповіді — панель нижче';
-      primaryPhaseBtn.disabled = true;
+      primaryPhaseBtn.textContent = bothSubmitted
+        ? 'Порівняти відповіді і підбити підсумки'
+        : 'Чекаємо відповіді командирів…';
+      primaryPhaseBtn.disabled = !bothSubmitted;
     } else {
       primaryPhaseBtn.textContent = 'Раунд завершено';
       primaryPhaseBtn.disabled = true;
@@ -395,8 +413,9 @@
     var readyEl = $('readyStatusOut');
     if (host.phase === 'lobby') readyEl.textContent = 'Лобі — чекаємо гравців';
     else if (host.phase === 'distribute') readyEl.textContent = 'Готові до допиту: ' + readyCount + ' з ' + activeRoster.length;
-    else if (host.phase === 'interrogate') readyEl.textContent = 'Допит триває';
-    else if (host.phase === 'guessing') readyEl.textContent = 'Приймаємо відповіді команди «' + teamName(round.activeTeam.id) + '»';
+    else if (host.phase === 'interrogateA') readyEl.textContent = 'Допит команди А — вона обговорює у своєму каналі';
+    else if (host.phase === 'interrogateB') readyEl.textContent = 'Допит команди Б — вона обговорює у своєму каналі';
+    else if (host.phase === 'guessing') readyEl.textContent = 'Командири записують відповіді';
     else readyEl.textContent = 'Раунд завершено';
     $('gotoPlayBtn').hidden = !host.started;
 
@@ -420,22 +439,24 @@
       return '<span class="chip">' + escapeHtml(w.replace(/\*$/, '')) + '</span>';
     }).join('');
 
-    var factsList = $('factsList');
-    factsList.innerHTML = (host.facts || []).map(function (f) { return '<li>' + escapeHtml(f) + '</li>'; }).join('');
-
     var guessing = host.phase === 'guessing';
     $('guessPanel').hidden = !guessing;
     if (guessing) {
-      $('guessTitle').textContent = 'Відповіді: ' + teamName(round.activeTeam.id);
-      renderOptions($('guessGrid'), CORE.SLOT_ORDER, host.guesses || {});
-      $('checkGuessesBtn').hidden = host.checked;
-      $('skipStealBtn').hidden = !host.checked;
-    }
-
-    var stealVisible = guessing && host.checked && (host.stealSlots || []).length > 0;
-    $('stealPanel').hidden = !stealVisible;
-    if (stealVisible) {
-      renderOptions($('stealGrid'), host.stealSlots, host.stealGuesses || {});
+      var subs = (host.submissions && host.submissions.round === host.round) ? host.submissions.teams : {};
+      var subA = subs.A ? 'надіслала' : 'ще не надіслала';
+      var subB = subs.B ? 'надіслала' : 'ще не надіслала';
+      $('submissionStatus').textContent =
+        teamName('A') + ': ' + subA + ' · ' + teamName('B') + ': ' + subB;
+      $('forceResultBtn').hidden = Boolean(subs.A && subs.B);
+      $('submissionList').innerHTML = ['A', 'B'].map(function (teamId) {
+        var sub = subs[teamId];
+        var label = teamName(teamId) + (sub ? ' — відповіді командира «' + escapeHtml(sub.byNick || '') + '»' : '');
+        if (!sub) return '<figure><figcaption>' + escapeHtml(label) + '</figcaption><span class="is-empty">Ще немає відповідей</span></figure>';
+        var lines = CORE.SLOT_ORDER.map(function (slot) {
+          return CORE.SLOT_LABELS[slot] + ' ' + escapeHtml(sub.answers[slot] || '—');
+        }).join('<br>');
+        return '<figure><figcaption>' + escapeHtml(label) + '</figcaption>' + lines + '</figure>';
+      }).join('');
     }
 
     $('resultPanel').hidden = !solved;
@@ -444,18 +465,24 @@
         return '<figure><figcaption>' + escapeHtml(CORE.SLOT_LABELS[slot]) + '</figcaption><strong>' +
           escapeHtml(round.answer[slot].label) + '</strong></figure>';
       }).join('');
-      var other = round.activeTeam.id === 'A' ? 'B' : 'A';
+      var resultLines = [];
+      if (host.lastResult && Array.isArray(host.lastResult.breakdown)) {
+        host.lastResult.breakdown.forEach(function (row) {
+          resultLines.push(
+            CORE.SLOT_LABELS[row.slot] + ': ' + teamName('A') + ' «' + (row.aAnswer || '—') + '» +' + row.aPoints +
+            ' · ' + teamName('B') + ' «' + (row.bAnswer || '—') + '» +' + row.bPoints
+          );
+        });
+      }
       $('resultBreakdown').textContent =
-        teamName(round.activeTeam.id) + ': +' + host.activePoints + ' · ' +
-        teamName(other) + ' (перехоплення): +' + host.stealPoints +
+        (resultLines.length ? resultLines.join('  |  ') + '  ·  ' : '') +
+        teamName('A') + ': +' + (host.lastResult ? host.lastResult.deltaA : host.activePoints || 0) + ' · ' +
+        teamName('B') + ': +' + (host.lastResult ? host.lastResult.deltaB : host.stealPoints || 0) +
         (host.finished ? ' · Партію виграла команда «' + teamName(host.scores.A >= host.scores.B ? 'A' : 'B') + '»!'
           : ' · Рахунок ' + host.scores.A + ':' + host.scores.B + '.');
       $('nextRoundBtn').textContent = host.finished ? 'Нова партія з цим кодом ↺' : 'Наступний раунд →';
     }
 
-    $('matchLog').innerHTML = (host.log || []).slice(-12).map(function (entry) {
-      return '<li>' + escapeHtml(entry) + '</li>';
-    }).join('');
     renderTimer();
   }
 
@@ -519,6 +546,9 @@
 
   function resetRoundState() {
     refreshRosterForNextRound();
+    host.dealtRound = 0;
+    host.submissions = { round: 0, teams: {} };
+    host.lastResult = null;
     host.facts = [];
     host.guesses = {}; host.stealGuesses = {}; host.stealSlots = [];
     host.checked = false; host.activePoints = 0; host.stealPoints = 0;
@@ -532,36 +562,46 @@
     if (host.scores.A >= host.target || host.scores.B >= host.target) host.finished = true;
   }
 
-  function checkGuesses() {
-    var round = currentHostRound();
-    if (!round) return;
-    var missing = CORE.SLOT_ORDER.filter(function (slot) { return !host.guesses[slot]; });
-    if (missing.length) {
-      $('guessTitle').textContent = 'Обери відповідь для кожного місця — лишилося: ' + missing.map(function (s) { return CORE.SLOT_LABELS[s]; }).join(', ');
-      return;
-    }
-    var correct = CORE.SLOT_ORDER.filter(function (slot) { return host.guesses[slot] === round.answer[slot].label; });
-    host.activePoints = correct.length * 2;
-    host.scores[round.activeTeam.id] += host.activePoints;
-    host.stealSlots = CORE.SLOT_ORDER.filter(function (slot) { return correct.indexOf(slot) === -1; });
-    host.checked = true;
-    addLog('Раунд ' + host.round + ': ' + teamName(round.activeTeam.id) + ' вгадала ' + correct.length + '/3 (+' + host.activePoints + ').');
-    if (!host.stealSlots.length) {
-      host.phase = 'result';
-      finishRoundIfTargetReached();
-    }
-    saveHost();
-    renderHost();
+  function bothSubmitted() {
+    var subs = (host.submissions && host.submissions.round === host.round) ? host.submissions.teams : {};
+    return Boolean(subs.A && subs.B);
   }
 
-  function finishWithSteal() {
+  function computeResult() {
     var round = currentHostRound();
-    var other = round.activeTeam.id === 'A' ? 'B' : 'A';
-    host.stealPoints = (host.stealSlots || []).filter(function (slot) {
-      return host.stealGuesses[slot] === round.answer[slot].label;
-    }).length;
-    host.scores[other] += host.stealPoints;
-    addLog('Перехоплення: +' + host.stealPoints + ' для ' + teamName(other) + '.');
+    if (!round || host.phase !== 'guessing') return;
+    var subs = (host.submissions && host.submissions.round === host.round) ? host.submissions.teams : {};
+    var delta = { A: 0, B: 0 };
+    var breakdown = CORE.SLOT_ORDER.map(function (slot) {
+      var correct = round.answer[slot].label;
+      var aAns = subs.A && subs.A.answers ? subs.A.answers[slot] || '' : '';
+      var bAns = subs.B && subs.B.answers ? subs.B.answers[slot] || '' : '';
+      var aCorrect = aAns === correct;
+      var bCorrect = bAns === correct;
+      var bPredForA = subs.B && subs.B.prediction ? subs.B.prediction[slot] === correct : false;
+      var aPredForB = subs.A && subs.A.prediction ? subs.A.prediction[slot] === correct : false;
+      var aPoints = aCorrect ? 2 : (bPredForA ? 1 : 0);
+      var bPoints = bCorrect ? 2 : (aPredForB ? 1 : 0);
+      delta.A += aPoints;
+      delta.B += bPoints;
+      return {
+        slot: slot, aAnswer: aAns, bAnswer: bAns,
+        aCorrect: aCorrect, bCorrect: bCorrect, aPoints: aPoints, bPoints: bPoints,
+      };
+    });
+    host.scores.A += delta.A;
+    host.scores.B += delta.B;
+    host.lastResult = {
+      answers: {
+        who: round.answer.who.label,
+        where: round.answer.where.label,
+        what: round.answer.what.label,
+      },
+      breakdown: breakdown,
+      deltaA: delta.A,
+      deltaB: delta.B,
+    };
+    addLog('Раунд ' + host.round + ' підбито: ' + teamName('A') + ' +' + delta.A + ', ' + teamName('B') + ' +' + delta.B + '.');
     host.phase = 'result';
     finishRoundIfTargetReached();
     saveHost();
@@ -588,7 +628,6 @@
     host.phase = 'distribute';
     saveHost();
     renderHost();
-    publishHostDeal();
     $('hostPlay').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   $('startGameBtn').addEventListener('click', startGame);
@@ -643,11 +682,24 @@
   }
 
   $('primaryPhaseBtn').addEventListener('click', function () {
+    var round = currentHostRound();
     if (host.phase === 'distribute') {
-      setPhase('interrogate');
+      if (host.dealtRound !== host.round) {
+        publishHostDeal();
+        resetTimer(round ? round.settings.studySeconds : 45);
+        startTimer();
+        publishHostSync();
+      } else {
+        setPhase('interrogateA');
+        startTimer();
+      }
+    } else if (host.phase === 'interrogateA') {
+      setPhase('interrogateB');
       startTimer();
-    } else if (host.phase === 'interrogate') {
+    } else if (host.phase === 'interrogateB') {
       setPhase('guessing');
+    } else if (host.phase === 'guessing' && bothSubmitted()) {
+      computeResult();
     }
   });
   $('backToDistributeBtn').addEventListener('click', function () { setPhase('distribute'); publishHostDeal(); });
@@ -709,41 +761,7 @@
     publishHostSync();
   });
 
-  $('factForm').addEventListener('submit', function (event) {
-    event.preventDefault();
-    var value = $('factInput').value.trim();
-    if (!value) return;
-    host.facts = (host.facts || []).concat(value).slice(-40);
-    $('factInput').value = '';
-    saveHost();
-    renderHost();
-    $('factInput').focus();
-  });
-  $('clearFactsBtn').addEventListener('click', function () {
-    host.facts = [];
-    saveHost();
-    renderHost();
-  });
-
-  function optionClick(event, mapName) {
-    var btn = event.target.closest('.option-btn');
-    if (!btn) return;
-    host[mapName] = host[mapName] || {};
-    host[mapName][btn.dataset.slot] = btn.dataset.value;
-    saveHost();
-    renderHost();
-  }
-  $('guessGrid').addEventListener('click', function (e) { optionClick(e, 'guesses'); });
-  $('stealGrid').addEventListener('click', function (e) { optionClick(e, 'stealGuesses'); });
-  $('checkGuessesBtn').addEventListener('click', checkGuesses);
-  $('awardStealBtn').addEventListener('click', finishWithSteal);
-  $('skipStealBtn').addEventListener('click', function () {
-    host.stealPoints = 0;
-    host.phase = 'result';
-    finishRoundIfTargetReached();
-    saveHost();
-    renderHost();
-  });
+  $('forceResultBtn').addEventListener('click', computeResult);
 
   $('nextRoundBtn').addEventListener('click', function () {
     if (host.finished) {
@@ -809,6 +827,7 @@
     peeks: {}, opened: {}, notes: '', revealedRound: null, readyRound: null, phase: 'distribute',
     roomToken: null, playerToken: null, nick: '', preferredSeat: 0, playerId: '',
     teamId: null, teamPref: 'A', rosterTeams: null, deal: { round: 0, fragments: [] },
+    commander: false, result: null, answerDraft: {}, predictionDraft: {}, submittedLocal: null,
     teamNames: { A: 'Команда А', B: 'Команда Б' },
   });
   if (!player.teamNames || (!player.teamNames.A && !player.teamNames.B)) {
@@ -895,6 +914,7 @@
       fragIndex = 0;
     }
     if (payload.rosterTeams) player.rosterTeams = payload.rosterTeams;
+    player.result = payload.phase === 'result' ? payload.result || null : null;
     var roundChanged = payload.round !== player.round;
     if (roundChanged) {
       stopViewing();
@@ -926,6 +946,11 @@
     player.opened = {};
     player.peeks = {};
     player.deal = { round: 0, fragments: [] };
+    player.commander = false;
+    player.result = null;
+    player.answerDraft = {};
+    player.predictionDraft = {};
+    player.submittedLocal = null;
   }
 
   function forgetCurrentSession() {
@@ -985,6 +1010,7 @@
           if (ownEntry) {
             if (ownEntry.nick) player.nick = ownEntry.nick;
             if (ownEntry.team) player.teamId = ownEntry.team;
+            player.commander = Boolean(ownEntry.commander);
             $('identityMsg').textContent = '';
             savePlayer();
           }
@@ -1059,11 +1085,18 @@
           } else {
             showPlayerJoinError(event.message || 'Не вдалося зайняти місце. Спробуй ще раз.');
           }
+        } else if (event.type === 'answers-ack') {
+          var ackEl = $('answerStatus');
+          if (ackEl) ackEl.textContent = 'Відповіді надіслано ✓ Можна ще змінити їх до кінця фази.';
         } else if (event.type === 'deal') {
           if (event.code && player.codeStr && event.code !== player.codeStr) return;
+          var prevDealRound = player.deal ? player.deal.round : 0;
           player.deal = { round: event.round, fragments: Array.isArray(event.fragments) ? event.fragments : [] };
           savePlayer();
           renderPlayer();
+          if (player.deal.round !== prevDealRound && player.phase === 'distribute' && player.deal.fragments.length) {
+            startViewing(0, false);
+          }
         } else if (event.type === 'state' && (welcomed || playerWelcomed)) {
           applySyncState(event.payload);
         }
@@ -1299,9 +1332,10 @@
       var phaseTexts = {
         lobby: 'Лобі — ведучий почне гру, коли всі зайдуть. Поки просто скажи в Discord своє місце і нік.',
         distribute: 'Фаза 1 · Уламки — відкривай свої нижче, у своєму темпі.',
-        interrogate: 'Фаза 2 · Допит триває — відповідай по пам\'яті.',
-        guessing: 'Фаза 3 · Назвіть відповіді ведучому вголос.',
-        result: 'Фаза 4 · Розгадка раунду — вона нижче.',
+        interrogateA: team.id === 'A' ? 'Фаза 2 · Допит вашої команди — обговорюйте у своєму голосовому каналі.' : 'Фаза 2 · Допит команди суперників — слухати і мовчати.',
+        interrogateB: team.id === 'B' ? 'Фаза 3 · Допит вашої команди — обговорюйте у своєму голосовому каналі.' : 'Фаза 3 · Допит команди суперників — слухати і мовчати.',
+        guessing: player.commander ? 'Фаза 4 · Ти командир — запиши відповіді команди нижче.' : 'Фаза 4 · Відповіді записує командир вашої команди.',
+        result: 'Фаза 5 · Розгадка раунду — вона нижче.',
       };
       liveStatus.hidden = false;
       liveStatus.textContent = 'Раунд ' + player.round + ' · ' + (phaseTexts[player.phase] || 'Ведучий веде гру…');
@@ -1318,10 +1352,15 @@
       var otherTeam = team.id === 'B' ? 'A' : 'B';
       $('switchTeamBtn').textContent = 'Перейти в «' + (player.teamNames[otherTeam] || otherTeam) + '»';
     }
+    var commanderCard = $('commanderCard');
+    commanderCard.hidden = !(player.phase === 'guessing' && player.commander);
+    if (!commanderCard.hidden) renderCommanderForm(round);
     $('revealCard').hidden = playerSyncLive && player.phase !== 'result';
     if (player.phase !== 'result' && player.revealedRound !== player.round) $('revealPanel').hidden = true;
     if (player.phase === 'result' && player.revealedRound !== player.round) renderReveal();
-    var isActive = round.activeTeam.id === team.id;
+    var isActive = myFragments(round).length > 0 ||
+      (player.rosterTeams && (player.rosterTeams.A.indexOf(player.seat) !== -1 || player.rosterTeams.B.indexOf(player.seat) !== -1)) ||
+      (player.deal && player.deal.round === round.round && player.deal.fragments.length > 0);
     $('listenerState').hidden = isActive || player.phase === 'lobby';
     $('witnessState').hidden = !isActive || player.phase === 'lobby';
     $('shardCard').hidden = player.phase === 'lobby';
@@ -1376,7 +1415,7 @@
     $('readyBtnText').textContent = isReady
       ? 'Готово ✓ — натиснути, щоб скасувати'
       : (allOpened ? "Я запам'ятав — готовий" : 'Спершу відкрий усі уламки');
-    var showReady = player.phase === 'distribute' || player.phase === 'interrogate';
+    var showReady = player.phase === 'distribute';
     $('readyBtn').hidden = !showReady;
     $('readyHint').hidden = !showReady || allOpened;
     $('readyDone').hidden = !showReady || !isReady;
@@ -1420,15 +1459,80 @@
     publishPlayerSync();
   });
 
+  function commanderOptionClick(event, isPrediction) {
+    var btn = event.target.closest('.option-btn');
+    if (!btn) return;
+    var draft = isPrediction ? player.predictionDraft : player.answerDraft;
+    draft[btn.dataset.slot] = btn.dataset.value;
+    savePlayer();
+    renderPlayer();
+  }
+  $('commanderAnswers').addEventListener('click', function (e) { commanderOptionClick(e, false); });
+  $('commanderPrediction').addEventListener('click', function (e) { commanderOptionClick(e, true); });
+  $('submitAnswersBtn').addEventListener('click', function () {
+    var missing = CORE.SLOT_ORDER.filter(function (slot) { return !(player.answerDraft || {})[slot]; });
+    if (missing.length) {
+      $('answerStatus').textContent = 'Обери відповідь для кожного місця: ' + missing.map(function (s) { return CORE.SLOT_LABELS[s]; }).join(', ') + '.';
+      return;
+    }
+    if (!playerSyncClient) return;
+    player.submittedLocal = {
+      round: player.round,
+      answers: Object.assign({}, player.answerDraft),
+      prediction: Object.assign({}, player.predictionDraft || {}),
+    };
+    savePlayer();
+    playerSyncClient.publishRaw({
+      type: 'answers',
+      round: player.round,
+      answers: Object.assign({}, player.answerDraft),
+      prediction: Object.assign({}, player.predictionDraft || {}),
+    });
+    $('answerStatus').textContent = 'Надсилаємо…';
+  });
+
+  function renderCommanderForm(round) {
+    function groupsHTML(draft) {
+      return CORE.SLOT_ORDER.map(function (slot) {
+        var options = round.options[slot].map(function (opt) {
+          var selected = draft[slot] === opt;
+          return '<button type="button" class="option-btn' + (selected ? ' is-selected' : '') + '" data-slot="' + slot +
+            '" data-value="' + escapeHtml(opt) + '" aria-pressed="' + (selected ? 'true' : 'false') + '">' + escapeHtml(opt) + '</button>';
+        }).join('');
+        return '<div class="commander-group"><h4>' + escapeHtml(CORE.SLOT_LABELS[slot]) + '</h4><div class="option-list">' + options + '</div></div>';
+      }).join('');
+    }
+    $('commanderAnswers').innerHTML = groupsHTML(player.answerDraft || {});
+    $('commanderPrediction').innerHTML = groupsHTML(player.predictionDraft || {});
+    var submitted = player.submittedLocal && player.submittedLocal.round === round.round;
+    $('submitAnswersBtn').textContent = submitted ? 'Оновити відповіді команди' : 'Надіслати відповіді команди';
+  }
+
   function renderReveal() {
     var round = playerRound();
     if (!round) return;
     player.revealedRound = round.round;
     savePlayer();
+    var correctAnswers = (player.result && player.result.answers) || {
+      who: round.answer.who.label,
+      where: round.answer.where.label,
+      what: round.answer.what.label,
+    };
     $('revealAnswers').innerHTML = CORE.SLOT_ORDER.map(function (slot) {
       return '<figure><figcaption>' + escapeHtml(CORE.SLOT_LABELS[slot]) + '</figcaption><strong>' +
-        escapeHtml(round.answer[slot].label) + '</strong></figure>';
+        escapeHtml(correctAnswers[slot] || '') + '</strong></figure>';
     }).join('');
+    var breakdownEl = $('revealBreakdown');
+    if (breakdownEl) {
+      if (player.result && Array.isArray(player.result.breakdown)) {
+        breakdownEl.textContent = player.result.breakdown.map(function (row) {
+          var label = CORE.SLOT_LABELS[row.slot] || row.slot;
+          return label + ': «' + (row.aAnswer || '—') + '» +' + row.aPoints + ' · «' + (row.bAnswer || '—') + '» +' + row.bPoints;
+        }).join('  |  ');
+      } else {
+        breakdownEl.textContent = '';
+      }
+    }
     var fragments = myFragments(round);
     $('revealFragments').innerHTML = fragments.length
       ? fragments.map(function (frag, i) {

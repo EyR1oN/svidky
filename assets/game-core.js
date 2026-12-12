@@ -10,22 +10,22 @@
   var DIFFICULTIES = {
     L: {
       key: 'L', id: 'easy', label: 'Прості', facts: 3,
-      viewSeconds: 15, peekSeconds: 6, peeks: 2, timeSeconds: 105,
+      viewSeconds: 15, peekSeconds: 6, peeks: 2, timeSeconds: 105, studySeconds: 60,
       blurb: 'Прямі підказки, багато часу, уламок видно довго.',
     },
     M: {
       key: 'M', id: 'medium', label: 'Середні', facts: 5,
-      viewSeconds: 10, peekSeconds: 5, peeks: 1, timeSeconds: 90,
+      viewSeconds: 10, peekSeconds: 5, peeks: 1, timeSeconds: 90, studySeconds: 45,
       blurb: 'Частина підказок — лише запахи, звуки та деталі.',
     },
     S: {
       key: 'S', id: 'hard', label: 'Складні', facts: 7,
-      viewSeconds: 8, peekSeconds: 4, peeks: 1, timeSeconds: 75,
+      viewSeconds: 8, peekSeconds: 4, peeks: 1, timeSeconds: 75, studySeconds: 35,
       blurb: 'Лише непрямі підказки, заборонені очевидні слова.',
     },
     X: {
       key: 'X', id: 'chaos', label: 'Хаос', facts: 8,
-      viewSeconds: 6, peekSeconds: 3, peeks: 1, timeSeconds: 60,
+      viewSeconds: 6, peekSeconds: 3, peeks: 1, timeSeconds: 60, studySeconds: 25,
       blurb: 'Максимум заплутаності, перехресні уламки, найменше часу.',
     },
   };
@@ -147,59 +147,47 @@
     return text ? text.charAt(0).toLowerCase() + text.slice(1) : text;
   }
 
-  function buildFragments(rng, parts, difficultyKey, wanted) {
-    var tk = { who: 0, where: 1, what: 2 };
-    function clue(slot, kindIndex) {
-      return { slot: slot, kind: ['direct', 'sensory', 'detail'][kindIndex], text: parts[slot].clues[kindIndex] };
-    }
-    function cross(a, b) {
-      return {
-        slot: a, kind: 'cross',
-        text: parts[a].clues[2] + '; а ще ' + lowerFirst(parts[b].clues[1]),
-      };
-    }
-
-    var presets = {
-      L: [clue('who', 0), clue('where', 0), clue('what', 0)],
-      M: [clue('who', 0), clue('where', 1), clue('who', 1), clue('what', 0), clue('where', 2)],
-      S: [
-        clue('who', 1), clue('where', 2), clue('what', 1),
-        clue('who', 2), clue('where', 1), clue('what', 2),
-        cross('who', 'where'),
-      ],
-      X: [
-        clue('who', 1), clue('where', 1), clue('what', 1),
-        clue('who', 2), clue('where', 2), clue('what', 2),
-        cross('who', 'what'), cross('where', 'who'),
-      ],
-    };
-
-    var list = presets[difficultyKey].slice();
-    var used = new Set(list.map(function (f) { return f.slot + ':' + f.kind; }));
-
-    // If the active team is larger than the preset, deal the remaining
-    // own clues next, then every remaining cross-clue.
-    var singles = [];
+  function buildDeals(parts, difficultyKey, teams, rng) {
+    var kindNames = ['direct', 'sensory', 'detail'];
+    var eligibleKinds = difficultyKey === 'L' ? [0, 1] : difficultyKey === 'M' ? [0, 1, 2] : [1, 2];
+    var pool = [];
     SLOT_ORDER.forEach(function (slot) {
-      [0, 1, 2].forEach(function (k) {
-        var key = slot + ':' + ['direct', 'sensory', 'detail'][k];
-        if (!used.has(key)) singles.push(clue(slot, k));
+      eligibleKinds.forEach(function (k) {
+        pool.push({ slot: slot, kind: kindNames[k], text: parts[slot].clues[k] });
       });
     });
-    shuffled(rng, singles).forEach(function (f) { if (list.length < wanted) list.push(f); });
-
-    var crosses = [cross('who', 'where'), cross('who', 'what'), cross('where', 'who'), cross('where', 'what'), cross('what', 'who'), cross('what', 'where')];
-    shuffled(rng, crosses).forEach(function (f) { if (list.length < wanted) list.push(f); });
-
-    return list.slice(0, wanted).map(function (f, index) {
-      return {
-        id: 'f' + (index + 1),
-        slot: f.slot,
-        slotLabel: SLOT_LABELS[f.slot],
-        kind: f.kind,
-        text: f.text,
-      };
+    SLOT_ORDER.forEach(function (a) {
+      SLOT_ORDER.forEach(function (b) {
+        if (a === b) return;
+        pool.push({ slot: a, kind: 'cross', text: parts[a].clues[2] + '; а ще ' + lowerFirst(parts[b].clues[1]) });
+        pool.push({ slot: a, kind: 'cross', text: parts[a].clues[1] + '; а ще ' + lowerFirst(parts[b].clues[2]) });
+      });
     });
+
+    function takeFrom(list) {
+      var idx = Math.floor(rng() * list.length) % list.length;
+      var item = list[idx];
+      var poolIdx = pool.indexOf(item);
+      if (poolIdx !== -1) pool.splice(poolIdx, 1);
+      return item;
+    }
+
+    var deals = {};
+    ['A', 'B'].forEach(function (teamId) {
+      var wanted = effectiveFacts(difficultyKey, teams[teamId].length);
+      var selected = [];
+      SLOT_ORDER.forEach(function (slot) {
+        var singles = pool.filter(function (f) { return f.slot === slot && f.kind !== 'cross'; });
+        var crosses = pool.filter(function (f) { return f.slot === slot && f.kind === 'cross'; });
+        var from = singles.length ? singles : crosses;
+        if (from.length) selected.push(takeFrom(from));
+      });
+      while (selected.length < wanted && pool.length) {
+        selected.push(takeFrom(pool));
+      }
+      deals[teamId] = selected;
+    });
+    return deals;
   }
 
   function validRoster(roster) {
@@ -228,7 +216,6 @@
     var difficultyKey = codeObj.difficulty;
     var teams = validRoster(rosterOverride) || teamsFor(codeObj.players);
     var activeTeam = activeTeamForRound(roundNo);
-    var activeSeats = teams[activeTeam.id];
 
     var rng = rngFor([codeObj.seed, codeObj.players, difficultyKey, 'case', roundNo]);
     var character = pick(rng, data.characters);
@@ -239,16 +226,24 @@
     var event = pick(rng, events.length ? events : data.events);
 
     var parts = { who: character, where: place, what: event };
-    var wanted = effectiveFacts(difficultyKey, activeSeats.length);
-    var fragments = buildFragments(rngFor([codeObj.seed, 'frag', roundNo]), parts, difficultyKey, wanted);
-
-    var rngAssign = rngFor([codeObj.seed, codeObj.players, 'assign', roundNo]);
-    var dealt = shuffled(rngAssign, fragments);
+    var dealsByTeam = buildDeals(parts, difficultyKey, teams, rngFor([codeObj.seed, 'deals', roundNo]));
     var fragmentsBySeat = {};
-    dealt.forEach(function (fragment, index) {
-      var seat = activeSeats[index % activeSeats.length];
-      if (!fragmentsBySeat[seat]) fragmentsBySeat[seat] = [];
-      fragmentsBySeat[seat].push(fragment);
+    var wanted = 0;
+    ['A', 'B'].forEach(function (teamId) {
+      wanted += dealsByTeam[teamId].length;
+      var rngAssign = rngFor([codeObj.seed, 'assign', roundNo, teamId]);
+      var dealt = shuffled(rngAssign, dealsByTeam[teamId]);
+      dealt.forEach(function (fragment, index) {
+        var seat = teams[teamId][index % teams[teamId].length];
+        if (!fragmentsBySeat[seat]) fragmentsBySeat[seat] = [];
+        fragmentsBySeat[seat].push({
+          id: 'f' + (index + 1),
+          slot: fragment.slot,
+          slotLabel: SLOT_LABELS[fragment.slot],
+          kind: fragment.kind,
+          text: fragment.text,
+        });
+      });
     });
 
     var forbiddenWords = [];
@@ -282,7 +277,7 @@
     };
   }
 
-  var SESSION_PHASES = ['lobby', 'distribute', 'interrogate', 'guessing', 'result'];
+  var SESSION_PHASES = ['lobby', 'distribute', 'interrogateA', 'interrogateB', 'guessing', 'result'];
 
   function cleanTeamName(value) {
     return String(value == null ? '' : value).trim().slice(0, 32);
