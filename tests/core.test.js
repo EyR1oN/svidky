@@ -1,0 +1,136 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..');
+
+global.window = {};
+require(path.join(root, 'assets/game-data.js'));
+require(path.join(root, 'assets/game-core.js'));
+
+const DATA = global.window.SVIDKY_DATA;
+const core = global.window.SVIDKY_CORE;
+
+assert.ok(DATA, 'game-data.js should expose SVIDKY_DATA');
+assert.ok(core, 'game-core.js should expose SVIDKY_CORE');
+assert.ok(DATA.characters.length >= 30, 'character pool should be broad');
+assert.ok(DATA.places.length >= 24, 'place pool should be broad');
+assert.ok(DATA.events.length >= 30, 'event pool should be broad');
+
+// --- room codes -----------------------------------------------------------
+const code = core.makeCode({ seed: 7319, players: 6, difficulty: 'M' });
+assert.match(code, /^\d{4}-\d+[A-Z]\d$/, `unexpected code shape: ${code}`);
+assert.deepEqual(core.parseCode(code), {
+  seed: 7319,
+  players: 6,
+  difficulty: 'M',
+});
+assert.deepEqual(core.parseCode(code.toLowerCase().replace('-', ' ')), {
+  seed: 7319,
+  players: 6,
+  difficulty: 'M',
+});
+assert.throws(() => core.parseCode('7319-6M0'), /checksum/i);
+assert.throws(() => core.makeCode({ seed: 1, players: 3, difficulty: 'M' }), /players/i);
+
+// --- difficulty ladder ----------------------------------------------------
+assert.equal(core.DIFFICULTIES.L.facts, 3);
+assert.equal(core.DIFFICULTIES.M.facts, 5);
+assert.equal(core.DIFFICULTIES.S.facts, 7);
+assert.equal(core.DIFFICULTIES.X.facts, 8);
+assert.ok(core.effectiveFacts('L', 2) >= 3, 'tiny teams still get 3 facts');
+assert.ok(core.effectiveFacts('L', 5) >= 5, 'every witness has a fragment');
+assert.ok(core.effectiveFacts('X', 3) >= 8, 'chaos keeps its fact count');
+
+// --- teams / active rotation ----------------------------------------------
+assert.equal(core.teamForSeat(1, 6).id, 'A');
+assert.equal(core.teamForSeat(3, 6).id, 'A');
+assert.equal(core.teamForSeat(4, 6).id, 'B');
+assert.equal(core.activeTeamForRound(1).id, 'A');
+assert.equal(core.activeTeamForRound(2).id, 'B');
+
+// --- deterministic round generation ----------------------------------------
+const round1 = core.generateRound({ seed: 7319, players: 6, difficulty: 'M' }, 1, DATA);
+const round1again = core.generateRound({ seed: 7319, players: 6, difficulty: 'M' }, 1, DATA);
+assert.deepEqual(round1, round1again, 'same code+round must deal identical fragments on every phone');
+
+const round2 = core.generateRound({ seed: 7319, players: 6, difficulty: 'M' }, 2, DATA);
+assert.equal(round2.activeTeam.id, 'B');
+
+for (const slot of ['who', 'where', 'what']) {
+  assert.equal(round1.options[slot].length, 4, `${slot} offers four candidates`);
+  assert.equal(new Set(round1.options[slot]).size, 4, `${slot} candidates are unique`);
+  assert.ok(round1.options[slot].includes(round1.answer[slot].label), `${slot} includes the answer`);
+}
+
+// Active-team witnesses: every active seat holds >=1 fragment, inactive none.
+const activeSeats = round1.teams[round1.activeTeam.id];
+const inactiveSeats = round1.teams[round1.activeTeam.id === 'A' ? 'B' : 'A'];
+for (const seat of activeSeats) {
+  assert.ok((round1.fragmentsBySeat[seat] || []).length >= 1, `seat ${seat} must hold a fragment`);
+}
+for (const seat of inactiveSeats) {
+  assert.equal(round1.fragmentsBySeat[seat], undefined, `seat ${seat} only listens this round`);
+}
+
+// No fragment text may be disjoint across seats.
+const seen = new Set();
+for (const seat of activeSeats) {
+  for (const frag of round1.fragmentsBySeat[seat]) {
+    assert.ok(!seen.has(frag.text), `fragment dealt twice: ${frag.text}`);
+    seen.add(frag.text);
+    assert.equal(frag.slotLabel, core.SLOT_LABELS[frag.slot]);
+  }
+}
+
+// Fragments never simply read out a full answer label.
+const allLabels = [round1.answer.who.label, round1.answer.where.label, round1.answer.what.label];
+for (const text of seen) {
+  for (const label of allLabels) {
+    assert.ok(!text.includes(label), `fragment leaks full label "${label}": ${text}`);
+  }
+}
+
+// --- hundreds of rounds -----------------------------------------------------
+const triples = new Set();
+for (let seed = 1000; seed <= 1199; seed += 1) {
+  for (let round = 1; round <= 3; round += 1) {
+    const r = core.generateRound({ seed, players: 6, difficulty: 'M' }, round, DATA);
+    triples.add(`${r.answer.who.id}|${r.answer.where.id}|${r.answer.what.id}`);
+  }
+}
+assert.ok(triples.size >= 300, `expected >=300 distinct cases in sample, got ${triples.size}`);
+
+// --- difficulty flavour ------------------------------------------------------
+const easy = core.generateRound({ seed: 44, players: 6, difficulty: 'L' }, 1, DATA);
+const chaos = core.generateRound({ seed: 44, players: 6, difficulty: 'X' }, 1, DATA);
+const countFrags = (r) => Object.values(r.fragmentsBySeat).flat().length;
+assert.equal(countFrags(easy), 3);
+assert.ok(countFrags(chaos) > countFrags(easy));
+assert.deepEqual(easy.forbiddenWords, []);
+assert.ok(chaos.forbiddenWords.length >= 2);
+assert.ok(core.DIFFICULTIES.X.timeSeconds < core.DIFFICULTIES.L.timeSeconds);
+assert.ok(core.DIFFICULTIES.X.viewSeconds < core.DIFFICULTIES.L.viewSeconds);
+
+// --- data integrity ---------------------------------------------------------
+for (const [name, pool] of [['characters', DATA.characters], ['places', DATA.places], ['events', DATA.events]]) {
+  const ids = new Set();
+  for (const entry of pool) {
+    assert.ok(!ids.has(entry.id), `${name}: duplicate id ${entry.id}`);
+    ids.add(entry.id);
+    assert.equal(entry.clues.length, 3, `${name}/${entry.id} needs exactly 3 clues`);
+    assert.ok(entry.clues.every((c) => c.trim().length > 3), `${name}/${entry.id} has an empty clue`);
+    assert.ok(!entry.clues.join(' ').includes(entry.label), `${name}/${entry.id} clue leaks its own label`);
+  }
+}
+const placeIds = new Set(DATA.places.map((p) => p.id));
+const eventIds = new Set(DATA.events.map((e) => e.id));
+for (const ch of DATA.characters) {
+  assert.ok(ch.refs.length >= 2 && ch.eventRefs.length >= 3, `${ch.id} needs compatible places and events`);
+  assert.ok(ch.refs.every((id) => placeIds.has(id)), `${ch.id} references a missing place`);
+  assert.ok(ch.eventRefs.every((id) => eventIds.has(id)), `${ch.id} references a missing event`);
+}
+
+console.log(`core.test.js OK — distinct sampled cases: ${triples.size}, sample code: ${code}`);

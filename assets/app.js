@@ -1,0 +1,762 @@
+/* «СВІДКИ» — UI: пульт ведучого (великий екран) + екран гравця (телефон).
+ * Сервера нема: стан ведучого живе в його браузері, уламки кожного
+ * гравця рахуються локально з коду кімнати, місця й номера раунду.
+ */
+(function () {
+  'use strict';
+
+  var DATA = window.SVIDKY_DATA;
+  var CORE = window.SVIDKY_CORE;
+  if (!DATA || !CORE) return;
+
+  var HOST_KEY = 'svidky.host.v1';
+  var PLAYER_KEY = 'svidky.player.v1';
+  var PHASES = ['distribute', 'interrogate', 'guessing', 'result'];
+
+  function $(id) { return document.getElementById(id); }
+  function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
+  function fmtTime(totalSeconds) {
+    var s = Math.max(0, Math.ceil(totalSeconds));
+    var m = Math.floor(s / 60);
+    var rest = s % 60;
+    return m + ':' + String(rest).padStart(2, '0');
+  }
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+  function loadJSON(key, fallback) {
+    try {
+      var raw = localStorage.getItem(key);
+      return raw ? Object.assign({}, fallback, JSON.parse(raw)) : Object.assign({}, fallback);
+    } catch (e) { return Object.assign({}, fallback); }
+  }
+  function saveJSON(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* приватний режим */ }
+  }
+
+  /* ---------------- навігація ---------------- */
+  function showView(name) {
+    $('homeView').hidden = name !== 'home';
+    $('hostView').hidden = name !== 'host';
+    $('playerView').hidden = name !== 'player';
+    if (name === 'host') renderHost();
+    if (name === 'player') { renderSeatPicker(); renderPlayer(); }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  document.querySelectorAll('[data-show-view]').forEach(function (btn) {
+    btn.addEventListener('click', function () { showView(btn.dataset.showView); });
+  });
+  document.querySelectorAll('[data-home]').forEach(function (el) {
+    el.addEventListener('click', function () { showView('home'); });
+  });
+  var dialog = $('howDialog');
+  $('howOpenBtn').addEventListener('click', function () {
+    if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', '');
+  });
+  $('howCloseBtn').addEventListener('click', function () { dialog.close(); });
+
+  /* ---------------- статистика пулів ---------------- */
+  (function renderDataStats() {
+    var triples = DATA.characters.reduce(function (sum, ch) {
+      var places = ch.refs.filter(function (id) {
+        return DATA.places.some(function (p) { return p.id === id; });
+      }).length;
+      var events = (ch.eventRefs || []).filter(function (id) {
+        return DATA.events.some(function (e) { return e.id === id; });
+      }).length;
+      return sum + places * events;
+    }, 0);
+    $('dataStats').textContent =
+      DATA.characters.length + ' персонажів · ' + DATA.places.length + ' місць · ' + DATA.events.length +
+      ' подій = ' + triples + ' сумісних історій. Жоден вечір не повторить попередній.';
+  })();
+
+  /* ================= ВЕДУЧИЙ ================= */
+  var host = loadJSON(HOST_KEY, {
+    code: null, codeObj: null, players: 6, difficulty: 'M', target: 12,
+    teamNames: { A: 'Команда А', B: 'Команда Б' }, seatNames: [],
+    scores: { A: 0, B: 0 }, round: 1, phase: 'distribute', facts: [],
+    guesses: {}, stealGuesses: {}, stealSlots: [], checked: false,
+    activePoints: 0, stealPoints: 0, log: [], finished: false,
+  });
+  var hostEditing = !host.code;
+  var setupPlayers = host.codeObj ? host.codeObj.players : (host.players || 6);
+  var timer = { remaining: 90, running: false, endAt: 0 };
+
+  function saveHost() { saveJSON(HOST_KEY, host); }
+  function currentHostRound() {
+    return host.codeObj ? CORE.generateRound(host.codeObj, host.round, DATA) : null;
+  }
+  function teamName(id) {
+    return (host.teamNames && host.teamNames[id]) || (id === 'A' ? 'Команда А' : 'Команда Б');
+  }
+
+  function renderSeatNameInputs() {
+    var box = $('seatNames');
+    var current = {};
+    box.querySelectorAll('input[data-seat]').forEach(function (inp) {
+      current[Number(inp.dataset.seat)] = inp.value;
+    });
+    box.innerHTML = '';
+    for (var seat = 1; seat <= setupPlayers; seat += 1) {
+      var label = document.createElement('label');
+      label.innerHTML = '<span>Місце ' + seat + ' · ' + CORE.teamForSeat(seat, setupPlayers).label + '</span>';
+      var input = document.createElement('input');
+      input.className = 'input';
+      input.type = 'text';
+      input.maxLength = 24;
+      input.dataset.seat = String(seat);
+      input.autocomplete = 'off';
+      input.placeholder = 'Гравець ' + seat;
+      input.value = current[seat] || (host.seatNames || [])[seat - 1] || '';
+      label.appendChild(input);
+      box.appendChild(label);
+    }
+  }
+
+  function readSeatNames() {
+    var names = [];
+    document.querySelectorAll('#seatNames input[data-seat]').forEach(function (inp) {
+      names[Number(inp.dataset.seat) - 1] = inp.value.trim();
+    });
+    return names;
+  }
+
+  function resetTimer(seconds) {
+    timer.remaining = seconds;
+    timer.running = false;
+    timer.endAt = 0;
+    renderTimer();
+  }
+  function renderTimer() {
+    var el = $('timerDisplay');
+    var left = timer.running ? Math.max(0, (timer.endAt - Date.now()) / 1000) : timer.remaining;
+    el.textContent = fmtTime(left);
+    el.classList.toggle('is-running', timer.running);
+    el.classList.toggle('is-low', timer.running && left <= 10);
+    $('timerToggleBtn').textContent = timer.running ? 'Пауза' : 'Старт таймера';
+  }
+
+  function setPhase(phase) {
+    host.phase = phase;
+    if (phase === 'interrogate') {
+      var round = currentHostRound();
+      resetTimer(round ? round.settings.timeSeconds : 90);
+    } else {
+      timer.running = false;
+      renderTimer();
+    }
+    saveHost();
+    renderHost();
+  }
+
+  function renderOptions(container, slots, selected, stateClass) {
+    container.innerHTML = '';
+    var round = currentHostRound();
+    if (!round) return;
+    slots.forEach(function (slot) {
+      var wrap = document.createElement('div');
+      wrap.className = 'guess-slot';
+      var title = document.createElement('h4');
+      title.innerHTML = escapeHtml(CORE.SLOT_LABELS[slot]) + ' <small>— ' + (selected[slot] ? 'обрано' : 'не обрано') + '</small>';
+      wrap.appendChild(title);
+      var list = document.createElement('div');
+      list.className = 'option-list';
+      round.options[slot].forEach(function (label) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'option-btn' + (selected[slot] === label ? ' is-selected' : '') + (stateClass && stateClass[slot] === label ? ' is-correct' : '');
+        btn.textContent = label;
+        btn.dataset.slot = slot;
+        btn.dataset.value = label;
+        btn.setAttribute('aria-pressed', selected[slot] === label ? 'true' : 'false');
+        list.appendChild(btn);
+      });
+      wrap.appendChild(list);
+      container.appendChild(wrap);
+    });
+  }
+
+  function renderHost() {
+    var hasGame = Boolean(host.code);
+    $('hostSetup').hidden = hasGame && !hostEditing;
+    $('codePanel').hidden = !hasGame;
+    $('hostPlay').hidden = !hasGame;
+    if (!hasGame) {
+      $('playerCountOut').textContent = String(setupPlayers);
+      if (!$('seatNames').children.length || $('seatNames').children.length !== setupPlayers) renderSeatNameInputs();
+      return;
+    }
+
+    var round = currentHostRound();
+    $('roomCodeText').textContent = host.code;
+    $('scoreNameA').textContent = teamName('A');
+    $('scoreNameB').textContent = teamName('B');
+    $('scoreA').textContent = String(host.scores.A);
+    $('scoreB').textContent = String(host.scores.B);
+    var teams = CORE.teamsFor(host.codeObj.players);
+    $('scoreSeatsA').textContent = 'місця ' + teams.A[0] + '–' + teams.A[teams.A.length - 1];
+    $('scoreSeatsB').textContent = 'місця ' + teams.B[0] + '–' + teams.B[teams.B.length - 1];
+    $('roundOut').textContent = String(host.round);
+    $('activeTeamOut').textContent = 'Ходить: ' + teamName(round.activeTeam.id);
+
+    var seatMap = $('seatMap');
+    seatMap.innerHTML = '';
+    for (var seat = 1; seat <= host.codeObj.players; seat += 1) {
+      var team = CORE.teamForSeat(seat, host.codeObj.players);
+      var chip = document.createElement('span');
+      chip.className = 'seat-chip team-' + team.id;
+      var name = (host.seatNames || [])[seat - 1] || ('Місце ' + seat);
+      chip.innerHTML = '<b>' + seat + '</b>' + escapeHtml(name) + ' · ' + escapeHtml(teamName(team.id));
+      seatMap.appendChild(chip);
+    }
+
+    document.querySelectorAll('#phaseSteps li').forEach(function (li) {
+      var idx = PHASES.indexOf(li.dataset.phase);
+      var cur = PHASES.indexOf(host.phase);
+      li.classList.toggle('is-active', idx === cur);
+      li.classList.toggle('is-done', idx < cur);
+    });
+
+    var solved = host.phase === 'result';
+    [['who', 'slotWho'], ['where', 'slotWhere'], ['what', 'slotWhat']].forEach(function (pair) {
+      var el = $(pair[1]);
+      el.textContent = solved ? round.answer[pair[0]].label : '?';
+      el.parentElement.classList.toggle('is-solved', solved);
+    });
+
+    var forbidden = round.forbiddenWords || [];
+    $('forbiddenBox').hidden = !forbidden.length;
+    $('forbiddenWords').innerHTML = forbidden.map(function (w) {
+      return '<span class="chip">' + escapeHtml(w.replace(/\*$/, '')) + '</span>';
+    }).join('');
+
+    var factsList = $('factsList');
+    factsList.innerHTML = (host.facts || []).map(function (f) { return '<li>' + escapeHtml(f) + '</li>'; }).join('');
+
+    var guessing = host.phase === 'guessing';
+    $('guessPanel').hidden = !guessing;
+    if (guessing) {
+      $('guessTitle').textContent = 'Відповіді: ' + teamName(round.activeTeam.id);
+      renderOptions($('guessGrid'), CORE.SLOT_ORDER, host.guesses || {});
+      $('checkGuessesBtn').hidden = host.checked;
+      $('skipStealBtn').hidden = !host.checked;
+    }
+
+    var stealVisible = guessing && host.checked && (host.stealSlots || []).length > 0;
+    $('stealPanel').hidden = !stealVisible;
+    if (stealVisible) {
+      renderOptions($('stealGrid'), host.stealSlots, host.stealGuesses || {});
+    }
+
+    $('resultPanel').hidden = !solved;
+    if (solved) {
+      $('resultAnswers').innerHTML = CORE.SLOT_ORDER.map(function (slot) {
+        return '<figure><figcaption>' + escapeHtml(CORE.SLOT_LABELS[slot]) + '</figcaption><strong>' +
+          escapeHtml(round.answer[slot].label) + '</strong></figure>';
+      }).join('');
+      var other = round.activeTeam.id === 'A' ? 'B' : 'A';
+      $('resultBreakdown').textContent =
+        teamName(round.activeTeam.id) + ': +' + host.activePoints + ' · ' +
+        teamName(other) + ' (перехоплення): +' + host.stealPoints +
+        (host.finished ? ' · Партію виграла команда «' + teamName(host.scores.A >= host.scores.B ? 'A' : 'B') + '»!'
+          : ' · Рахунок ' + host.scores.A + ':' + host.scores.B + '.');
+      $('nextRoundBtn').textContent = host.finished ? 'Нова партія з цим кодом ↺' : 'Наступний раунд →';
+    }
+
+    $('matchLog').innerHTML = (host.log || []).slice(-12).map(function (entry) {
+      return '<li>' + escapeHtml(entry) + '</li>';
+    }).join('');
+    renderTimer();
+  }
+
+  function addLog(text) {
+    host.log = (host.log || []).concat(text).slice(-40);
+  }
+
+  function createMatch() {
+    var difficulty = (document.querySelector('input[name="difficulty"]:checked') || {}).value || 'M';
+    var seed = 1000 + Math.floor(Math.random() * 9000);
+    var codeObj = { seed: seed, players: setupPlayers, difficulty: difficulty };
+    host.codeObj = codeObj;
+    host.code = CORE.makeCode(codeObj);
+    host.players = setupPlayers;
+    host.difficulty = difficulty;
+    host.target = Number($('targetScore').value || 12);
+    host.teamNames = {
+      A: $('teamNameA').value.trim() || 'Команда А',
+      B: $('teamNameB').value.trim() || 'Команда Б',
+    };
+    host.seatNames = readSeatNames();
+    host.scores = { A: 0, B: 0 };
+    host.round = 1;
+    host.phase = 'distribute';
+    host.facts = [];
+    host.guesses = {}; host.stealGuesses = {}; host.stealSlots = [];
+    host.checked = false; host.activePoints = 0; host.stealPoints = 0;
+    host.finished = false;
+    host.log = [];
+    addLog('Партію створено: ' + setupPlayers + ' гравців, складність «' + CORE.DIFFICULTIES[difficulty].label + '», код ' + host.code + '.');
+    hostEditing = false;
+    saveHost();
+    var round = currentHostRound();
+    resetTimer(round.settings.timeSeconds);
+    renderHost();
+    $('codePanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function resetRoundState() {
+    host.facts = [];
+    host.guesses = {}; host.stealGuesses = {}; host.stealSlots = [];
+    host.checked = false; host.activePoints = 0; host.stealPoints = 0;
+    host.phase = 'distribute';
+    var round = currentHostRound();
+    if (round) resetTimer(round.settings.timeSeconds);
+  }
+
+  function finishRoundIfTargetReached() {
+    if (!host.target) return;
+    if (host.scores.A >= host.target || host.scores.B >= host.target) host.finished = true;
+  }
+
+  function checkGuesses() {
+    var round = currentHostRound();
+    if (!round) return;
+    var missing = CORE.SLOT_ORDER.filter(function (slot) { return !host.guesses[slot]; });
+    if (missing.length) {
+      $('guessTitle').textContent = 'Обери відповідь для кожного місця — лишилося: ' + missing.map(function (s) { return CORE.SLOT_LABELS[s]; }).join(', ');
+      return;
+    }
+    var correct = CORE.SLOT_ORDER.filter(function (slot) { return host.guesses[slot] === round.answer[slot].label; });
+    host.activePoints = correct.length * 2;
+    host.scores[round.activeTeam.id] += host.activePoints;
+    host.stealSlots = CORE.SLOT_ORDER.filter(function (slot) { return correct.indexOf(slot) === -1; });
+    host.checked = true;
+    addLog('Раунд ' + host.round + ': ' + teamName(round.activeTeam.id) + ' вгадала ' + correct.length + '/3 (+' + host.activePoints + ').');
+    if (!host.stealSlots.length) {
+      host.phase = 'result';
+      finishRoundIfTargetReached();
+    }
+    saveHost();
+    renderHost();
+  }
+
+  function finishWithSteal() {
+    var round = currentHostRound();
+    var other = round.activeTeam.id === 'A' ? 'B' : 'A';
+    host.stealPoints = (host.stealSlots || []).filter(function (slot) {
+      return host.stealGuesses[slot] === round.answer[slot].label;
+    }).length;
+    host.scores[other] += host.stealPoints;
+    addLog('Перехоплення: +' + host.stealPoints + ' для ' + teamName(other) + '.');
+    host.phase = 'result';
+    finishRoundIfTargetReached();
+    saveHost();
+    renderHost();
+  }
+
+  $('playersMinus').addEventListener('click', function () {
+    setupPlayers = clamp(setupPlayers - 1, 4, 12);
+    $('playerCountOut').textContent = String(setupPlayers);
+    renderSeatNameInputs();
+  });
+  $('playersPlus').addEventListener('click', function () {
+    setupPlayers = clamp(setupPlayers + 1, 4, 12);
+    $('playerCountOut').textContent = String(setupPlayers);
+    renderSeatNameInputs();
+  });
+  $('createMatchBtn').addEventListener('click', createMatch);
+  $('editSetupBtn').addEventListener('click', function () {
+    hostEditing = true;
+    renderHost();
+    $('hostSetup').scrollIntoView({ behavior: 'smooth' });
+  });
+
+  document.querySelectorAll('[data-phase-btn]').forEach(function (btn) {
+    btn.addEventListener('click', function () { setPhase(btn.dataset.phaseBtn); });
+  });
+
+  $('timerToggleBtn').addEventListener('click', function () {
+    if (!host.code) return;
+    if (timer.running) {
+      timer.remaining = Math.max(0, (timer.endAt - Date.now()) / 1000);
+      timer.running = false;
+    } else {
+      if (timer.remaining <= 0) resetTimer(currentHostRound().settings.timeSeconds);
+      timer.endAt = Date.now() + timer.remaining * 1000;
+      timer.running = true;
+    }
+    renderTimer();
+  });
+  $('timerResetBtn').addEventListener('click', function () {
+    var round = currentHostRound();
+    resetTimer(round ? round.settings.timeSeconds : 90);
+  });
+
+  $('factForm').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var value = $('factInput').value.trim();
+    if (!value) return;
+    host.facts = (host.facts || []).concat(value).slice(-40);
+    $('factInput').value = '';
+    saveHost();
+    renderHost();
+    $('factInput').focus();
+  });
+  $('clearFactsBtn').addEventListener('click', function () {
+    host.facts = [];
+    saveHost();
+    renderHost();
+  });
+
+  function optionClick(event, mapName) {
+    var btn = event.target.closest('.option-btn');
+    if (!btn) return;
+    host[mapName] = host[mapName] || {};
+    host[mapName][btn.dataset.slot] = btn.dataset.value;
+    saveHost();
+    renderHost();
+  }
+  $('guessGrid').addEventListener('click', function (e) { optionClick(e, 'guesses'); });
+  $('stealGrid').addEventListener('click', function (e) { optionClick(e, 'stealGuesses'); });
+  $('checkGuessesBtn').addEventListener('click', checkGuesses);
+  $('awardStealBtn').addEventListener('click', finishWithSteal);
+  $('skipStealBtn').addEventListener('click', function () {
+    host.stealPoints = 0;
+    host.phase = 'result';
+    finishRoundIfTargetReached();
+    saveHost();
+    renderHost();
+  });
+
+  $('nextRoundBtn').addEventListener('click', function () {
+    if (host.finished) {
+      host.scores = { A: 0, B: 0 };
+      host.round = 1;
+      host.finished = false;
+      addLog('Нова партія з тим самим кодом ' + host.code + ' (гравці повертають раунд на 1 на своїх телефонах).');
+    } else {
+      host.round += 1;
+      addLog('Почався раунд ' + host.round + '.');
+    }
+    resetRoundState();
+    saveHost();
+    renderHost();
+    $('hostPlay').scrollIntoView({ behavior: 'smooth' });
+  });
+  $('restartMatchBtn').addEventListener('click', function () {
+    host.scores = { A: 0, B: 0 };
+    host.round = 1;
+    host.finished = false;
+    resetRoundState();
+    addLog('Партію перезапущено з раунду 1.');
+    saveHost();
+    renderHost();
+  });
+
+  async function copyText(text, okMessage) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (e) {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    $('copyOk').textContent = okMessage;
+    window.setTimeout(function () { $('copyOk').textContent = ''; }, 2600);
+  }
+  $('copyCodeBtn').addEventListener('click', function () {
+    copyText(host.code, 'Код скопійовано — кинь його в Discord або скажи вголос.');
+  });
+  $('copyInviteBtn').addEventListener('click', function () {
+    var url = new URL(location.href);
+    url.search = '';
+    url.hash = '';
+    copyText(
+      'Гру «СВІДКИ» запускаємо в Discord!\n1) Відкрий: ' + url.toString() + '\n2) Тисни «Я гравець»\n3) Код кімнати: ' + host.code + '\n4) Обери своє місце (підкаже ведучий на табло)\nТвій уламок з’явиться на телефоні сам.',
+      'Запрошення скопійовано.'
+    );
+  });
+
+  /* ================= ГРАВЕЦЬ ================= */
+  var player = loadJSON(PLAYER_KEY, {
+    codeStr: '', codeObj: null, seat: null, selectedSeat: null, round: 1,
+    peeks: {}, opened: {}, notes: '', revealedRound: null,
+  });
+  var fragIndex = 0;
+  var viewing = null; // {index, until, totalMs}
+
+  function savePlayer() { saveJSON(PLAYER_KEY, player); }
+
+  function parsedInputCode() {
+    try { return CORE.parseCode($('playerCodeInput').value); } catch (e) { return null; }
+  }
+
+  function renderSeatPicker() {
+    var parsed = parsedInputCode();
+    var total = parsed ? parsed.players : 12;
+    var box = $('seatPicker');
+    box.innerHTML = '';
+    for (var seat = 1; seat <= total; seat += 1) {
+      var team = CORE.teamForSeat(seat, total);
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'seat-pick-btn' + (Number(player.selectedSeat) === seat ? ' is-selected' : '');
+      btn.dataset.seat = String(seat);
+      btn.dataset.team = team.id;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', Number(player.selectedSeat) === seat ? 'true' : 'false');
+      btn.innerHTML = seat + '<small>' + (team.id === 'A' ? 'КОМАНДА А' : 'КОМАНДА Б') + '</small>';
+      btn.addEventListener('click', function (event) {
+        player.selectedSeat = Number(event.currentTarget.dataset.seat);
+        savePlayer();
+        renderSeatPicker();
+      });
+      box.appendChild(btn);
+    }
+    if (player.selectedSeat && Number(player.selectedSeat) > total) player.selectedSeat = null;
+  }
+
+  $('playerCodeInput').addEventListener('input', renderSeatPicker);
+
+  $('playerJoinForm').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var errorEl = $('playerJoinError');
+    var parsed;
+    try { parsed = CORE.parseCode($('playerCodeInput').value); } catch (e) {
+      errorEl.textContent = 'Код не читається. Перевір цифри та літеру ще раз — ведучий каже його вголос.';
+      return;
+    }
+    if (!player.selectedSeat) {
+      errorEl.textContent = 'Обери своє місце — ведучий підкаже номер на табло.';
+      return;
+    }
+    if (Number(player.selectedSeat) > parsed.players) {
+      errorEl.textContent = 'Такого місця в цій партії нема — у грі лише ' + parsed.players + ' місць.';
+      return;
+    }
+    var sameCode = player.codeObj && CORE.makeCode(player.codeObj) === CORE.makeCode(parsed);
+    player.codeObj = parsed;
+    player.codeStr = CORE.makeCode(parsed);
+    player.seat = Number(player.selectedSeat);
+    if (!sameCode) { player.round = 1; player.peeks = {}; player.opened = {}; player.revealedRound = null; }
+    viewing = null;
+    fragIndex = 0;
+    errorEl.textContent = '';
+    savePlayer();
+    renderPlayer();
+  });
+
+  function playerRound() {
+    return player.codeObj ? CORE.generateRound(player.codeObj, player.round, DATA) : null;
+  }
+  function myFragments(round) {
+    return (round && player.seat) ? (round.fragmentsBySeat[player.seat] || []) : [];
+  }
+  function openedList(roundNo) {
+    player.opened = player.opened || {};
+    return player.opened[String(roundNo)] || [];
+  }
+  function markOpened(roundNo, index) {
+    var list = openedList(roundNo).slice();
+    if (list.indexOf(index) === -1) list.push(index);
+    player.opened[String(roundNo)] = list;
+    savePlayer();
+  }
+  function peeksLeft(round) {
+    var used = (player.peeks || {})[String(round.round)] || 0;
+    return Math.max(0, round.settings.peeks - used);
+  }
+
+  function startViewing(index, isPeek) {
+    var round = playerRound();
+    if (!round) return;
+    var seconds = isPeek ? round.settings.peekSeconds : round.settings.viewSeconds;
+    if (isPeek) {
+      if (peeksLeft(round) <= 0) return;
+      player.peeks = player.peeks || {};
+      player.peeks[String(round.round)] = (player.peeks[String(round.round)] || 0) + 1;
+      savePlayer();
+    }
+    fragIndex = index;
+    viewing = { index: index, until: Date.now() + seconds * 1000, totalMs: seconds * 1000, isPeek: Boolean(isPeek) };
+    renderPlayer();
+  }
+
+  function stopViewing() {
+    if (!viewing) return;
+    markOpened(player.round, viewing.index);
+    viewing = null;
+  }
+
+  function renderPlayer() {
+    var joined = Boolean(player.codeObj && player.seat);
+    $('playerJoinPanel').hidden = joined;
+    $('playerJoinedPanel').hidden = !joined;
+    if (!joined) return;
+
+    var round = playerRound();
+    var team = CORE.teamForSeat(player.seat, player.codeObj.players);
+    $('mySeatOrb').textContent = String(player.seat);
+    $('mySeatOrb').className = 'seat-orb team-' + team.id;
+    $('myIdentityTitle').textContent = 'Місце ' + player.seat + ' · ' + (team.id === 'A' ? 'Команда А' : 'Команда Б');
+    $('myIdentitySub').textContent = 'Код ' + player.codeStr + ' · ' + player.codeObj.players + ' гравців · ' + round.settings.label;
+    $('myRoundOut').textContent = String(player.round);
+    if (document.activeElement !== $('playerNotes')) $('playerNotes').value = player.notes || '';
+
+    if (player.revealedRound !== player.round) $('revealPanel').hidden = true;
+    var isActive = round.activeTeam.id === team.id;
+    $('listenerState').hidden = isActive;
+    $('witnessState').hidden = !isActive;
+    if (!isActive) {
+      viewing = null;
+      return;
+    }
+
+    var fragments = myFragments(round);
+    fragIndex = clamp(fragIndex, 0, Math.max(0, fragments.length - 1));
+    var tabs = $('fragTabs');
+    tabs.innerHTML = '';
+    fragments.forEach(function (frag, index) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'frag-tab' + (index === fragIndex ? ' is-active' : '');
+      btn.textContent = 'Уламок ' + (index + 1) + (openedList(round.round).indexOf(index) !== -1 ? ' · бачив' : '');
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', index === fragIndex ? 'true' : 'false');
+      btn.addEventListener('click', function () {
+        stopViewing();
+        fragIndex = index;
+        renderPlayer();
+      });
+      tabs.appendChild(btn);
+    });
+
+    var frag = fragments[fragIndex];
+    var isViewingThis = viewing && viewing.index === fragIndex;
+    var alreadySeen = openedList(round.round).indexOf(fragIndex) !== -1;
+    $('fragmentEmpty').hidden = Boolean(isViewingThis || alreadySeen);
+    $('fragmentViewer').hidden = !isViewingThis;
+    $('fragmentHidden').hidden = Boolean(isViewingThis || !alreadySeen);
+
+    if (isViewingThis && frag) {
+      $('fragSlot').textContent = frag.slotLabel;
+      $('fragCounter').textContent = 'Уламок ' + (fragIndex + 1) + ' з ' + fragments.length;
+      $('fragText').textContent = frag.text;
+      updateFragTimer();
+    }
+    var left = peeksLeft(round);
+    $('peekLeft').textContent = String(left);
+    $('peekLeft2').textContent = String(left);
+    $('peekBtn').disabled = left <= 0;
+    $('openAgainBtn').disabled = left <= 0;
+    $('hideNowBtn').disabled = !isViewingThis;
+  }
+
+  function updateFragTimer() {
+    if (!viewing) return;
+    var leftMs = Math.max(0, viewing.until - Date.now());
+    var pct = viewing.totalMs ? (leftMs / viewing.totalMs) * 100 : 0;
+    $('fragProgressFill').style.width = pct.toFixed(1) + '%';
+    $('fragTimerText').textContent = (viewing.isPeek ? 'Підглядаєш ще: ' : 'Запам\'ятовуй: ') + Math.ceil(leftMs / 1000) + ' с — потім уламок заховається';
+  }
+
+  $('openFragmentBtn').addEventListener('click', function () { startViewing(fragIndex, false); });
+  $('hideNowBtn').addEventListener('click', function () { stopViewing(); renderPlayer(); });
+  $('peekBtn').addEventListener('click', function () { startViewing(fragIndex, true); });
+  $('openAgainBtn').addEventListener('click', function () { startViewing(fragIndex, true); });
+
+  function changeRound(delta) {
+    stopViewing();
+    player.round = clamp(player.round + delta, 1, 999);
+    fragIndex = 0;
+    savePlayer();
+    renderPlayer();
+  }
+  $('roundMinusBtn').addEventListener('click', function () { changeRound(-1); });
+  $('roundPlusBtn').addEventListener('click', function () { changeRound(1); });
+
+  var notesTimer = null;
+  $('playerNotes').addEventListener('input', function () {
+    player.notes = $('playerNotes').value;
+    savePlayer();
+    $('notesSaved').textContent = 'Збережено на цьому телефоні.';
+    window.clearTimeout(notesTimer);
+    notesTimer = window.setTimeout(function () { $('notesSaved').textContent = 'Зберігається тільки на цьому телефоні.'; }, 1800);
+  });
+
+  $('revealBtn').addEventListener('click', function () {
+    var round = playerRound();
+    if (!round) return;
+    player.revealedRound = round.round;
+    savePlayer();
+    $('revealAnswers').innerHTML = CORE.SLOT_ORDER.map(function (slot) {
+      return '<figure><figcaption>' + escapeHtml(CORE.SLOT_LABELS[slot]) + '</figcaption><strong>' +
+        escapeHtml(round.answer[slot].label) + '</strong></figure>';
+    }).join('');
+    var fragments = myFragments(round);
+    $('revealFragments').innerHTML = fragments.length
+      ? fragments.map(function (frag, i) {
+          return '<figure><figcaption>Уламок ' + (i + 1) + ' · ' + escapeHtml(frag.slotLabel) + '</figcaption>' + escapeHtml(frag.text) + '</figure>';
+        }).join('')
+      : '<figure>У цьому раунді тобі уламок не діставався — ти слухав і ловив перехоплення.</figure>';
+    $('revealPanel').hidden = false;
+  });
+
+  $('exitPlayerBtn').addEventListener('click', function () {
+    player.seat = null;
+    viewing = null;
+    savePlayer();
+    $('playerCodeInput').value = player.codeStr || '';
+    renderSeatPicker();
+    renderPlayer();
+  });
+
+  /* ---------------- спільний тікер ---------------- */
+  window.setInterval(function () {
+    if (timer.running) {
+      if (Date.now() >= timer.endAt) {
+        timer.remaining = 0;
+        timer.running = false;
+      }
+      renderTimer();
+    }
+    if (viewing) {
+      if (Date.now() >= viewing.until) {
+        stopViewing();
+        renderPlayer();
+      } else {
+        updateFragTimer();
+      }
+    }
+  }, 200);
+
+  /* ---------------- ініціалізація ---------------- */
+  $('teamNameA').value = host.teamNames.A;
+  $('teamNameB').value = host.teamNames.B;
+  $('targetScore').value = String(host.target || 12);
+  var checkedDiff = document.querySelector('input[name="difficulty"][value="' + (host.difficulty || 'M') + '"]');
+  if (checkedDiff) checkedDiff.checked = true;
+  setupPlayers = host.codeObj ? host.codeObj.players : setupPlayers;
+  renderSeatNameInputs();
+
+  var params = new URLSearchParams(location.search);
+  var urlCode = params.get('code');
+  if (urlCode) {
+    $('playerCodeInput').value = urlCode;
+    player.selectedSeat = Number(params.get('seat')) || player.selectedSeat;
+    showView('player');
+  } else if (params.get('role') === 'host') {
+    showView('host');
+  } else if (player.codeObj && player.seat) {
+    // Лишаємось на головній; гравець повернеться одним тапом.
+  }
+  renderSeatPicker();
+  renderPlayer();
+  renderHost();
+})();
