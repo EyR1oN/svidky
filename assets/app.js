@@ -74,13 +74,16 @@
   })();
 
   /* ================= ВЕДУЧИЙ ================= */
-  var host = loadJSON(HOST_KEY, {
-    code: null, codeObj: null, players: 6, difficulty: 'M', target: 12,
-    teamNames: { A: 'Команда А', B: 'Команда Б' }, seatNames: [], present: [],
-    scores: { A: 0, B: 0 }, round: 1, phase: 'distribute', facts: [],
-    guesses: {}, stealGuesses: {}, stealSlots: [], checked: false,
-    activePoints: 0, stealPoints: 0, log: [], finished: false,
-  });
+  function defaultHostState() {
+    return {
+      code: null, codeObj: null, players: 6, difficulty: 'M', target: 12,
+      teamNames: { A: 'Команда А', B: 'Команда Б' }, seatNames: [], present: [],
+      scores: { A: 0, B: 0 }, round: 1, phase: 'distribute', facts: [],
+      guesses: {}, stealGuesses: {}, stealSlots: [], checked: false,
+      activePoints: 0, stealPoints: 0, log: [], finished: false,
+    };
+  }
+  var host = loadJSON(HOST_KEY, defaultHostState());
   var hostEditing = !host.code;
   var setupPlayers = host.codeObj ? host.codeObj.players : (host.players || 6);
   var timer = { remaining: 90, running: false, endAt: 0 };
@@ -399,6 +402,24 @@
     renderHost();
     $('hostSetup').scrollIntoView({ behavior: 'smooth' });
   });
+  $('resetAllBtn').addEventListener('click', function () {
+    if (!window.confirm('Скинути все і почати з чистого аркуша?\nКод, рахунок, назви команд та імена гравців буде видалено з цього браузера.')) return;
+    try { localStorage.removeItem(HOST_KEY); } catch (e) { /* приватний режим */ }
+    host = defaultHostState();
+    hostEditing = true;
+    setupPlayers = 6;
+    $('playerCountOut').textContent = '6';
+    $('targetScore').value = '12';
+    $('teamNameA').value = 'Команда А';
+    $('teamNameB').value = 'Команда Б';
+    $('teamPreset').value = 'custom';
+    var diff = document.querySelector('input[name="difficulty"][value="M"]');
+    if (diff) diff.checked = true;
+    renderSeatNameInputs();
+    resetTimer(90);
+    renderHost();
+    $('hostSetup').scrollIntoView({ behavior: 'smooth' });
+  });
 
   function startTimer() {
     if (!host.code || timer.running) return;
@@ -569,6 +590,8 @@
   }
   if (CORE.SESSION_PHASES.indexOf(player.phase) === -1) player.phase = 'distribute';
   var pendingInvitePhase = null;
+  var pendingInviteCodeStr = null;
+  var pendingInviteNames = null;
   var fragIndex = 0;
   var viewing = null; // {index, until, totalMs}
 
@@ -632,6 +655,12 @@
       return;
     }
     var sameCode = player.codeObj && CORE.makeCode(player.codeObj) === CORE.makeCode(parsed);
+    var useInviteNames = pendingInviteNames && pendingInviteCodeStr === CORE.makeCode(parsed);
+    if (!sameCode && !useInviteNames) {
+      player.teamNames = { A: 'Команда А', B: 'Команда Б' };
+    }
+    pendingInviteNames = null;
+    pendingInviteCodeStr = null;
     player.codeObj = parsed;
     player.codeStr = CORE.makeCode(parsed);
     player.seat = Number(player.selectedSeat);
@@ -894,6 +923,13 @@
   if (invite.teamNames.B) player.teamNames.B = invite.teamNames.B;
   if (invite.teamNames.A || invite.teamNames.B) savePlayer();
   pendingInvitePhase = invite.phase || null;
+  if (invite.codeObj && (invite.teamNames.A || invite.teamNames.B)) {
+    pendingInviteCodeStr = CORE.makeCode(invite.codeObj);
+    pendingInviteNames = {
+      A: invite.teamNames.A || 'Команда А',
+      B: invite.teamNames.B || 'Команда Б',
+    };
+  }
   if (invite.codeObj) {
     $('playerCodeInput').value = CORE.makeCode(invite.codeObj);
     player.selectedSeat = invite.seat || player.selectedSeat;
