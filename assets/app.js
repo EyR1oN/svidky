@@ -341,7 +341,7 @@
           btn.className = 'roster-slot occupied' + (hostSelectedSeat === occSeat ? ' is-selected' : '') + (seatReady(occSeat) ? ' is-ready' : '');
           btn.dataset.seat = String(occSeat);
           btn.disabled = Boolean(host.started);
-          btn.innerHTML = '<b>' + occSeat + '</b><span>' + escapeHtml(entry.nick || ('Місце ' + occSeat)) + '</span><small>' + (seatReady(occSeat) ? 'готовий ✓' : 'тут') + '</small>';
+          btn.innerHTML = '<b>' + occSeat + '</b><span>' + escapeHtml(entry.nick || ('Місце ' + occSeat)) + '</span><small>' + (seatReady(occSeat) ? 'готовий ✓' : (entry.commander ? 'командир ★' : 'тут')) + '</small>';
         } else {
           btn.className = 'roster-slot empty' + (hostSelectedSeat ? ' is-target' : '');
           btn.dataset.emptyTeam = teamId;
@@ -368,6 +368,17 @@
 
     var syncAvailable = Boolean(window.SVIDKY_SYNC && window.SVIDKY_SYNC.resolveBase());
     $('lobbyBox').hidden = Boolean(host.started) || !syncAvailable;
+    var setCommanderBtn = $('setCommanderBtn');
+    if (setCommanderBtn) {
+      var selectedEntry = hostSelectedSeat ? live[hostSelectedSeat] : null;
+      setCommanderBtn.hidden = !(hostSelectedSeat && !host.started && selectedEntry);
+      if (selectedEntry) {
+        setCommanderBtn.textContent = selectedEntry.commander
+          ? 'Вже командир: ' + (selectedEntry.nick || '')
+          : 'Зробити командиром: ' + (selectedEntry.nick || '');
+        setCommanderBtn.disabled = Boolean(selectedEntry.commander);
+      }
+    }
     if (!host.started) {
       var canStart = teamSeatsNow.A.length >= 2 && teamSeatsNow.B.length >= 2;
       $('startGameBtn').disabled = !canStart;
@@ -729,6 +740,12 @@
     renderHost();
   });
 
+  $('setCommanderBtn').addEventListener('click', function () {
+    if (!hostSyncClient || !hostSelectedSeat || host.started) return;
+    hostSyncClient.publishRaw({ type: 'set-commander', seat: hostSelectedSeat });
+    hostSelectedSeat = null;
+    renderHost();
+  });
   $('gotoPlayBtn').addEventListener('click', function () {
     $('hostPlay').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
