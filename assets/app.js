@@ -43,7 +43,7 @@
     $('hostView').hidden = name !== 'host';
     $('playerView').hidden = name !== 'player';
     if (name === 'host') renderHost();
-    if (name === 'player') { renderSeatPicker(); renderPlayer(); }
+    if (name === 'player') { renderTeamChoice(); renderPlayer(); }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   document.querySelectorAll('[data-show-view]').forEach(function (btn) {
@@ -145,6 +145,18 @@
   function publishHostSync() {
     if (hostSyncClient) hostSyncClient.publishState(hostSyncPayload());
   }
+  function publishHostDeal() {
+    if (!hostSyncClient || !host.codeObj || !host.started) return;
+    var round = currentHostRound();
+    if (!round) return;
+    var deals = {};
+    Object.keys(round.fragmentsBySeat).forEach(function (seat) {
+      deals[seat] = round.fragmentsBySeat[seat].map(function (f) {
+        return { text: f.text, slotLabel: f.slotLabel, kind: f.kind };
+      });
+    });
+    hostSyncClient.publishRaw({ type: 'deal', round: host.round, code: host.code, deals: deals });
+  }
   var hostSelectedSeat = null;
   function hostSeatConnected(seat) {
     return Boolean(hostLivePresence[seat] && hostLivePresence[seat].connected);
@@ -179,6 +191,7 @@
       }
     );
     publishHostSync();
+    publishHostDeal();
   }
 
   function resetTimer(seconds) {
@@ -559,6 +572,7 @@
     host.phase = 'distribute';
     saveHost();
     renderHost();
+    publishHostDeal();
     $('hostPlay').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   $('startGameBtn').addEventListener('click', startGame);
@@ -620,7 +634,7 @@
       setPhase('guessing');
     }
   });
-  $('backToDistributeBtn').addEventListener('click', function () { setPhase('distribute'); });
+  $('backToDistributeBtn').addEventListener('click', function () { setPhase('distribute'); publishHostDeal(); });
 
   $('seatMap').addEventListener('click', function (event) {
     if (!host.codeObj || host.started || !hostSyncClient) return;
@@ -728,6 +742,7 @@
     resetRoundState();
     saveHost();
     renderHost();
+    publishHostDeal();
     $('hostPlay').scrollIntoView({ behavior: 'smooth' });
   });
   $('restartMatchBtn').addEventListener('click', function () {
@@ -738,6 +753,7 @@
     addLog('Партію перезапущено з раунду 1.');
     saveHost();
     renderHost();
+    publishHostDeal();
   });
 
   async function copyText(text, okMessage) {
@@ -779,7 +795,7 @@
     codeStr: '', codeObj: null, seat: null, selectedSeat: null, round: 1,
     peeks: {}, opened: {}, notes: '', revealedRound: null, readyRound: null, phase: 'distribute',
     roomToken: null, playerToken: null, nick: '', preferredSeat: 0, playerId: '',
-    teamId: null, teamPref: 'A', rosterTeams: null,
+    teamId: null, teamPref: 'A', rosterTeams: null, deal: { round: 0, fragments: [] },
     teamNames: { A: 'Команда А', B: 'Команда Б' },
   });
   if (!player.teamNames || (!player.teamNames.A && !player.teamNames.B)) {
@@ -858,6 +874,7 @@
       stopViewing();
       player.codeStr = payload.code;
       player.codeObj = parsedCode;
+      player.deal = { round: 0, fragments: [] };
       player.opened = {};
       player.peeks = {};
       player.revealedRound = null;
@@ -869,6 +886,7 @@
     if (roundChanged) {
       stopViewing();
       player.readyRound = null;
+      player.deal = { round: 0, fragments: [] };
       fragIndex = 0;
     }
     if (payload.teamNames) {
@@ -894,12 +912,7 @@
     player.revealedRound = null;
     player.opened = {};
     player.peeks = {};
-  }
-
-  function showManualJoinFields() {
-    $('liveJoinFields').hidden = true;
-    $('manualJoinFields').hidden = false;
-    $('joinSubmitBtn').textContent = 'Зайти в гру вручну';
+    player.deal = { round: 0, fragments: [] };
   }
 
   function forgetCurrentSession() {
@@ -921,15 +934,15 @@
     fragIndex = 0;
     $('identityMsg').textContent = '';
     savePlayer();
-    showManualJoinFields();
-    renderSeatPicker();
+    showLiveJoinFields();
+    $('inviteLinkInput').value = '';
+    renderTeamChoice();
     renderPlayer();
     renderTeamChoice();
   }
 
   function showLiveJoinFields() {
     $('liveJoinFields').hidden = false;
-    $('manualJoinFields').hidden = true;
     $('joinSubmitBtn').textContent = 'Зайняти місце в грі';
   }
 
@@ -980,7 +993,8 @@
           player.codeObj = null;
           player.codeStr = '';
           savePlayer();
-          showManualJoinFields();
+          showLiveJoinFields();
+          $('inviteLinkInput').value = '';
           showPlayerJoinError('Ведучий закрив цю кімнату. Введи код або встав нове посилання від ведучого, щоб увійти в іншу гру.');
           if (playerSyncClient) { playerSyncClient.close(); playerSyncClient = null; }
         } else if (event.type === 'welcome') {
@@ -1015,6 +1029,11 @@
           } else {
             showPlayerJoinError(event.message || 'Не вдалося зайняти місце. Спробуй ще раз.');
           }
+        } else if (event.type === 'deal') {
+          if (event.code && player.codeStr && event.code !== player.codeStr) return;
+          player.deal = { round: event.round, fragments: Array.isArray(event.fragments) ? event.fragments : [] };
+          savePlayer();
+          renderPlayer();
         } else if (event.type === 'state' && (welcomed || playerWelcomed)) {
           applySyncState(event.payload);
         }
@@ -1035,12 +1054,6 @@
           return;
         }
         playerSyncLive = online && welcomed;
-        var manualBtn2 = $('showManualBtn');
-        if (manualBtn2) manualBtn2.hidden = online;
-        if (!online) {
-          var manualBtn = $('showManualBtn');
-          if (manualBtn) manualBtn.hidden = false;
-        }
         if (online) publishPlayerSync();
         renderPlayer();
         renderTeamChoice();
@@ -1087,20 +1100,6 @@
       renderTeamChoice();
     });
   });
-  var showManualBtn = $('showManualBtn');
-  if (showManualBtn) {
-    showManualBtn.addEventListener('click', function () {
-      joinRequested = false;
-      pendingRoomToken = null;
-      pendingPlayerToken = null;
-      pendingInviteCodeObj = null;
-      $('liveJoinFields').hidden = true;
-      $('manualJoinFields').hidden = false;
-      $('joinSubmitBtn').textContent = 'Зайти в гру вручну';
-      renderSeatPicker();
-    });
-  }
-
   function adoptInviteText(text) {
     var parsed = null;
     try {
@@ -1124,61 +1123,17 @@
     urlInviteCodeObj = parsed.codeObj;
     urlInviteNames = pendingInviteNames;
     urlInvitePhase = parsed.phase;
-    $('playerCodeInput').value = pendingInviteCodeStr;
+    $('inviteLinkInput').value = String(text || '').trim();
     showLiveJoinFields();
-    renderSeatPicker();
+    renderTeamChoice();
     connectPlayerSync();
     return true;
   }
 
-  function parsedInputCode() {
-    try { return CORE.parseCode($('playerCodeInput').value); } catch (e) { return null; }
-  }
-
-  function renderSeatPicker() {
-    var parsed = parsedInputCode();
-    var total = parsed ? parsed.players : 12;
-    var box = $('seatPicker');
-    box.innerHTML = '';
-    for (var seat = 1; seat <= total; seat += 1) {
-      var team = CORE.teamForSeat(seat, total);
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'seat-pick-btn' + (Number(player.selectedSeat) === seat ? ' is-selected' : '');
-      btn.dataset.seat = String(seat);
-      btn.dataset.team = team.id;
-      btn.setAttribute('role', 'radio');
-      btn.setAttribute('aria-checked', Number(player.selectedSeat) === seat ? 'true' : 'false');
-      btn.innerHTML = seat + '<small>' + escapeHtml((player.teamNames[team.id] || '').toUpperCase()) + '</small>';
-      btn.addEventListener('click', function (event) {
-        player.selectedSeat = Number(event.currentTarget.dataset.seat);
-        savePlayer();
-        renderSeatPicker();
-      });
-      box.appendChild(btn);
-    }
-    if (player.selectedSeat && Number(player.selectedSeat) > total) player.selectedSeat = null;
-
-    var banner = $('inviteBanner');
-    var a = player.teamNames.A || 'Команда А';
-    var b = player.teamNames.B || 'Команда Б';
-    if (a !== 'Команда А' || b !== 'Команда Б') {
-      banner.textContent = 'Ця партія: «' + a + '» проти «' + b + '». Лишилося ввести свій нік і обрати команду.';
-      banner.hidden = false;
-    } else {
-      banner.hidden = true;
-    }
-  }
-
-  $('playerCodeInput').addEventListener('input', function () {
-    if (adoptInviteText($('playerCodeInput').value)) { renderTeamChoice(); return; }
-    renderSeatPicker();
-  });
-
   $('playerJoinForm').addEventListener('submit', function (event) {
     event.preventDefault();
     var errorEl = $('playerJoinError');
-    adoptInviteText($('playerCodeInput').value);
+    adoptInviteText($('inviteLinkInput').value);
 
     // Живий вхід за посиланням: нік -> сервер сам видає місце.
     if (pendingRoomToken && pendingPlayerToken && pendingInviteCodeObj) {
@@ -1220,66 +1175,25 @@
       joinTimer = setTimeout(function () {
         if (joinRequested && !player.seat) {
           errorEl.textContent = 'Не вдалося підключитися до кімнати. Перевір посилання або увійди вручну кодом нижче.';
-          $('manualJoinFields').hidden = false;
-          $('liveJoinFields').hidden = true;
         }
       }, 6000);
       return;
     }
-    var parsed;
-    try { parsed = CORE.parseCode($('playerCodeInput').value); } catch (e) {
-      errorEl.textContent = 'Код не читається. Перевір цифри та літеру ще раз — ведучий каже його вголос.';
-      return;
-    }
-    if (!player.selectedSeat) {
-      errorEl.textContent = 'Обери своє місце — ведучий підкаже номер на табло.';
-      return;
-    }
-    if (Number(player.selectedSeat) > parsed.players) {
-      errorEl.textContent = 'Такого місця в цій партії нема — у грі лише ' + parsed.players + ' місць.';
-      return;
-    }
-    var sameCode = player.codeObj && CORE.makeCode(player.codeObj) === CORE.makeCode(parsed);
-    var useInviteNames = pendingInviteNames && pendingInviteCodeStr === CORE.makeCode(parsed);
-    var useInviteTokens = pendingRoomToken && pendingPlayerToken && pendingInviteCodeStr === CORE.makeCode(parsed);
-    if (!sameCode && !useInviteNames) {
-      player.teamNames = { A: 'Команда А', B: 'Команда Б' };
-    }
-    pendingInviteNames = null;
-    pendingInviteCodeStr = null;
-    player.codeObj = parsed;
-    player.codeStr = CORE.makeCode(parsed);
-    player.seat = Number(player.selectedSeat);
-    if (useInviteTokens) {
-      player.roomToken = pendingRoomToken;
-      player.playerToken = pendingPlayerToken;
-    }
-    pendingRoomToken = null;
-    pendingPlayerToken = null;
-    if (pendingInvitePhase) player.phase = pendingInvitePhase;
-    else if (!sameCode) player.phase = 'distribute';
-    pendingInvitePhase = null;
-    if (!sameCode) {
-      player.round = 1; player.peeks = {}; player.opened = {}; player.revealedRound = null; player.readyRound = null;
-      player.teamId = null; player.rosterTeams = null;
-      if (!useInviteTokens) { player.roomToken = null; player.playerToken = null; }
-    }
-    viewing = null;
-    fragIndex = 0;
-    var manualNick = cleanNick($('playerNickInputManual').value);
-    player.nick = manualNick.length >= 2 ? manualNick : ('Гравець ' + player.seat);
-    saveProfileNick(player.nick);
-    errorEl.textContent = '';
-    savePlayer();
-    renderPlayer();
-    connectPlayerSync();
+    errorEl.textContent = 'Встав посилання на гру від ведучого — за ним відкривається кімната.';
+    $('inviteLinkInput').focus();
   });
 
   function playerRound() {
     return player.codeObj ? CORE.generateRound(player.codeObj, player.round, DATA, player.rosterTeams || undefined) : null;
   }
   function myFragments(round) {
-    return (round && player.seat) ? (round.fragmentsBySeat[player.seat] || []) : [];
+    if (!round || !player.seat) return [];
+    if (player.deal && player.deal.round === round.round && Array.isArray(player.deal.fragments)) {
+      return player.deal.fragments.map(function (f, idx) {
+        return { id: 'deal-' + idx, slot: f.slot || 'who', slotLabel: f.slotLabel || '', kind: f.kind || '', text: f.text || '' };
+      });
+    }
+    return [];
   }
   function openedList(roundNo) {
     player.opened = player.opened || {};
@@ -1348,24 +1262,8 @@
     $('myIdentitySub').textContent = (playerSyncLive
       ? player.codeObj.players + ' гравців · ' + round.settings.label + " · живе з'єднання з ведучим"
       : 'Код ' + player.codeStr + ' · ' + player.codeObj.players + ' гравців · ' + round.settings.label + ' · ручний режим');
-    $('myRoundOut').textContent = String(player.round);
-    $('roundMinusBtn').disabled = playerSyncLive;
-    $('roundPlusBtn').disabled = playerSyncLive;
     $('forgetSessionBtn').hidden = playerSyncLive;
-    $('roundSyncHint').textContent = playerSyncLive
-      ? 'Номер раунду веде ведучий — він сам тут зміниться.'
-      : 'Ведучий оголошує номер раунду вголос. Якщо збився — поправ тут, уламки перерахуються на телефоні.';
-    $('playerPhaseHint').textContent = playerSyncLive
-      ? 'Фазу веде ведучий — вона сама тут перемикатиметься. Нічого натискати не треба.'
-      : 'Став ту фазу, яку зараз назвав ведучий. Можна із запізненням на кілька секунд — нічого не ламається, таймер уламка іде від твого відкриття.';
-    if (document.activeElement !== $('playerNotes')) $('playerNotes').value = player.notes || '';
 
-    document.querySelectorAll('#phasePicker .phase-pick-btn').forEach(function (btn) {
-      var activePhase = btn.dataset.playerPhase === player.phase;
-      btn.classList.toggle('is-selected', activePhase);
-      btn.setAttribute('aria-checked', activePhase ? 'true' : 'false');
-      btn.disabled = playerSyncLive;
-    });
     var liveStatus = $('livePhaseStatus');
     if (playerSyncLive) {
       var phaseTexts = {
@@ -1376,13 +1274,10 @@
         result: 'Фаза 4 · Розгадка раунду — вона нижче.',
       };
       liveStatus.hidden = false;
-      $('manualPhaseBox').hidden = true;
       liveStatus.textContent = 'Раунд ' + player.round + ' · ' + (phaseTexts[player.phase] || 'Ведучий веде гру…');
     } else {
       liveStatus.hidden = true;
-      $('manualPhaseBox').hidden = false;
     }
-    $('roundSyncBox').hidden = playerSyncLive;
     var lobbyEditBox = $('lobbyEditBox');
     lobbyEditBox.hidden = !(playerSyncLive && player.phase === 'lobby');
     if (!lobbyEditBox.hidden) {
@@ -1403,6 +1298,7 @@
     }
 
     var fragments = myFragments(round);
+    $('openFragmentBtn').disabled = !fragments.length;
     fragIndex = clamp(fragIndex, 0, Math.max(0, fragments.length - 1));
     var tabs = $('fragTabs');
     tabs.innerHTML = '';
@@ -1466,25 +1362,6 @@
   $('hideNowBtn').addEventListener('click', function () { stopViewing(); renderPlayer(); });
   $('peekBtn').addEventListener('click', function () { startViewing(fragIndex, true); });
   $('openAgainBtn').addEventListener('click', function () { startViewing(fragIndex, true); });
-  $('readyBtn').addEventListener('click', function () {
-    var round = playerRound();
-    if (!round) return;
-    player.readyRound = player.readyRound === round.round ? null : round.round;
-    savePlayer();
-    renderPlayer();
-    publishPlayerSync();
-  });
-
-  function setPlayerPhase(phase) {
-    if (CORE.SESSION_PHASES.indexOf(phase) === -1 || player.phase === phase) return;
-    if (phase !== 'distribute') stopViewing();
-    player.phase = phase;
-    savePlayer();
-    renderPlayer();
-  }
-  document.querySelectorAll('#phasePicker .phase-pick-btn').forEach(function (btn) {
-    btn.addEventListener('click', function () { setPlayerPhase(btn.dataset.playerPhase); });
-  });
   $('editNickInput').addEventListener('change', function () {
     var nick = cleanNick($('editNickInput').value);
     $('identityMsg').textContent = '';
@@ -1501,24 +1378,13 @@
     playerSyncClient.publishRaw({ type: 'team', team: other });
   });
 
-  function changeRound(delta) {
-    stopViewing();
-    player.phase = 'distribute';
-    player.round = clamp(player.round + delta, 1, 999);
-    fragIndex = 0;
+  $('readyBtn').addEventListener('click', function () {
+    var round = playerRound();
+    if (!round) return;
+    player.readyRound = player.readyRound === round.round ? null : round.round;
     savePlayer();
     renderPlayer();
-  }
-  $('roundMinusBtn').addEventListener('click', function () { changeRound(-1); });
-  $('roundPlusBtn').addEventListener('click', function () { changeRound(1); });
-
-  var notesTimer = null;
-  $('playerNotes').addEventListener('input', function () {
-    player.notes = $('playerNotes').value;
-    savePlayer();
-    $('notesSaved').textContent = 'Збережено на цьому телефоні.';
-    window.clearTimeout(notesTimer);
-    notesTimer = window.setTimeout(function () { $('notesSaved').textContent = 'Зберігається тільки на цьому телефоні.'; }, 1800);
+    publishPlayerSync();
   });
 
   function renderReveal() {
@@ -1538,7 +1404,6 @@
       : '<figure>У цьому раунді тобі уламок не діставався — ти слухав і ловив перехоплення.</figure>';
     $('revealPanel').hidden = false;
   }
-  $('revealBtn').addEventListener('click', renderReveal);
 
 
   function leaveRoom() {
@@ -1566,9 +1431,9 @@
     $('identityMsg').textContent = '';
     savePlayer();
     if (pendingRoomToken && pendingPlayerToken) showLiveJoinFields();
-    else showManualJoinFields();
-    $('playerCodeInput').value = player.codeStr || '';
-    renderSeatPicker();
+    else showLiveJoinFields();
+    $('inviteLinkInput').value = (pendingRoomToken && pendingPlayerToken) ? location.href : '';
+    renderTeamChoice();
     renderPlayer();
     renderTeamChoice();
     connectPlayerSync();
@@ -1645,20 +1510,18 @@
   }
   if (pendingRoomToken && pendingPlayerToken) {
     $('liveJoinFields').hidden = false;
-    $('manualJoinFields').hidden = true;
     $('joinSubmitBtn').textContent = 'Зайняти місце в грі';
   }
   var savedNick = player.nick || loadProfileNick();
   if (savedNick) {
     $('playerNickInput').value = savedNick;
-    $('playerNickInputManual').value = savedNick;
   }
   if (invite.codeObj) {
-    $('playerCodeInput').value = CORE.makeCode(invite.codeObj);
+    $('inviteLinkInput').value = location.href;
     player.selectedSeat = invite.seat || player.selectedSeat;
     showView('player');
   } else if (params.get('code')) {
-    $('playerCodeInput').value = params.get('code');
+    $('inviteLinkInput').value = params.get('code') || '';
     showView('player');
   } else if (params.get('role') === 'player') {
     showView('player');
@@ -1667,7 +1530,7 @@
   } else if (player.codeObj && player.seat) {
     // Лишаємось на головній; гравець повернеться одним тапом.
   }
-  renderSeatPicker();
+  renderTeamChoice();
   renderPlayer();
   renderHost();
   if (host.codeObj) connectHostSync();

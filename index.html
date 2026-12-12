@@ -308,8 +308,14 @@
           </div>
         </div>
         <form id="playerJoinForm" novalidate>
-          <div id="liveJoinFields" hidden>
-            <p class="join-step"><strong>Як тебе звати?</strong></p>
+          <div id="liveJoinFields">
+            <label class="field">
+              <span class="field-label">Посилання на гру від ведучого</span>
+              <input id="inviteLinkInput" class="input" type="text" inputmode="url" autocomplete="off"
+                     spellcheck="false" placeholder="Встав посилання на гру">
+              <small class="hint">Ведучий показує QR або надсилає посилання в Discord. Код окремо не працює — кімната відкривається саме за посиланням.</small>
+            </label>
+            <p class="join-step"><strong>Крок 1.</strong> Як тебе звати?</p>
             <label class="field">
               <span class="sr-only">Твій нік</span>
               <input id="playerNickInput" class="input input-nick" type="text" maxlength="24" autocomplete="nickname"
@@ -326,25 +332,6 @@
               </button>
             </div>
             <small class="hint">Не сподобається склад — ведучий зможе переставити тебе в іншу команду вже в лобі.</small>
-            <button class="btn btn-ghost btn-small" type="button" id="showManualBtn" hidden>Немає з'єднання? Увійти вручну кодом</button>
-          </div>
-          <div id="manualJoinFields">
-            <p class="join-step"><strong>Крок 1.</strong> Код кімнати від ведучого</p>
-            <label class="field">
-              <span class="sr-only">Код кімнати від ведучого</span>
-              <input id="playerCodeInput" class="input input-code" type="text" inputmode="text" autocomplete="off"
-                     autocapitalize="characters" spellcheck="false" placeholder="Код кімнати або посилання від ведучого" required>
-            </label>
-            <label class="field">
-              <span class="field-label">Твій нік</span>
-              <input id="playerNickInputManual" class="input input-nick" type="text" maxlength="24" autocomplete="nickname"
-                     autocapitalize="words" spellcheck="false" placeholder="Напр., Оля">
-            </label>
-            <div class="field">
-              <span class="field-label" id="seatPickerLabel">Крок 2. Твоє місце у грі</span>
-              <div id="seatPicker" class="seat-picker" role="radiogroup" aria-labelledby="seatPickerLabel"></div>
-              <small class="hint">Ведучий на табло каже, хто яке місце займає. Не впевнений — спитай у голосі, не вгадуй.</small>
-            </div>
           </div>
           <p class="form-error" id="playerJoinError" role="alert"></p>
           <button class="btn btn-primary btn-big btn-block" type="submit" id="joinSubmitBtn">Зайти в гру</button>
@@ -362,16 +349,6 @@
               </div>
             </div>
             <div id="livePhaseStatus" class="live-phase-status" hidden></div>
-            <div class="player-phase" id="manualPhaseBox">
-              <span class="field-label">Зараз фаза — її називає ведучий</span>
-              <div id="phasePicker" class="phase-picker" role="radiogroup" aria-label="Фаза гри">
-                <button type="button" class="phase-pick-btn" data-player-phase="distribute" role="radio" aria-checked="true"><span>1</span>Уламки</button>
-                <button type="button" class="phase-pick-btn" data-player-phase="interrogate" role="radio" aria-checked="false"><span>2</span>Допит</button>
-                <button type="button" class="phase-pick-btn" data-player-phase="guessing" role="radio" aria-checked="false"><span>3</span>Відповіді</button>
-                <button type="button" class="phase-pick-btn" data-player-phase="result" role="radio" aria-checked="false"><span>4</span>Розгадка</button>
-              </div>
-              <small class="hint" id="playerPhaseHint">Став ту фазу, яку зараз назвав ведучий. Можна із запізненням на кілька секунд — нічого не ламається, таймер уламка іде від твого відкриття.</small>
-            </div>
             <button class="btn btn-ghost btn-small" type="button" id="forgetSessionBtn" hidden>Не вдається підключитися? Увійти в іншу кімнату</button>
             <div id="lobbyEditBox" class="lobby-edit-box" hidden>
               <label class="field">
@@ -382,15 +359,6 @@
                 <button class="btn btn-secondary btn-small" type="button" id="switchTeamBtn">Перейти в іншу команду</button>
               </div>
               <p class="hint" id="identityMsg" role="status"></p>
-            </div>
-            <div class="round-sync" id="roundSyncBox">
-              <span class="field-label">Зараз раунд</span>
-              <div class="stepper stepper-small">
-                <button type="button" class="step-btn" id="roundMinusBtn" aria-label="Раунд менший">−</button>
-                <output id="myRoundOut">1</output>
-                <button type="button" class="step-btn" id="roundPlusBtn" aria-label="Раунд більший">+</button>
-              </div>
-              <small class="hint" id="roundSyncHint">Ведучий оголошує номер раунду вголос. Якщо збився — поправ тут, уламки перерахуються на телефоні.</small>
             </div>
             <button class="btn btn-ghost btn-small" type="button" id="exitPlayerBtn">Вийти з кімнати</button>
           </div>
@@ -409,7 +377,7 @@
               </div>
 
               <div id="fragmentEmpty" class="shard-empty">
-                <p>Коли ведучий скаже «роздайте уламки» — тисніть разом.</p>
+                <p>Ведучий роздає уламки — твій з'явиться тут автоматично.</p>
                 <button class="btn btn-primary btn-big" type="button" id="openFragmentBtn">Отримати уламок</button>
               </div>
 
@@ -435,21 +403,12 @@
               </div>
             </div>
 
-            <details class="notes-box">
-              <summary>Нотатки (тільки для тебе)</summary>
-            <label class="field notes-field">
-              <span class="field-label">Твої нотатки цього раунду</span>
-              <textarea id="playerNotes" class="textarea" rows="3" placeholder="Ключові слова, щоб не забути під час допиту…"></textarea>
-              <small class="hint" id="notesSaved" role="status">Зберігається тільки на цьому телефоні.</small>
-            </label>
-            </details>
           </div>
         </div>
 
         <div class="panel reveal-card" id="revealCard">
           <h3>Розгадка</h3>
-          <p class="hint">Кнопка — після слів ведучого «відкриваємо». До того її тицяти не можна, це чесна гра.</p>
-          <button class="btn btn-secondary btn-big" type="button" id="revealBtn">Показати розгадку раунду</button>
+          <p class="hint">З'являється автоматично в кінці раунду.</p>
           <div id="revealPanel" hidden>
             <div id="revealAnswers" class="result-answers"></div>
             <h4>Твої уламки в цьому раунді</h4>
