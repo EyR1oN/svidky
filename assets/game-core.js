@@ -224,14 +224,19 @@
     return out;
   }
 
-  function generateRound(codeLike, round, data, rosterOverride) {
+  function levelHash(answer) {
+    return hashString(answer.who.id + '|' + answer.where.id + '|' + answer.what.id).toString(16);
+  }
+
+  function generateRound(codeLike, round, data, rosterOverride, attempt) {
     var codeObj = typeof codeLike === 'string' ? parseCode(codeLike) : codeLike;
     var roundNo = Math.max(1, Math.trunc(Number(round) || 1));
+    var attemptNo = Math.max(0, Math.trunc(Number(attempt) || 0));
     var difficultyKey = codeObj.difficulty;
     var teams = validRoster(rosterOverride) || teamsFor(codeObj.players);
     var activeTeam = activeTeamForRound(roundNo);
 
-    var rng = rngFor([codeObj.seed, codeObj.players, difficultyKey, 'case', roundNo]);
+    var rng = rngFor([codeObj.seed, codeObj.players, difficultyKey, 'case', roundNo, attemptNo]);
     var character = pick(rng, data.characters);
     var placePool = byIds(data.places, character.refs) ;
     var places = placePool.length ? placePool : data.places;
@@ -240,12 +245,12 @@
     var event = pick(rng, events.length ? events : data.events);
 
     var parts = { who: character, where: place, what: event };
-    var dealsByTeam = buildDeals(parts, difficultyKey, teams, rngFor([codeObj.seed, 'deals', roundNo]));
+    var dealsByTeam = buildDeals(parts, difficultyKey, teams, rngFor([codeObj.seed, 'deals', roundNo, attemptNo]));
     var fragmentsBySeat = {};
     var wanted = 0;
     ['A', 'B'].forEach(function (teamId) {
       wanted += dealsByTeam[teamId].length;
-      var rngAssign = rngFor([codeObj.seed, 'assign', roundNo, teamId]);
+      var rngAssign = rngFor([codeObj.seed, 'assign', roundNo, teamId, attemptNo]);
       var dealt = shuffled(rngAssign, dealsByTeam[teamId]);
       dealt.forEach(function (fragment, index) {
         var seat = teams[teamId][index % teams[teamId].length];
@@ -271,6 +276,7 @@
       code: makeCode(codeObj),
       codeObj: { seed: codeObj.seed, players: codeObj.players, difficulty: difficultyKey },
       round: roundNo,
+      attempt: attemptNo,
       difficulty: difficultyKey,
       settings: Object.assign({}, DIFFICULTIES[difficultyKey]),
       factsWanted: wanted,
@@ -411,6 +417,7 @@
     SESSION_PHASES: SESSION_PHASES,
     makeRoomCode: makeRoomCode,
     parseRoomCode: parseRoomCode,
+    levelHash: levelHash,
   };
 
   global.SVIDKY_CORE = api;

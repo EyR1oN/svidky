@@ -208,4 +208,16 @@ assert.ok(new URL(codeLink).searchParams.get('code') === roomCode, 'invite link 
 assert.equal(core.parsePlayerLink(new URL(codeLink).search).roomCode, roomCode);
 assert.deepEqual(core.parsePlayerLink(new URL(codeLink).search).codeObj, { seed: 424242, players: 8, difficulty: 'S' });
 
+// --- хеш рівня і спроби генерації (анти-повтор для знайомих гравців) ----------
+const attempt0 = core.generateRound({ seed: 4643, players: 4, difficulty: 'M' }, 1, DATA, undefined, 0);
+const attempt1 = core.generateRound({ seed: 4643, players: 4, difficulty: 'M' }, 1, DATA, undefined, 1);
+assert.equal(core.levelHash(attempt0.answer), core.levelHash(attempt0.answer), 'level hash is stable');
+assert.notEqual(core.levelHash(attempt0.answer), core.levelHash(attempt1.answer), 'next attempt is a different case');
+assert.match(core.levelHash(attempt0.answer), /^[0-9a-f]+$/);
+assert.deepEqual(
+  core.generateRound({ seed: 4643, players: 4, difficulty: 'M' }, 1, DATA, undefined, 0).answer,
+  attempt0.answer,
+  'attempt 0 is deterministic',
+);
+
 console.log(`core.test.js OK — distinct sampled cases: ${triples.size}, sample code: ${code}`);

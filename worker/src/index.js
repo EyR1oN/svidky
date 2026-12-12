@@ -116,6 +116,7 @@ function sanitizeState(payload) {
     finished: Boolean(payload.finished),
     started: Boolean(payload.started),
     rosterTeams: sanitizeRoster(payload.rosterTeams),
+    attempt: Math.min(999, Math.max(0, Math.trunc(Number(payload.attempt) || 0))),
     roomCode: /^[A-HJ-NP-Z2-9]{6}$/i.test(String(payload.roomCode || '')) ? String(payload.roomCode).toUpperCase() : null,
     result: phase === 'result' ? sanitizeResult(payload.result) : null,
     scores: scores,
@@ -171,6 +172,34 @@ export class GameRoom {
       try { att = sockets[i].deserializeAttachment() || {}; } catch (e) { att = {}; }
       if (att.role === 'player' && att.playerId === playerId) {
         try { sockets[i].close(4000, 'superseded'); } catch (e) { /* noop */ }
+      }
+    }
+  }
+
+  async seenUnion() {
+    var presence = (await this.ctx.storage.get('presence')) || {};
+    var union = new Set();
+    Object.keys(presence).forEach(function (key) {
+      var seen = presence[key] && Array.isArray(presence[key].seenHashes) ? presence[key].seenHashes : [];
+      seen.forEach(function (h) { union.add(h); });
+    });
+    return Array.from(union);
+  }
+
+  async sendSeenUnion(ws) {
+    var hashes = await this.seenUnion();
+    try { ws.send(JSON.stringify({ type: 'seen-union', hashes: hashes })); } catch (e) { /* noop */ }
+  }
+
+  async broadcastSeenUnion() {
+    var hashes = await this.seenUnion();
+    var raw = JSON.stringify({ type: 'seen-union', hashes: hashes });
+    var sockets = this.ctx.getWebSockets();
+    for (var i = 0; i < sockets.length; i += 1) {
+      var att = {};
+      try { att = sockets[i].deserializeAttachment() || {}; } catch (e) { att = {}; }
+      if (att.role === 'host') {
+        try { sockets[i].send(raw); } catch (e) { /* noop */ }
       }
     }
   }
@@ -337,6 +366,7 @@ export class GameRoom {
       if (existingSubs) {
         try { server.send(JSON.stringify({ type: 'submissions', round: existingSubs.round, teams: existingSubs.teams || {} })); } catch (e) { /* noop */ }
       }
+      await this.sendSeenUnion(server);
     }
     if (role === 'player' && initialSeat) {
       await this.sendDeal(server, initialSeat);
@@ -419,6 +449,12 @@ export class GameRoom {
         return;
       }
       var wasCommander = Boolean(existingSeat && presence[assigned] && presence[assigned].commander);
+      var priorSeen = existingSeat && presence[assigned] && Array.isArray(presence[assigned].seenHashes)
+        ? presence[assigned].seenHashes : [];
+      var joinSeen = Array.isArray(data.seen)
+        ? data.seen.filter(function (h) { return typeof h === 'string' && /^[0-9a-f]{4,32}$/i.test(h); }).slice(0, 500)
+        : [];
+      var mergedSeen = Array.from(new Set(priorSeen.concat(joinSeen))).slice(-500);
       presence[assigned] = {
         nick: joinNick, team: teamPref, playerId: att.playerId || '', connected: true,
         commander: wasCommander,
@@ -427,6 +463,7 @@ export class GameRoom {
         readyRound: isReconnect ? preferredEntry.readyRound || null : null,
         submitted: isReconnect ? Boolean(preferredEntry.submitted) : false,
         submittedRound: isReconnect ? preferredEntry.submittedRound || null : null,
+        seenHashes: mergedSeen,
         updatedAt: nowTs,
       };
       normalizeCommanders(presence);
@@ -440,6 +477,7 @@ export class GameRoom {
       await this.sendDeal(ws, assigned);
       this.closeSuperseded(ws, att.playerId);
       await this.broadcastPresence();
+      await this.broadcastSeenUnion();
       return;
     }
 
@@ -673,6 +711,13 @@ export class GameRoom {
       var ready = data.type === 'ready' ? Boolean(data.ready) : Boolean(prev.ready);
       var readyRound = ready ? Math.trunc(Number(data.round)) : null;
       if (ready && (!Number.isFinite(readyRound) || readyRound < 1)) ready = false;
+      var mergedSeen = Array.isArray(prev.seenHashes) ? prev.seenHashes.slice() : [];
+      if (Array.isArray(data.seen)) {
+        data.seen.forEach(function (h) {
+          if (typeof h === 'string' && /^[0-9a-f]{4,32}$/i.test(h) && mergedSeen.indexOf(h) === -1) mergedSeen.push(h);
+        });
+        mergedSeen = mergedSeen.slice(-500);
+      }
       presence[att.seat] = {
         nick: prev.nick || att.nick || '',
         team: prev.team || att.team || 'A',
@@ -681,6 +726,7 @@ export class GameRoom {
         joinedAt: prev.joinedAt || Date.now(),
         submitted: Boolean(prev.submitted),
         submittedRound: prev.submittedRound || null,
+        seenHashes: mergedSeen,
         connected: true,
         ready: ready,
         readyRound: ready ? readyRound : null,
@@ -688,6 +734,7 @@ export class GameRoom {
       };
       await this.ctx.storage.put('presence', presence);
       await this.broadcastPresence();
+      await this.broadcastSeenUnion();
     }
   }
 

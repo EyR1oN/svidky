@@ -83,7 +83,7 @@
       code: null, codeObj: null, players: 6, difficulty: 'M', target: 12,
       teamNames: { A: 'Команда А', B: 'Команда Б' }, seatNames: [],
       roomToken: null, hostToken: null, playerToken: null, rosterTeams: null, roomCode: null,
-      scores: { A: 0, B: 0 }, round: 1, phase: 'lobby', started: false, dealtRound: 0, submissions: { round: 0, teams: {} }, lastResult: null, facts: [],
+      scores: { A: 0, B: 0 }, round: 1, phase: 'lobby', started: false, dealtRound: 0, attempt: 0, seenUnion: [], submissions: { round: 0, teams: {} }, lastResult: null, facts: [],
       guesses: {}, stealGuesses: {}, stealSlots: [], checked: false,
       activePoints: 0, stealPoints: 0, log: [], finished: false,
     };
@@ -99,7 +99,7 @@
     publishHostSync();
   }
   function currentHostRound() {
-    return host.codeObj ? CORE.generateRound(host.codeObj, host.round, DATA, host.rosterTeams || undefined) : null;
+    return host.codeObj ? CORE.generateRound(host.codeObj, host.round, DATA, host.rosterTeams || undefined, host.attempt || 0) : null;
   }
   function teamName(id) {
     return (host.teamNames && host.teamNames[id]) || (id === 'A' ? 'Команда А' : 'Команда Б');
@@ -134,6 +134,7 @@
       finished: Boolean(host.finished),
       started: Boolean(host.started),
       rosterTeams: host.rosterTeams || null,
+      attempt: host.attempt || 0,
       roomCode: host.roomCode || null,
       result: host.phase === 'result' ? host.lastResult || null : null,
       scores: { A: host.scores.A || 0, B: host.scores.B || 0 },
@@ -191,6 +192,9 @@
         if (event && event.type === 'presence') {
           hostLivePresence = event.seats || {};
           renderHost();
+        } else if (event && event.type === 'seen-union') {
+          host.seenUnion = event.hashes || [];
+          saveJSON(HOST_KEY, host);
         } else if (event && event.type === 'submissions') {
           host.submissions = { round: event.round, teams: event.teams || {} };
           saveJSON(HOST_KEY, host);
@@ -532,6 +536,7 @@
     host.playerToken = randomTokenHex(24);
     host.scores = { A: 0, B: 0 };
     host.round = 1;
+    host.attempt = pickRoundAttempt(1);
     host.started = !(window.SVIDKY_SYNC && window.SVIDKY_SYNC.resolveBase());
     host.phase = host.started ? 'distribute' : 'lobby';
     host.facts = [];
@@ -565,8 +570,19 @@
     addLog('Склад на наступний раунд оновлено: ' + total + ' гравців.');
   }
 
+  function pickRoundAttempt(roundNo) {
+    var union = new Set(host.seenUnion || []);
+    Object.keys(loadSeenStore()).forEach(function (h) { union.add(h); });
+    for (var attempt = 0; attempt < 200; attempt += 1) {
+      var candidate = CORE.generateRound(host.codeObj, roundNo, DATA, host.rosterTeams || undefined, attempt);
+      if (!union.has(CORE.levelHash(candidate.answer))) return attempt;
+    }
+    return 0;
+  }
+
   function resetRoundState() {
     refreshRosterForNextRound();
+    host.attempt = pickRoundAttempt(host.round);
     host.dealtRound = 0;
     host.submissions = { round: 0, teams: {} };
     host.lastResult = null;
@@ -857,7 +873,7 @@
     codeStr: '', codeObj: null, seat: null, selectedSeat: null, round: 1,
     peeks: {}, opened: {}, notes: '', revealedRound: null, readyRound: null, phase: 'distribute',
     roomToken: null, playerToken: null, nick: '', preferredSeat: 0, playerId: '',
-    teamId: null, teamPref: 'A', rosterTeams: null, deal: { round: 0, fragments: [] },
+    teamId: null, teamPref: 'A', rosterTeams: null, deal: { round: 0, fragments: [] }, attempt: 0,
     commander: false, result: null, answerDraft: {}, predictionDraft: {}, submittedLocal: null,
     teamNames: { A: 'Команда А', B: 'Команда Б' },
   });
@@ -891,6 +907,26 @@
 
   function savePlayer() { saveJSON(PLAYER_KEY, player); }
 
+  var SEEN_KEY = 'svidky.seen.v1';
+  function loadSeenStore() {
+    try {
+      var parsed = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}');
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (e) { return {}; }
+  }
+  function seenHashesList() { return Object.keys(loadSeenStore()).slice(-500); }
+  function recordSeen(hash) {
+    if (!hash) return;
+    try {
+      var store = loadSeenStore();
+      if (store[hash]) return;
+      store[hash] = Date.now();
+      var keys = Object.keys(store);
+      if (keys.length > 1000) keys.slice(0, keys.length - 1000).forEach(function (k) { delete store[k]; });
+      localStorage.setItem(SEEN_KEY, JSON.stringify(store));
+    } catch (e) { /* noop */ }
+  }
+
   function loadProfileNick() {
     try {
       var parsed = JSON.parse(localStorage.getItem('svidky.profile') || '{}');
@@ -911,6 +947,7 @@
         playerSyncClient.publishPlayer({
           type: 'join', nick: player.nick, team: player.teamPref || 'A',
           preferredSeat: player.preferredSeat || player.seat || 0,
+          seen: seenHashesList(),
         });
       }
       return;
@@ -922,6 +959,7 @@
       seat: player.seat,
       round: player.round,
       ready: ready,
+      seen: seenHashesList(),
     });
   }
 
@@ -962,6 +1000,7 @@
         B: payload.teamNames.B || 'Команда Б',
       };
     }
+    if (payload.attempt !== undefined) player.attempt = payload.attempt || 0;
     player.round = payload.round;
     if (CORE.SESSION_PHASES.indexOf(payload.phase) !== -1) player.phase = payload.phase;
     savePlayer();
@@ -981,6 +1020,7 @@
     player.opened = {};
     player.peeks = {};
     player.deal = { round: 0, fragments: [] };
+    player.attempt = 0;
     player.commander = false;
     player.result = null;
     player.answerDraft = {};
@@ -1130,6 +1170,11 @@
           var prevDealRound = player.deal ? player.deal.round : 0;
           player.deal = { round: event.round, fragments: Array.isArray(event.fragments) ? event.fragments : [] };
           savePlayer();
+          var dealtRoundNow = playerRound();
+          if (dealtRoundNow && dealtRoundNow.round === event.round) {
+            recordSeen(CORE.levelHash(dealtRoundNow.answer));
+            publishPlayerSync();
+          }
           renderPlayer();
           if (player.deal.round !== prevDealRound && player.phase === 'distribute' && player.deal.fragments.length) {
             startViewing(0, false);
@@ -1304,7 +1349,7 @@
   });
 
   function playerRound() {
-    return player.codeObj ? CORE.generateRound(player.codeObj, player.round, DATA, player.rosterTeams || undefined) : null;
+    return player.codeObj ? CORE.generateRound(player.codeObj, player.round, DATA, player.rosterTeams || undefined, player.attempt || 0) : null;
   }
   function myFragments(round) {
     if (!round || !player.seat) return [];
