@@ -561,7 +561,12 @@
   $('resetAllBtn').addEventListener('click', function () {
     if (!window.confirm('Скинути все і почати з чистого аркуша?\nКод, рахунок, назви команд і склад команд буде видалено з цього браузера.')) return;
     try { localStorage.removeItem(HOST_KEY); } catch (e) { /* приватний режим */ }
-    if (hostSyncClient) { hostSyncClient.close(); hostSyncClient = null; }
+    if (hostSyncClient) {
+      hostSyncClient.publishRaw({ type: 'close-room' });
+      var closingHost = hostSyncClient;
+      setTimeout(function () { closingHost.close(); }, 200);
+      hostSyncClient = null;
+    }
     hostSyncLive = false;
     hostLivePresence = {};
     hostSelectedSeat = null;
@@ -754,7 +759,7 @@
   var player = loadJSON(PLAYER_KEY, {
     codeStr: '', codeObj: null, seat: null, selectedSeat: null, round: 1,
     peeks: {}, opened: {}, notes: '', revealedRound: null, readyRound: null, phase: 'distribute',
-    roomToken: null, playerToken: null, nick: '', preferredSeat: 0,
+    roomToken: null, playerToken: null, nick: '', preferredSeat: 0, playerId: '',
     teamId: null, teamPref: 'A', rosterTeams: null,
     teamNames: { A: 'Команда А', B: 'Команда Б' },
   });
@@ -762,6 +767,7 @@
     player.teamNames = { A: 'Команда А', B: 'Команда Б' };
   }
   if (CORE.SESSION_PHASES.indexOf(player.phase) === -1) player.phase = 'distribute';
+  if (!player.playerId) player.playerId = randomTokenHex(16);
   var pendingInvitePhase = null;
   var pendingInviteCodeObj = null;
   var pendingInviteCodeStr = null;
@@ -772,6 +778,7 @@
   var playerSyncLive = false;
   var lobbyPresence = {};
   var joinRequested = false;
+  var playerWelcomed = false;
   var joinTimer = null;
   var fragIndex = 0;
   var viewing = null; // {index, until, totalMs}
@@ -793,15 +800,16 @@
 
   function publishPlayerSync() {
     if (!playerSyncClient) return;
-    if (!player.seat) {
-      if (joinRequested && player.nick) {
+    if (!playerWelcomed) {
+      if (player.nick && (joinRequested || player.seat || player.preferredSeat)) {
         playerSyncClient.publishPlayer({
           type: 'join', nick: player.nick, team: player.teamPref || 'A',
-          preferredSeat: player.preferredSeat || 0,
+          preferredSeat: player.preferredSeat || player.seat || 0,
         });
       }
       return;
     }
+    if (!player.seat) return;
     var ready = player.readyRound === player.round;
     playerSyncClient.publishPlayer({
       type: ready ? 'ready' : 'hello',
@@ -850,6 +858,12 @@
     renderPlayer();
   }
 
+  function showLiveJoinFields() {
+    $('liveJoinFields').hidden = false;
+    $('manualJoinFields').hidden = true;
+    $('joinSubmitBtn').textContent = 'Зайняти місце в грі';
+  }
+
   function connectPlayerSync() {
     var roomToken = player.roomToken || pendingRoomToken;
     var playerToken = player.playerToken || pendingPlayerToken;
@@ -858,22 +872,47 @@
       return;
     }
     if (playerSyncClient) playerSyncClient.close();
-    var welcomed = Boolean(player.seat);
+    playerWelcomed = false;
+    var welcomed = false;
     playerSyncClient = window.SVIDKY_SYNC.connect(
       {
         role: 'player', room: roomToken, token: playerToken,
         seat: player.preferredSeat || player.seat || 0,
         nick: player.nick || undefined,
         team: player.teamId || player.teamPref || undefined,
+        playerId: player.playerId || undefined,
       },
       function (event) {
         if (!event) return;
         if (event.type === 'presence') {
           lobbyPresence = event.seats || {};
+          var ownEntry = player.seat ? lobbyPresence[player.seat] : null;
+          if (ownEntry) {
+            if (ownEntry.nick) player.nick = ownEntry.nick;
+            if (ownEntry.team) player.teamId = ownEntry.team;
+            savePlayer();
+          }
           renderTeamChoice();
           if (player.seat) renderPlayer();
+        } else if (event.type === 'closed') {
+          welcomed = false;
+          playerWelcomed = false;
+          playerSyncLive = false;
+          joinRequested = false;
+          pendingRoomToken = player.roomToken || pendingRoomToken;
+          pendingPlayerToken = player.playerToken || pendingPlayerToken;
+          player.seat = null;
+          player.preferredSeat = 0;
+          player.teamId = null;
+          player.readyRound = null;
+          stopViewing();
+          savePlayer();
+          showLiveJoinFields();
+          showPlayerJoinError('Ведучий закрив цю кімнату. Відкрий нове посилання або створи гру ще раз.');
+          if (playerSyncClient) { playerSyncClient.close(); playerSyncClient = null; }
         } else if (event.type === 'welcome') {
           welcomed = true;
+          playerWelcomed = true;
           joinRequested = false;
           if (joinTimer) { clearTimeout(joinTimer); joinTimer = null; }
           player.seat = event.seat;
@@ -893,8 +932,12 @@
         } else if (event.type === 'error') {
           joinRequested = false;
           if (joinTimer) { clearTimeout(joinTimer); joinTimer = null; }
-          if (!player.seat) showPlayerJoinError(event.message || 'Не вдалося зайняти місце. Спробуй ще раз.');
-        } else if (event.type === 'state' && welcomed) {
+          if (player.seat) {
+            $('identityMsg').textContent = event.message || 'Не вдалося зберегти зміни.';
+          } else {
+            showPlayerJoinError(event.message || 'Не вдалося зайняти місце. Спробуй ще раз.');
+          }
+        } else if (event.type === 'state' && (welcomed || playerWelcomed)) {
           applySyncState(event.payload);
         }
       },
@@ -907,6 +950,7 @@
               : 'Введи свій нік.';
           joinRequested = false;
           playerSyncLive = false;
+          playerWelcomed = false;
           player.seat = null;
           showPlayerJoinError(message);
           if (playerSyncClient) { playerSyncClient.close(); playerSyncClient = null; }
@@ -1207,6 +1251,14 @@
       liveStatus.hidden = true;
       $('manualPhaseBox').hidden = false;
     }
+    $('roundSyncBox').hidden = playerSyncLive;
+    var lobbyEditBox = $('lobbyEditBox');
+    lobbyEditBox.hidden = !(playerSyncLive && player.phase === 'lobby');
+    if (!lobbyEditBox.hidden) {
+      if (document.activeElement !== $('editNickInput')) $('editNickInput').value = player.nick || '';
+      var otherTeam = team.id === 'B' ? 'A' : 'B';
+      $('switchTeamBtn').textContent = 'Перейти в «' + (player.teamNames[otherTeam] || otherTeam) + '»';
+    }
     if (player.phase !== 'result' && player.revealedRound !== player.round) $('revealPanel').hidden = true;
     if (player.phase === 'result' && player.revealedRound !== player.round) renderReveal();
     var isActive = round.activeTeam.id === team.id;
@@ -1298,6 +1350,23 @@
   document.querySelectorAll('#phasePicker .phase-pick-btn').forEach(function (btn) {
     btn.addEventListener('click', function () { setPlayerPhase(btn.dataset.playerPhase); });
   });
+  $('saveNickBtn').addEventListener('click', function () {
+    var nick = cleanNick($('editNickInput').value);
+    $('identityMsg').textContent = '';
+    if (nick.length < 2) {
+      $('identityMsg').textContent = 'Нік занадто короткий — треба щонайменше 2 символи.';
+      return;
+    }
+    if (!playerSyncClient) return;
+    playerSyncClient.publishRaw({ type: 'nick', nick: nick });
+    $('identityMsg').textContent = 'Зберігаємо нік…';
+  });
+  $('switchTeamBtn').addEventListener('click', function () {
+    if (!playerSyncClient || !player.teamId) return;
+    var other = player.teamId === 'B' ? 'A' : 'B';
+    playerSyncClient.publishRaw({ type: 'team', team: other });
+    $('identityMsg').textContent = 'Переходимо…';
+  });
 
   function changeRound(delta) {
     stopViewing();
@@ -1339,19 +1408,45 @@
   $('revealBtn').addEventListener('click', renderReveal);
 
 
-  $('exitPlayerBtn').addEventListener('click', function () {
-    if (playerSyncClient) { playerSyncClient.close(); playerSyncClient = null; }
+  function leaveRoom() {
+    if (joinTimer) { clearTimeout(joinTimer); joinTimer = null; }
+    joinRequested = false;
+    if (playerSyncClient) {
+      playerSyncClient.publishRaw({ type: 'leave' });
+      var closing = playerSyncClient;
+      setTimeout(function () { closing.close(); }, 150);
+      playerSyncClient = null;
+    }
     playerSyncLive = false;
+    playerWelcomed = false;
+    pendingRoomToken = player.roomToken || pendingRoomToken;
+    pendingPlayerToken = player.playerToken || pendingPlayerToken;
+    if (pendingRoomToken && pendingPlayerToken) pendingInviteCodeObj = player.codeObj;
     player.seat = null;
     player.preferredSeat = 0;
+    player.teamId = null;
     player.phase = 'distribute';
     player.readyRound = null;
+    player.revealedRound = null;
+    player.opened = {};
+    player.peeks = {};
+    player.rosterTeams = null;
     viewing = null;
+    fragIndex = 0;
+    $('identityMsg').textContent = '';
     savePlayer();
+    if (pendingRoomToken && pendingPlayerToken) showLiveJoinFields();
+    else {
+      $('liveJoinFields').hidden = true;
+      $('manualJoinFields').hidden = false;
+    }
     $('playerCodeInput').value = player.codeStr || '';
     renderSeatPicker();
     renderPlayer();
-  });
+    renderTeamChoice();
+    connectPlayerSync();
+  }
+  $('exitPlayerBtn').addEventListener('click', leaveRoom);
 
   /* ---------------- спільний тікер ---------------- */
   window.setInterval(function () {

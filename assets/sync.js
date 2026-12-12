@@ -46,6 +46,7 @@
     if (opts.seat) url.searchParams.set('seat', String(opts.seat));
     if (opts.nick) url.searchParams.set('nick', String(opts.nick).slice(0, 24));
     if (opts.team === 'A' || opts.team === 'B') url.searchParams.set('team', opts.team);
+    if (opts.playerId) url.searchParams.set('pid', String(opts.playerId).slice(0, 64));
     if (opts.players) url.searchParams.set('players', String(opts.players));
 
     var socket = null;

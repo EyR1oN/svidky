@@ -76,6 +76,11 @@ function sanitizeState(payload) {
   };
 }
 
+function sanitizePlayerId(value) {
+  var s = String(value || '');
+  return /^[A-Za-z0-9-]{8,64}$/.test(s) ? s : '';
+}
+
 function normalizeNick(value) {
   return String(value == null ? '' : value)
     .replace(/[<>]/g, '')
@@ -110,10 +115,47 @@ export class GameRoom {
     presence[seat] = {
       nick: presence[seat].nick || '',
       team: presence[seat].team || 'A',
+      playerId: presence[seat].playerId || '',
       connected: false, ready: false, readyRound: null, updatedAt: Date.now(),
     };
     await this.ctx.storage.put('presence', presence);
     this.broadcast({ type: 'presence', seats: presence });
+  }
+
+  async scheduleCleanup() {
+    if (this.ctx.getWebSockets().length) return;
+    var presence = (await this.ctx.storage.get('presence')) || {};
+    var now = Date.now();
+    var graceMs = 5 * 60 * 1000;
+    var nextExpiry = Infinity;
+    var keys = Object.keys(presence);
+    for (var i = 0; i < keys.length; i += 1) {
+      var entry = presence[keys[i]];
+      if (entry && entry.connected) return;
+      nextExpiry = Math.min(nextExpiry, (entry.updatedAt || 0) + graceMs);
+    }
+    if (!keys.length || nextExpiry <= now) {
+      await this.ctx.storage.delete(['config', 'state', 'presence']);
+      return;
+    }
+    await this.ctx.storage.setAlarm(nextExpiry);
+  }
+
+  async alarm() {
+    if (this.ctx.getWebSockets().length) return;
+    var presence = (await this.ctx.storage.get('presence')) || {};
+    var now = Date.now();
+    var graceMs = 5 * 60 * 1000;
+    Object.keys(presence).forEach(function (key) {
+      var entry = presence[key];
+      if (entry && !entry.connected && now - (entry.updatedAt || 0) >= graceMs) delete presence[key];
+    });
+    if (!Object.keys(presence).length) {
+      await this.ctx.storage.delete(['config', 'state', 'presence']);
+      return;
+    }
+    await this.ctx.storage.put('presence', presence);
+    await this.scheduleCleanup();
   }
 
   async fetch(request) {
@@ -157,28 +199,24 @@ export class GameRoom {
     var initialSeat = 0;
     var initialNick = '';
     var initialTeam = '';
-    if (role === 'player' && nick.length >= 2 && seat >= 1 && seat <= 12) {
-      var reconnectPresence = (await this.ctx.storage.get('presence')) || {};
-      var existing = reconnectPresence[seat];
-      if (existing && existing.nick && existing.nick.toLowerCase() !== nick.toLowerCase()) {
-        try { server.send(JSON.stringify({ type: 'error', code: 'nick-taken', message: 'Цей нік уже зайнятий у кімнаті' })); } catch (e) { /* noop */ }
-        server.close(4001, 'nick-taken');
-        return new Response(null, { status: 101, webSocket: client });
+    var playerId = sanitizePlayerId(url.searchParams.get('pid'));
+    if (role === 'player' && playerId) {
+      var fetchPresence = (await this.ctx.storage.get('presence')) || {};
+      var foundKey = Object.keys(fetchPresence).find(function (key) {
+        return fetchPresence[key] && fetchPresence[key].playerId === playerId;
+      });
+      if (foundKey) {
+        var found = fetchPresence[foundKey];
+        if (!nick || nick.toLowerCase() === (found.nick || '').toLowerCase()) {
+          initialSeat = Number(foundKey);
+          initialNick = found.nick || nick;
+          initialTeam = found.team === 'B' ? 'B' : 'A';
+          fetchPresence[foundKey] = Object.assign({}, found, { connected: true, updatedAt: Date.now() });
+          await this.ctx.storage.put('presence', fetchPresence);
+        }
       }
-      initialSeat = seat;
-      initialNick = nick;
-      initialTeam = url.searchParams.get('team') === 'B' ? 'B' : (existing && existing.team === 'B' ? 'B' : 'A');
-      reconnectPresence[seat] = {
-        nick: nick,
-        team: initialTeam,
-        connected: true,
-        ready: Boolean(existing && existing.ready),
-        readyRound: existing ? existing.readyRound || null : null,
-        updatedAt: Date.now(),
-      };
-      await this.ctx.storage.put('presence', reconnectPresence);
     }
-    server.serializeAttachment({ role: role, seat: initialSeat, nick: initialNick, team: initialTeam });
+    server.serializeAttachment({ role: role, seat: initialSeat, nick: initialNick, team: initialTeam, playerId: playerId });
     if (role === 'player' && initialSeat) {
       try {
         server.send(JSON.stringify({ type: 'welcome', seat: initialSeat, nick: initialNick, team: initialTeam }));
@@ -224,7 +262,7 @@ export class GameRoom {
       var nowTs = Date.now();
       Object.keys(presence).forEach(function (key) {
         var entry = presence[key];
-        if (entry && !entry.connected && nowTs - (entry.updatedAt || 0) > 15 * 60 * 1000) delete presence[key];
+        if (entry && !entry.connected && nowTs - (entry.updatedAt || 0) > 5 * 60 * 1000) delete presence[key];
       });
       var nickLower = joinNick.toLowerCase();
       var duplicate = Object.keys(presence).some(function (key) {
@@ -245,7 +283,15 @@ export class GameRoom {
         return;
       }
       var assigned = 0;
-      if (preferredSeat >= 1 && preferredSeat <= capacity && (!preferredEntry || isReconnect)) {
+      var existingSeat = 0;
+      if (att.playerId) {
+        Object.keys(presence).forEach(function (key) {
+          if (presence[key] && presence[key].playerId === att.playerId) existingSeat = Number(key);
+        });
+      }
+      if (existingSeat) {
+        assigned = existingSeat;
+      } else if (preferredSeat >= 1 && preferredSeat <= capacity && (!preferredEntry || isReconnect)) {
         assigned = preferredSeat;
       }
       if (!assigned) {
@@ -258,13 +304,13 @@ export class GameRoom {
         return;
       }
       presence[assigned] = {
-        nick: joinNick, team: teamPref, connected: true,
+        nick: joinNick, team: teamPref, playerId: att.playerId || '', connected: true,
         ready: isReconnect ? Boolean(preferredEntry.ready) : false,
         readyRound: isReconnect ? preferredEntry.readyRound || null : null,
         updatedAt: nowTs,
       };
       await this.ctx.storage.put('presence', presence);
-      try { ws.serializeAttachment({ role: 'player', seat: assigned, nick: joinNick, team: teamPref }); } catch (e) { /* noop */ }
+      try { ws.serializeAttachment({ role: 'player', seat: assigned, nick: joinNick, team: teamPref, playerId: att.playerId || '' }); } catch (e) { /* noop */ }
       try { ws.send(JSON.stringify({ type: 'welcome', seat: assigned, nick: joinNick, team: teamPref, capacity: capacity })); } catch (e) { /* noop */ }
       var currentState = await this.ctx.storage.get('state');
       if (currentState) {
@@ -288,7 +334,7 @@ export class GameRoom {
       function retarget(ws2, newSeat, newTeam) {
         var a2 = {};
         try { a2 = ws2.deserializeAttachment() || {}; } catch (e) { a2 = {}; }
-        try { ws2.serializeAttachment({ role: 'player', seat: newSeat, nick: a2.nick || '', team: newTeam }); } catch (e) { /* noop */ }
+        try { ws2.serializeAttachment({ role: 'player', seat: newSeat, nick: a2.nick || '', team: newTeam, playerId: a2.playerId || '' }); } catch (e) { /* noop */ }
         try { ws2.send(JSON.stringify({ type: 'seat', seat: newSeat, team: newTeam })); } catch (e) { /* noop */ }
       }
       if (data.type === 'swap') {
@@ -330,6 +376,76 @@ export class GameRoom {
       return;
     }
 
+    if (data.type === 'close-room' && att.role === 'host') {
+      await this.ctx.storage.delete(['config', 'state', 'presence']);
+      this.broadcast({ type: 'closed' });
+      var roomSockets = this.ctx.getWebSockets();
+      for (var ci = 0; ci < roomSockets.length; ci += 1) {
+        try { roomSockets[ci].close(4000, 'room-closed'); } catch (e) { /* noop */ }
+      }
+      return;
+    }
+
+    if (att.role === 'player' && att.seat && (data.type === 'leave' || data.type === 'nick' || data.type === 'team')) {
+      var presenceNow2 = (await this.ctx.storage.get('presence')) || {};
+      var own = presenceNow2[att.seat];
+      if (!own || (att.playerId && own.playerId && own.playerId !== att.playerId)) return;
+      if (data.type === 'leave') {
+        delete presenceNow2[att.seat];
+        await this.ctx.storage.put('presence', presenceNow2);
+        try { ws.send(JSON.stringify({ type: 'left' })); } catch (e) { /* noop */ }
+        this.broadcast({ type: 'presence', seats: presenceNow2 });
+        try { ws.close(4000, 'left'); } catch (e) { /* noop */ }
+        return;
+      }
+      if (data.type === 'nick') {
+        var newNick = normalizeNick(data.nick);
+        if (newNick.length < 2) {
+          try { ws.send(JSON.stringify({ type: 'error', code: 'nick-required', message: 'Нік занадто короткий' })); } catch (e) { /* noop */ }
+          return;
+        }
+        var lower = newNick.toLowerCase();
+        var clash = Object.keys(presenceNow2).some(function (key) {
+          return Number(key) !== att.seat && presenceNow2[key] && (presenceNow2[key].nick || '').toLowerCase() === lower;
+        });
+        if (clash) {
+          try { ws.send(JSON.stringify({ type: 'error', code: 'nick-taken', message: 'Цей нік уже зайнятий у кімнаті' })); } catch (e) { /* noop */ }
+          return;
+        }
+        own.nick = newNick;
+        own.updatedAt = Date.now();
+        await this.ctx.storage.put('presence', presenceNow2);
+        try { ws.serializeAttachment({ role: 'player', seat: att.seat, nick: newNick, team: own.team || 'A', playerId: att.playerId || own.playerId || '' }); } catch (e) { /* noop */ }
+        this.broadcast({ type: 'presence', seats: presenceNow2 });
+        return;
+      }
+      if (data.type === 'team') {
+        var roomState = await this.ctx.storage.get('state');
+        if (roomState && roomState.started) {
+          try { ws.send(JSON.stringify({ type: 'error', code: 'game-started', message: 'Гру вже почато — команди зафіксовано' })); } catch (e) { /* noop */ }
+          return;
+        }
+        var targetTeam = data.team === 'B' ? 'B' : 'A';
+        var cfg = (await this.ctx.storage.get('config')) || {};
+        var capAll = Math.min(12, Math.max(4, Math.trunc(Number(cfg.capacity) || 12)));
+        var splitAt = Math.ceil(capAll / 2);
+        var teamCap = targetTeam === 'A' ? splitAt : capAll - splitAt;
+        var teamCount = Object.keys(presenceNow2).filter(function (key) {
+          return Number(key) !== att.seat && presenceNow2[key] && presenceNow2[key].team === targetTeam;
+        }).length;
+        if (teamCount >= teamCap) {
+          try { ws.send(JSON.stringify({ type: 'error', code: 'team-full', message: 'Ця команда вже повна' })); } catch (e) { /* noop */ }
+          return;
+        }
+        own.team = targetTeam;
+        own.updatedAt = Date.now();
+        await this.ctx.storage.put('presence', presenceNow2);
+        try { ws.serializeAttachment({ role: 'player', seat: att.seat, nick: own.nick || '', team: targetTeam, playerId: att.playerId || own.playerId || '' }); } catch (e) { /* noop */ }
+        this.broadcast({ type: 'presence', seats: presenceNow2 });
+        return;
+      }
+    }
+
     if (data.type === 'hello' || data.type === 'ready') {
       if (att.role !== 'player' || !att.seat) return;
       var presence = (await this.ctx.storage.get('presence')) || {};
@@ -340,6 +456,7 @@ export class GameRoom {
       presence[att.seat] = {
         nick: prev.nick || att.nick || '',
         team: prev.team || att.team || 'A',
+        playerId: prev.playerId || att.playerId || '',
         connected: true,
         ready: ready,
         readyRound: ready ? readyRound : null,
@@ -355,6 +472,7 @@ export class GameRoom {
     try { att = ws.deserializeAttachment() || {}; } catch (e) { att = {}; }
     try { ws.close(); } catch (e) { /* noop */ }
     if (att.role === 'player') await this.markDisconnected(att.seat);
+    await this.scheduleCleanup();
   }
 
   async webSocketError(ws) {

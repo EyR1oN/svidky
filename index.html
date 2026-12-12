@@ -357,7 +357,18 @@
               </div>
               <small class="hint" id="playerPhaseHint">Став ту фазу, яку зараз назвав ведучий. Можна із запізненням на кілька секунд — нічого не ламається, таймер уламка іде від твого відкриття.</small>
             </div>
-            <div class="round-sync">
+            <div id="lobbyEditBox" class="lobby-edit-box" hidden>
+              <label class="field">
+                <span class="field-label">Твій нік у лобі</span>
+                <input id="editNickInput" class="input" type="text" maxlength="24" autocomplete="nickname" autocapitalize="words" spellcheck="false">
+              </label>
+              <div class="lobby-edit-actions">
+                <button class="btn btn-secondary btn-small" type="button" id="saveNickBtn">Зберегти нік</button>
+                <button class="btn btn-secondary btn-small" type="button" id="switchTeamBtn">Перейти в іншу команду</button>
+              </div>
+              <p class="hint" id="identityMsg" role="status"></p>
+            </div>
+            <div class="round-sync" id="roundSyncBox">
               <span class="field-label">Зараз раунд</span>
               <div class="stepper stepper-small">
                 <button type="button" class="step-btn" id="roundMinusBtn" aria-label="Раунд менший">−</button>
@@ -366,7 +377,7 @@
               </div>
               <small class="hint" id="roundSyncHint">Ведучий оголошує номер раунду вголос. Якщо збився — поправ тут, уламки перерахуються на телефоні.</small>
             </div>
-            <button class="btn btn-ghost btn-small" type="button" id="exitPlayerBtn">Вийти / змінити місце</button>
+            <button class="btn btn-ghost btn-small" type="button" id="exitPlayerBtn">Вийти з кімнати</button>
           </div>
 
           <div class="panel shard-card">
