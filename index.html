@@ -134,13 +134,11 @@
           Телефони просто перемикаються на фазу, яку ти називаєш у Discord, — кожен у своєму темпі, без спільного годинника.
         </p>
 
-        <details class="advanced-box">
-          <summary>Імена гравців — необов'язково, тільки для табло</summary>
-          <div class="field">
-            <div id="seatNames" class="seat-names"></div>
-            <small class="hint">Гравці на телефонах обирають номер місця. Імена тут — лише щоб ти бачив, хто є хто.</small>
-          </div>
-        </details>
+        <p class="host-led-note">
+          <strong>Місця роздає гра сама.</strong>
+          Гравець вводить тільки свій нік за посиланням — і отримує перше вільне місце та команду.
+          Ти бачитимеш ніки на табло лобі й натиснеш «Почати гру», коли всі зайдуть.
+        </p>
 
         <button class="btn btn-primary btn-big" type="button" id="createMatchBtn">Створити гру й показати код</button>
       </div>
@@ -173,7 +171,18 @@
           </div>
           <small class="hint">Без сервера телефон не може сам сказати твоєму браузеру «я зайшов». Гравець каже в Discord «я зайшов, місце N» — тицяй його місце нижче.</small>
         </div>
-        <div id="seatMap" class="seat-map" aria-label="Місця гравців — натисни, щоб відмітити присутнього"></div>
+        <div id="lobbyBox" class="lobby-box" hidden>
+          <div>
+            <strong>Лобі</strong>
+            <p class="hint" id="lobbyHint">Чекаємо гравців…</p>
+          </div>
+          <button class="btn btn-primary btn-big" type="button" id="startGameBtn">Почати гру</button>
+        </div>
+        <div class="invite-qr-wrap">
+          <div id="inviteQr" class="invite-qr" aria-label="QR-код запрошення"></div>
+          <small class="hint">Хтось із друзів на іншому телефоні? Хай сканує QR камерою — одразу потрапить у гру та введе свій нік.</small>
+        </div>
+        <div id="seatMap" class="seat-map" aria-label="Місця гравців"></div>
         <p class="copy-ok" id="copyOk" role="status" aria-live="polite"></p>
       </div>
 
@@ -197,6 +206,7 @@
         </div>
 
         <ol class="phase-steps" id="phaseSteps" aria-label="Фази раунду">
+          <li data-phase="lobby"><span>•</span>Лобі</li>
           <li data-phase="distribute"><span>1</span>Уламки</li>
           <li data-phase="interrogate"><span>2</span>Допит</li>
           <li data-phase="guessing"><span>3</span>Відповіді</li>
@@ -286,19 +296,35 @@
       <div id="playerJoinPanel" class="panel narrow">
         <p class="invite-banner" id="inviteBanner" hidden></p>
         <form id="playerJoinForm" novalidate>
-          <p class="join-step"><strong>Крок 1.</strong> Код кімнати від ведучого</p>
-          <label class="field">
-            <span class="sr-only">Код кімнати від ведучого</span>
-            <input id="playerCodeInput" class="input input-code" type="text" inputmode="text" autocomplete="off"
-                   autocapitalize="characters" spellcheck="false" placeholder="Напр., 7319-6M3" required>
-          </label>
-          <div class="field">
-            <span class="field-label" id="seatPickerLabel">Крок 2. Твоє місце у грі</span>
-            <div id="seatPicker" class="seat-picker" role="radiogroup" aria-labelledby="seatPickerLabel"></div>
-            <small class="hint">Ведучий на табло каже, хто яке місце займає. Не впевнений — спитай у голосі, не вгадуй.</small>
+          <div id="liveJoinFields" hidden>
+            <p class="join-step"><strong>Як тебе звати?</strong></p>
+            <label class="field">
+              <span class="sr-only">Твій нік</span>
+              <input id="playerNickInput" class="input input-nick" type="text" maxlength="24" autocomplete="nickname"
+                     autocapitalize="words" spellcheck="false" placeholder="Напр., Оля">
+              <small class="hint">Нік видно ведучому й команді. Місце й команду гра видасть сама — обирати нічого не треба.</small>
+            </label>
+          </div>
+          <div id="manualJoinFields">
+            <p class="join-step"><strong>Крок 1.</strong> Код кімнати від ведучого</p>
+            <label class="field">
+              <span class="sr-only">Код кімнати від ведучого</span>
+              <input id="playerCodeInput" class="input input-code" type="text" inputmode="text" autocomplete="off"
+                     autocapitalize="characters" spellcheck="false" placeholder="Напр., 7319-6M3" required>
+            </label>
+            <label class="field">
+              <span class="field-label">Твій нік</span>
+              <input id="playerNickInputManual" class="input input-nick" type="text" maxlength="24" autocomplete="nickname"
+                     autocapitalize="words" spellcheck="false" placeholder="Напр., Оля">
+            </label>
+            <div class="field">
+              <span class="field-label" id="seatPickerLabel">Крок 2. Твоє місце у грі</span>
+              <div id="seatPicker" class="seat-picker" role="radiogroup" aria-labelledby="seatPickerLabel"></div>
+              <small class="hint">Ведучий на табло каже, хто яке місце займає. Не впевнений — спитай у голосі, не вгадуй.</small>
+            </div>
           </div>
           <p class="form-error" id="playerJoinError" role="alert"></p>
-          <button class="btn btn-primary btn-big btn-block" type="submit">Зайти в гру</button>
+          <button class="btn btn-primary btn-big btn-block" type="submit" id="joinSubmitBtn">Зайти в гру</button>
         </form>
       </div>
 
@@ -312,7 +338,8 @@
                 <small id="myIdentitySub">—</small>
               </div>
             </div>
-            <div class="player-phase">
+            <div id="livePhaseStatus" class="live-phase-status" hidden></div>
+            <div class="player-phase" id="manualPhaseBox">
               <span class="field-label">Зараз фаза — її називає ведучий</span>
               <div id="phasePicker" class="phase-picker" role="radiogroup" aria-label="Фаза гри">
                 <button type="button" class="phase-pick-btn" data-player-phase="distribute" role="radio" aria-checked="true"><span>1</span>Уламки</button>
@@ -431,6 +458,7 @@
     </ul>
   </dialog>
 
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="assets/game-data.js"></script>
   <script src="assets/game-core.js"></script>
   <script src="assets/sync-config.js"></script>

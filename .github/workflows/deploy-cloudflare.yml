@@ -17,6 +17,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Unit tests перед деплоєм
+        run: node tests/core.test.js
+
       - name: Перевірити секрети Cloudflare
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

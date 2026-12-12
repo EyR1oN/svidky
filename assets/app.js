@@ -11,7 +11,7 @@
 
   var HOST_KEY = 'svidky.host.v1';
   var PLAYER_KEY = 'svidky.player.v1';
-  var PHASES = ['distribute', 'interrogate', 'guessing', 'result'];
+  var PHASES = ['lobby', 'distribute', 'interrogate', 'guessing', 'result'];
 
   function $(id) { return document.getElementById(id); }
   function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
@@ -79,12 +79,13 @@
       code: null, codeObj: null, players: 6, difficulty: 'M', target: 12,
       teamNames: { A: 'Команда А', B: 'Команда Б' }, seatNames: [], present: [],
       roomToken: null, hostToken: null, playerToken: null,
-      scores: { A: 0, B: 0 }, round: 1, phase: 'distribute', facts: [],
+      scores: { A: 0, B: 0 }, round: 1, phase: 'lobby', started: false, facts: [],
       guesses: {}, stealGuesses: {}, stealSlots: [], checked: false,
       activePoints: 0, stealPoints: 0, log: [], finished: false,
     };
   }
   var host = loadJSON(HOST_KEY, defaultHostState());
+  if (host.code && host.started === undefined) host.started = true;
   var hostEditing = !host.code;
   var setupPlayers = host.codeObj ? host.codeObj.players : (host.players || 6);
   var timer = { remaining: 90, running: false, endAt: 0 };
@@ -127,6 +128,7 @@
       players: host.codeObj.players,
       difficulty: host.codeObj.difficulty,
       finished: Boolean(host.finished),
+      started: Boolean(host.started),
       scores: { A: host.scores.A || 0, B: host.scores.B || 0 },
       timer: {
         running: Boolean(timer.running),
@@ -138,13 +140,23 @@
   function publishHostSync() {
     if (hostSyncClient) hostSyncClient.publishState(hostSyncPayload());
   }
+  function hostSeatConnected(seat) {
+    return Boolean((host.present || [])[seat - 1] || (hostLivePresence[seat] && hostLivePresence[seat].connected));
+  }
+  function hostContiguousCount() {
+    if (!host.codeObj) return 0;
+    var n = 0;
+    while (n < host.codeObj.players && hostSeatConnected(n + 1)) n += 1;
+    return n;
+  }
+
   function connectHostSync() {
     if (!host.codeObj || !window.SVIDKY_SYNC) return;
     ensureHostTokens();
     saveJSON(HOST_KEY, host);
     if (hostSyncClient) hostSyncClient.close();
     hostSyncClient = window.SVIDKY_SYNC.connect(
-      { role: 'host', room: host.roomToken, token: host.hostToken, playerToken: host.playerToken },
+      { role: 'host', room: host.roomToken, token: host.hostToken, playerToken: host.playerToken, players: host.codeObj.players },
       function (event) {
         if (event && event.type === 'presence') {
           hostLivePresence = event.seats || {};
@@ -157,37 +169,6 @@
       }
     );
     publishHostSync();
-  }
-
-  function renderSeatNameInputs() {
-    var box = $('seatNames');
-    var current = {};
-    box.querySelectorAll('input[data-seat]').forEach(function (inp) {
-      current[Number(inp.dataset.seat)] = inp.value;
-    });
-    box.innerHTML = '';
-    for (var seat = 1; seat <= setupPlayers; seat += 1) {
-      var label = document.createElement('label');
-      label.innerHTML = '<span>Місце ' + seat + ' · ' + CORE.teamForSeat(seat, setupPlayers).label + '</span>';
-      var input = document.createElement('input');
-      input.className = 'input';
-      input.type = 'text';
-      input.maxLength = 24;
-      input.dataset.seat = String(seat);
-      input.autocomplete = 'off';
-      input.placeholder = 'Гравець ' + seat;
-      input.value = current[seat] || (host.seatNames || [])[seat - 1] || '';
-      label.appendChild(input);
-      box.appendChild(label);
-    }
-  }
-
-  function readSeatNames() {
-    var names = [];
-    document.querySelectorAll('#seatNames input[data-seat]').forEach(function (inp) {
-      names[Number(inp.dataset.seat) - 1] = inp.value.trim();
-    });
-    return names;
   }
 
   function resetTimer(seconds) {
@@ -246,14 +227,37 @@
     });
   }
 
+  function renderInviteQr() {
+    var box = $('inviteQr');
+    if (!box) return;
+    if (!window.QRCode || !host.codeObj) { box.innerHTML = ''; return; }
+    ensureHostTokens();
+    var key = host.code + '|' + host.roomToken;
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    box.innerHTML = '';
+    var base = new URL(location.href);
+    base.search = '';
+    base.hash = '';
+    var link = CORE.buildPlayerLink(base.toString(), host.codeObj, host.teamNames, null, {
+      phase: 'lobby', room: host.roomToken, playerToken: host.playerToken,
+    });
+    try {
+      new window.QRCode(box, {
+        text: link, width: 176, height: 176,
+        colorDark: '#0b1220', colorLight: '#ffffff',
+        correctLevel: window.QRCode.CorrectLevel.M,
+      });
+    } catch (e) { box.innerHTML = ''; }
+  }
+
   function renderHost() {
     var hasGame = Boolean(host.code);
     $('hostSetup').hidden = hasGame && !hostEditing;
     $('codePanel').hidden = !hasGame;
-    $('hostPlay').hidden = !hasGame;
+    $('hostPlay').hidden = !hasGame || !host.started;
     if (!hasGame) {
       $('playerCountOut').textContent = String(setupPlayers);
-      if (!$('seatNames').children.length || $('seatNames').children.length !== setupPlayers) renderSeatNameInputs();
       return;
     }
 
@@ -295,13 +299,30 @@
       chip.title = live[seat] && live[seat].connected
         ? 'Підключено до кімнати' + (seatReady(seat) ? ' і готовий' : '')
         : (host.present[seat - 1] ? 'Зняти ручну відмітку' : 'Відмітити вручну: гравець зайшов');
-      var name = (host.seatNames || [])[seat - 1] || ('Місце ' + seat);
+      var name = (live[seat] && live[seat].nick) || (host.seatNames || [])[seat - 1] || ('Місце ' + seat);
       chip.innerHTML = '<b>' + seat + '</b><span>' + escapeHtml(name) + ' · ' + escapeHtml(teamName(team.id)) + '</span>';
       seatMap.appendChild(chip);
     }
 
+    var syncAvailable = Boolean(window.SVIDKY_SYNC && window.SVIDKY_SYNC.resolveBase());
+    $('lobbyBox').hidden = Boolean(host.started) || !syncAvailable;
+    if (!host.started) {
+      var contig = hostContiguousCount();
+      $('startGameBtn').disabled = contig < 4;
+      $('startGameBtn').textContent = contig >= 4
+        ? 'Почати гру з ' + contig + ' гравцями'
+        : 'Почати гру · тут ' + presentCount + ', треба щонайменше 4';
+      $('lobbyHint').textContent = presentCount > contig
+        ? 'Є порожні місця між зайнятими — дочекайся, поки ті гравці перепідключаться, або скинь гру й створи наново.'
+        : 'Гравці заходять за посиланням і самі займають місця. Старт стане доступним, коли підключено щонайменше 4 підряд.';
+    }
+    renderInviteQr();
+
     var primaryPhaseBtn = $('primaryPhaseBtn');
-    if (host.phase === 'distribute') {
+    if (host.phase === 'lobby') {
+      primaryPhaseBtn.textContent = 'Гру ще не почато — старт кнопкою вгорі';
+      primaryPhaseBtn.disabled = true;
+    } else if (host.phase === 'distribute') {
       primaryPhaseBtn.textContent = 'Почати допит · таймер сам стартує';
       primaryPhaseBtn.disabled = false;
     } else if (host.phase === 'interrogate') {
@@ -314,7 +335,7 @@
       primaryPhaseBtn.textContent = 'Раунд завершено';
       primaryPhaseBtn.disabled = true;
     }
-    $('backToDistributeBtn').hidden = host.phase === 'distribute';
+    $('backToDistributeBtn').hidden = host.phase === 'distribute' || host.phase === 'lobby';
 
     document.querySelectorAll('#phaseSteps li').forEach(function (li) {
       var idx = PHASES.indexOf(li.dataset.phase);
@@ -394,14 +415,15 @@
       A: $('teamNameA').value.trim() || 'Команда А',
       B: $('teamNameB').value.trim() || 'Команда Б',
     };
-    host.seatNames = readSeatNames();
+    host.seatNames = [];
     host.roomToken = randomTokenHex(16);
     host.hostToken = randomTokenHex(24);
     host.playerToken = randomTokenHex(24);
     host.present = new Array(setupPlayers).fill(false);
     host.scores = { A: 0, B: 0 };
     host.round = 1;
-    host.phase = 'distribute';
+    host.started = !(window.SVIDKY_SYNC && window.SVIDKY_SYNC.resolveBase());
+    host.phase = host.started ? 'distribute' : 'lobby';
     host.facts = [];
     host.guesses = {}; host.stealGuesses = {}; host.stealSlots = [];
     host.checked = false; host.activePoints = 0; host.stealPoints = 0;
@@ -467,15 +489,37 @@
     renderHost();
   }
 
+  function startGame() {
+    if (!host.codeObj || host.started) return;
+    var contig = hostContiguousCount();
+    if (contig < 4) return;
+    if (contig !== host.codeObj.players) {
+      var resized = { seed: host.codeObj.seed, players: contig, difficulty: host.codeObj.difficulty };
+      host.codeObj = resized;
+      host.code = CORE.makeCode(resized);
+      host.players = contig;
+      if (Array.isArray(host.present)) host.present = host.present.slice(0, contig);
+    }
+    host.started = true;
+    host.round = 1;
+    host.scores = { A: 0, B: 0 };
+    host.log = [];
+    addLog('Гру почато з ' + contig + ' гравцями.');
+    resetRoundState();
+    host.phase = 'distribute';
+    saveHost();
+    renderHost();
+    $('hostPlay').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  $('startGameBtn').addEventListener('click', startGame);
+
   $('playersMinus').addEventListener('click', function () {
     setupPlayers = clamp(setupPlayers - 1, 4, 12);
     $('playerCountOut').textContent = String(setupPlayers);
-    renderSeatNameInputs();
   });
   $('playersPlus').addEventListener('click', function () {
     setupPlayers = clamp(setupPlayers + 1, 4, 12);
     $('playerCountOut').textContent = String(setupPlayers);
-    renderSeatNameInputs();
   });
   $('createMatchBtn').addEventListener('click', createMatch);
   $('editSetupBtn').addEventListener('click', function () {
@@ -499,7 +543,6 @@
     $('teamPreset').value = 'custom';
     var diff = document.querySelector('input[name="difficulty"][value="M"]');
     if (diff) diff.checked = true;
-    renderSeatNameInputs();
     resetTimer(90);
     renderHost();
     $('hostSetup').scrollIntoView({ behavior: 'smooth' });
@@ -676,7 +719,7 @@
   var player = loadJSON(PLAYER_KEY, {
     codeStr: '', codeObj: null, seat: null, selectedSeat: null, round: 1,
     peeks: {}, opened: {}, notes: '', revealedRound: null, readyRound: null, phase: 'distribute',
-    roomToken: null, playerToken: null,
+    roomToken: null, playerToken: null, nick: '', preferredSeat: 0,
     teamNames: { A: 'Команда А', B: 'Команда Б' },
   });
   if (!player.teamNames || (!player.teamNames.A && !player.teamNames.B)) {
@@ -684,6 +727,7 @@
   }
   if (CORE.SESSION_PHASES.indexOf(player.phase) === -1) player.phase = 'distribute';
   var pendingInvitePhase = null;
+  var pendingInviteCodeObj = null;
   var pendingInviteCodeStr = null;
   var pendingInviteNames = null;
   var pendingRoomToken = null;
@@ -694,6 +738,19 @@
   var viewing = null; // {index, until, totalMs}
 
   function savePlayer() { saveJSON(PLAYER_KEY, player); }
+
+  function loadProfileNick() {
+    try {
+      var parsed = JSON.parse(localStorage.getItem('svidky.profile') || '{}');
+      return typeof parsed.nick === 'string' ? parsed.nick : '';
+    } catch (e) { return ''; }
+  }
+  function saveProfileNick(nick) {
+    try { localStorage.setItem('svidky.profile', JSON.stringify({ nick: nick })); } catch (e) { /* noop */ }
+  }
+  function cleanNick(value) {
+    return String(value == null ? '' : value).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+  }
 
   function publishPlayerSync() {
     if (!playerSyncClient || !player.seat) return;
@@ -708,7 +765,19 @@
 
   function applySyncState(payload) {
     if (!payload || !player.codeObj) return;
-    if (payload.code && player.codeStr && payload.code !== player.codeStr) return;
+    if (payload.code && player.codeStr && payload.code !== player.codeStr) {
+      var parsedCode = null;
+      try { parsedCode = CORE.parseCode(payload.code); } catch (e) { parsedCode = null; }
+      if (!parsedCode) return;
+      stopViewing();
+      player.codeStr = payload.code;
+      player.codeObj = parsedCode;
+      player.opened = {};
+      player.peeks = {};
+      player.revealedRound = null;
+      player.readyRound = null;
+      fragIndex = 0;
+    }
     var roundChanged = payload.round !== player.round;
     if (roundChanged) {
       stopViewing();
@@ -728,19 +797,61 @@
     renderPlayer();
   }
 
+  function showPlayerJoinError(message) {
+    $('playerJoinError').textContent = message;
+    renderPlayer();
+  }
+
   function connectPlayerSync() {
-    if (!window.SVIDKY_SYNC || !player.codeObj || !player.seat || !player.roomToken || !player.playerToken) {
+    if (!window.SVIDKY_SYNC || !player.codeObj || !player.roomToken || !player.playerToken || !player.nick) {
       playerSyncLive = false;
       return;
     }
     if (playerSyncClient) playerSyncClient.close();
+    var welcomed = false;
     playerSyncClient = window.SVIDKY_SYNC.connect(
-      { role: 'player', room: player.roomToken, token: player.playerToken, seat: player.seat },
-      function (event) {
-        if (event && event.type === 'state') applySyncState(event.payload);
+      {
+        role: 'player', room: player.roomToken, token: player.playerToken,
+        seat: player.preferredSeat || player.seat || 0, nick: player.nick,
       },
-      function (online) {
-        playerSyncLive = online;
+      function (event) {
+        if (!event) return;
+        if (event.type === 'welcome') {
+          welcomed = true;
+          player.seat = event.seat;
+          player.preferredSeat = event.seat;
+          if (event.nick) player.nick = event.nick;
+          playerSyncLive = true;
+          savePlayer();
+          renderPlayer();
+          $('imHereOverlay').hidden = false;
+          publishPlayerSync();
+        } else if (event.type === 'error') {
+          welcomed = false;
+          playerSyncLive = false;
+          var staleSeat = player.seat;
+          player.seat = null;
+          void staleSeat;
+          showPlayerJoinError(event.message || 'Не вдалося зайняти місце. Спробуй інший нік.');
+          if (playerSyncClient) { playerSyncClient.close(); playerSyncClient = null; }
+        } else if (event.type === 'state' && welcomed) {
+          applySyncState(event.payload);
+        }
+      },
+      function (online, info) {
+        if (!online && info && (info.code === 4001 || info.code === 4002 || info.code === 4003)) {
+          var message = info.code === 4001
+            ? 'Цей нік уже зайнятий у кімнаті. Вигадай інший і спробуй ще раз.'
+            : info.code === 4002
+              ? 'У кімнаті більше немає вільних місць.'
+              : 'Введи свій нік.';
+          playerSyncLive = false;
+          player.seat = null;
+          showPlayerJoinError(message);
+          if (playerSyncClient) { playerSyncClient.close(); playerSyncClient = null; }
+          return;
+        }
+        playerSyncLive = online && welcomed;
         if (online) publishPlayerSync();
         renderPlayer();
       }
@@ -792,6 +903,47 @@
   $('playerJoinForm').addEventListener('submit', function (event) {
     event.preventDefault();
     var errorEl = $('playerJoinError');
+
+    // Живий вхід за посиланням: нік -> сервер сам видає місце.
+    if (pendingRoomToken && pendingPlayerToken && pendingInviteCodeObj) {
+      var liveNick = cleanNick($('playerNickInput').value);
+      if (liveNick.length < 2) {
+        errorEl.textContent = 'Введи свій нік — так тебе побачить ведучий і команда.';
+        $('playerNickInput').focus();
+        return;
+      }
+      var liveSameCode = player.codeObj && CORE.makeCode(player.codeObj) === CORE.makeCode(pendingInviteCodeObj);
+      player.nick = liveNick;
+      saveProfileNick(liveNick);
+      player.preferredSeat = liveSameCode && player.seat ? player.seat : 0;
+      player.seat = null;
+      player.codeObj = pendingInviteCodeObj;
+      player.codeStr = CORE.makeCode(pendingInviteCodeObj);
+      player.roomToken = pendingRoomToken;
+      player.playerToken = pendingPlayerToken;
+      if (pendingInvitePhase) player.phase = pendingInvitePhase;
+      else if (!liveSameCode) player.phase = 'lobby';
+      if (!liveSameCode) {
+        player.round = 1; player.peeks = {}; player.opened = {};
+        player.revealedRound = null; player.readyRound = null;
+        player.teamNames = {
+          A: pendingInviteNames && pendingInviteNames.A ? pendingInviteNames.A : (player.teamNames.A || 'Команда А'),
+          B: pendingInviteNames && pendingInviteNames.B ? pendingInviteNames.B : (player.teamNames.B || 'Команда Б'),
+        };
+      }
+      pendingRoomToken = null;
+      pendingPlayerToken = null;
+      pendingInviteNames = null;
+      pendingInviteCodeObj = null;
+      pendingInvitePhase = null;
+      viewing = null;
+      fragIndex = 0;
+      errorEl.textContent = '';
+      savePlayer();
+      renderPlayer();
+      connectPlayerSync();
+      return;
+    }
     var parsed;
     try { parsed = CORE.parseCode($('playerCodeInput').value); } catch (e) {
       errorEl.textContent = 'Код не читається. Перевір цифри та літеру ще раз — ведучий каже його вголос.';
@@ -828,6 +980,9 @@
     if (!sameCode) { player.round = 1; player.peeks = {}; player.opened = {}; player.revealedRound = null; player.readyRound = null; }
     viewing = null;
     fragIndex = 0;
+    var manualNick = cleanNick($('playerNickInputManual').value);
+    player.nick = manualNick.length >= 2 ? manualNick : ('Гравець ' + player.seat);
+    saveProfileNick(player.nick);
     errorEl.textContent = '';
     savePlayer();
     renderPlayer();
@@ -889,7 +1044,7 @@
     var team = CORE.teamForSeat(player.seat, player.codeObj.players);
     $('mySeatOrb').textContent = String(player.seat);
     $('mySeatOrb').className = 'seat-orb team-' + team.id;
-    $('myIdentityTitle').textContent = 'Місце ' + player.seat + ' · ' + (player.teamNames[team.id] || (team.id === 'A' ? 'Команда А' : 'Команда Б'));
+    $('myIdentityTitle').textContent = (player.nick ? player.nick + ' · ' : '') + 'Місце ' + player.seat + ' · ' + (player.teamNames[team.id] || (team.id === 'A' ? 'Команда А' : 'Команда Б'));
     $('imHereSeat').textContent = 'Місце ' + player.seat;
     $('imHereSeat2').textContent = String(player.seat);
     $('imHereTeam').textContent = player.teamNames[team.id] || (team.id === 'A' ? 'Команда А' : 'Команда Б');
@@ -898,6 +1053,9 @@
     $('myRoundOut').textContent = String(player.round);
     $('roundMinusBtn').disabled = playerSyncLive;
     $('roundPlusBtn').disabled = playerSyncLive;
+    $('roundSyncHint').textContent = playerSyncLive
+      ? 'Номер раунду веде ведучий — він сам тут зміниться.'
+      : 'Ведучий оголошує номер раунду вголос. Якщо збився — поправ тут, уламки перерахуються на телефоні.';
     $('playerPhaseHint').textContent = playerSyncLive
       ? 'Фазу веде ведучий — вона сама тут перемикатиметься. Нічого натискати не треба.'
       : 'Став ту фазу, яку зараз назвав ведучий. Можна із запізненням на кілька секунд — нічого не ламається, таймер уламка іде від твого відкриття.';
@@ -909,11 +1067,27 @@
       btn.setAttribute('aria-checked', activePhase ? 'true' : 'false');
       btn.disabled = playerSyncLive;
     });
+    var liveStatus = $('livePhaseStatus');
+    if (playerSyncLive) {
+      var phaseTexts = {
+        lobby: 'Лобі — ведучий почне гру, коли всі зайдуть. Поки просто скажи в Discord своє місце і нік.',
+        distribute: 'Фаза 1 · Уламки — відкривай свої нижче, у своєму темпі.',
+        interrogate: 'Фаза 2 · Допит триває — відповідай по пам\'яті.',
+        guessing: 'Фаза 3 · Назвіть відповіді ведучому вголос.',
+        result: 'Фаза 4 · Розгадка раунду — вона нижче.',
+      };
+      liveStatus.hidden = false;
+      $('manualPhaseBox').hidden = true;
+      liveStatus.textContent = phaseTexts[player.phase] || 'Ведучий веде гру…';
+    } else {
+      liveStatus.hidden = true;
+      $('manualPhaseBox').hidden = false;
+    }
     if (player.phase !== 'result' && player.revealedRound !== player.round) $('revealPanel').hidden = true;
     if (player.phase === 'result' && player.revealedRound !== player.round) renderReveal();
     var isActive = round.activeTeam.id === team.id;
-    $('listenerState').hidden = isActive;
-    $('witnessState').hidden = !isActive;
+    $('listenerState').hidden = isActive || player.phase === 'lobby';
+    $('witnessState').hidden = !isActive || player.phase === 'lobby';
     if (!isActive) {
       viewing = null;
       return;
@@ -1049,6 +1223,7 @@
     if (playerSyncClient) { playerSyncClient.close(); playerSyncClient = null; }
     playerSyncLive = false;
     player.seat = null;
+    player.preferredSeat = 0;
     player.phase = 'distribute';
     player.readyRound = null;
     viewing = null;
@@ -1085,7 +1260,6 @@
   var checkedDiff = document.querySelector('input[name="difficulty"][value="' + (host.difficulty || 'M') + '"]');
   if (checkedDiff) checkedDiff.checked = true;
   setupPlayers = host.codeObj ? host.codeObj.players : setupPlayers;
-  renderSeatNameInputs();
 
   var params = new URLSearchParams(location.search);
   var invite = CORE.parsePlayerLink(location.search);
@@ -1103,7 +1277,18 @@
   if (invite.room && invite.playerToken) {
     pendingRoomToken = invite.room;
     pendingPlayerToken = invite.playerToken;
+    if (invite.codeObj) pendingInviteCodeObj = invite.codeObj;
     if (invite.codeObj && !pendingInviteCodeStr) pendingInviteCodeStr = CORE.makeCode(invite.codeObj);
+  }
+  if (pendingRoomToken && pendingPlayerToken) {
+    $('liveJoinFields').hidden = false;
+    $('manualJoinFields').hidden = true;
+    $('joinSubmitBtn').textContent = 'Зайняти місце в грі';
+  }
+  var savedNick = player.nick || loadProfileNick();
+  if (savedNick) {
+    $('playerNickInput').value = savedNick;
+    $('playerNickInputManual').value = savedNick;
   }
   if (invite.codeObj) {
     $('playerCodeInput').value = CORE.makeCode(invite.codeObj);

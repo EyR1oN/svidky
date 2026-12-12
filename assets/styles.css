@@ -95,8 +95,8 @@ body {
 .btn-primary { background: linear-gradient(145deg, var(--amber-2), var(--amber)); color: #231703; border-color: transparent; box-shadow: 0 10px 24px rgba(245,184,76,.28); }
 .btn-primary:hover { background: linear-gradient(145deg, #ffdf9a, var(--amber-2)); }
 .btn-secondary { background: rgba(79,209,181,.14); border-color: rgba(79,209,181,.4); }
-.btn-ghost { background: transparent; border-color: transparent; color: var(--muted); }
-.btn-ghost:hover { color: var(--text); background: rgba(148,178,226,.08); }
+.btn-ghost { background: rgba(148,178,226,.07); border-color: var(--line); color: var(--muted); }
+.btn-ghost:hover { color: var(--text); background: rgba(148,178,226,.14); border-color: var(--line-strong); }
 .btn-big { min-height: 56px; padding: .8rem 1.5rem; font-size: 1.02rem; border-radius: 15px; }
 .btn-small { min-height: 42px; padding: .45rem .85rem; font-size: .88rem; }
 .btn-block { width: 100%; }
@@ -214,6 +214,8 @@ body {
   font-size: 1.5rem; font-weight: 800; cursor: pointer; touch-action: manipulation;
 }
 .step-btn:hover { border-color: var(--amber); }
+.step-btn:disabled, .phase-pick-btn:disabled { opacity: .45; cursor: not-allowed; }
+.phase-pick-btn:disabled:hover { border-color: var(--line-strong); }
 .stepper-small output { font-size: 1.3rem; }
 
 .diff-fieldset { border: 0; padding: 0; margin: 0 0 1.1rem; }
@@ -287,7 +289,7 @@ body {
 .seat-chip b { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; font-size: .85rem; }
 .seat-chip.team-A b { background: var(--blue); color: #06182f; }
 .seat-chip.team-B b { background: var(--coral); color: #2f0d06; }
-button.seat-chip { font: inherit; cursor: pointer; touch-action: manipulation; }
+button.seat-chip { font: inherit; color: var(--text); cursor: pointer; touch-action: manipulation; }
 button.seat-chip:hover { border-color: var(--amber); }
 button.seat-chip.is-present { border-color: rgba(79,209,181,.75); background: rgba(79,209,181,.14); }
 button.seat-chip.is-present::after { content: "✓ тут"; color: var(--teal); font-size: .78rem; font-weight: 900; }
@@ -297,6 +299,22 @@ button.seat-chip.is-ready { border-color: var(--teal); box-shadow: inset 0 0 0 1
 .presence-head .field-label { margin-bottom: .2rem; }
 .presence-count { font-size: 1.35rem; color: var(--teal); }
 .presence-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.lobby-box {
+  margin-top: 1rem; padding: 1rem;
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+  border-radius: 15px; border: 1px solid rgba(245,184,76,.45); background: rgba(245,184,76,.08);
+}
+.lobby-box strong { font-size: 1.1rem; }
+.lobby-box .hint { margin-top: .3rem; max-width: 34rem; }
+.invite-qr-wrap { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-top: 1rem; }
+.invite-qr { background: #fff; padding: 10px; border-radius: 12px; line-height: 0; min-width: 44px; min-height: 44px; }
+.invite-qr:empty { display: none; }
+.live-phase-status {
+  margin-bottom: 1.1rem; padding: 1rem 1.1rem; border-radius: 15px;
+  border: 1px solid rgba(245,184,76,.5); background: rgba(245,184,76,.1);
+  font-weight: 850; font-size: 1.05rem; line-height: 1.45;
+}
+.input-nick { font-size: 1.15rem; font-weight: 700; }
 
 /* ---------- табло ---------- */
 .scoreboard { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .9rem; align-items: stretch; margin-bottom: 1rem; }

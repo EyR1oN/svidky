@@ -262,7 +262,7 @@
     };
   }
 
-  var SESSION_PHASES = ['distribute', 'interrogate', 'guessing', 'result'];
+  var SESSION_PHASES = ['lobby', 'distribute', 'interrogate', 'guessing', 'result'];
 
   function cleanTeamName(value) {
     return String(value == null ? '' : value).trim().slice(0, 32);

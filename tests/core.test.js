@@ -150,13 +150,14 @@ assert.equal(badCode.codeObj, null, 'broken code in link is ignored, not fatal')
 assert.equal(badCode.teamNames.A, 'Сині');
 
 // --- фаза ведучого їде у посиланні: телефони підхоплюють темп ведучого -------
-assert.deepEqual(core.SESSION_PHASES, ['distribute', 'interrogate', 'guessing', 'result']);
+assert.deepEqual(core.SESSION_PHASES, ['lobby', 'distribute', 'interrogate', 'guessing', 'result']);
 const phaseLink = core.buildPlayerLink('https://eyr1on.github.io/svidky/', { seed: 7319, players: 6, difficulty: 'M' }, { A: 'Сині', B: 'Червоні' }, null, { phase: 'interrogate' });
 const parsedPhase = core.parsePlayerLink(new URL(phaseLink).search);
 assert.equal(parsedPhase.phase, 'interrogate');
 assert.equal(core.parsePlayerLink('?code=7319-6M3').phase, null);
 assert.equal(core.parsePlayerLink('?code=7319-6M3&phase=bogus').phase, null, 'unknown phase in link is ignored');
 assert.equal(core.parsePlayerLink('?code=7319-6M3&phase=result').phase, 'result');
+assert.equal(core.parsePlayerLink('?code=7319-6M3&phase=lobby').phase, 'lobby');
 
 // --- live-кімната Cloudflare: room + player token їдуть у посиланні ----------
 const liveLink = core.buildPlayerLink('https://svidky.example.workers.dev/', { seed: 7319, players: 6, difficulty: 'M' }, { A: 'Сині', B: 'Червоні' }, null, { phase: 'guessing', room: 'a1b2c3d4e5f6a1b2', playerToken: 'tokenplayer123456' });

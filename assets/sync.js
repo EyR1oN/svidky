@@ -44,6 +44,8 @@
     url.searchParams.set('token', opts.token);
     if (opts.playerToken) url.searchParams.set('ptok', opts.playerToken);
     if (opts.seat) url.searchParams.set('seat', String(opts.seat));
+    if (opts.nick) url.searchParams.set('nick', String(opts.nick).slice(0, 24));
+    if (opts.players) url.searchParams.set('players', String(opts.players));
 
     var socket = null;
     var closed = false;
@@ -78,8 +80,8 @@
           if (onEvent) onEvent(data);
         } catch (e) { /* noop */ }
       };
-      socket.onclose = function () {
-        if (onStatus) onStatus(false);
+      socket.onclose = function (event) {
+        if (onStatus) onStatus(false, { code: event ? event.code : 0, reason: event ? event.reason : '' });
         scheduleReconnect();
       };
       socket.onerror = function () {

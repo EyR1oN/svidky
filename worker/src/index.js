@@ -6,7 +6,7 @@
  * Гравці шлють тільки присутність і готовність свого місця.
  */
 
-const PHASES = ['distribute', 'interrogate', 'guessing', 'result'];
+const PHASES = ['lobby', 'distribute', 'interrogate', 'guessing', 'result'];
 const ROOM_RE = /^[a-f0-9]{8,64}$/i;
 const TOKEN_RE = /^[A-Za-z0-9_-]{8,128}$/;
 
@@ -48,10 +48,19 @@ function sanitizeState(payload) {
     },
     players: Math.min(12, Math.max(4, Math.trunc(Number(payload.players) || 6))),
     finished: Boolean(payload.finished),
+    started: Boolean(payload.started),
     scores: scores,
     timer: timer,
     updatedAt: Date.now(),
   };
+}
+
+function normalizeNick(value) {
+  return String(value == null ? '' : value)
+    .replace(/[<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 24);
 }
 
 export class GameRoom {
@@ -77,7 +86,10 @@ export class GameRoom {
     if (!seat) return;
     var presence = (await this.ctx.storage.get('presence')) || {};
     if (!presence[seat]) return;
-    presence[seat] = { connected: false, ready: false, readyRound: null, updatedAt: Date.now() };
+    presence[seat] = {
+      nick: presence[seat].nick || '',
+      connected: false, ready: false, readyRound: null, updatedAt: Date.now(),
+    };
     await this.ctx.storage.put('presence', presence);
     this.broadcast({ type: 'presence', seats: presence });
   }
@@ -88,6 +100,8 @@ export class GameRoom {
     var token = url.searchParams.get('token') || '';
     var playerToken = url.searchParams.get('ptok') || '';
     var seat = Math.trunc(Number(url.searchParams.get('seat') || 0));
+    var nick = normalizeNick(url.searchParams.get('nick'));
+    var capacityParam = Math.trunc(Number(url.searchParams.get('players') || 0));
 
     if (request.headers.get('Upgrade') !== 'websocket') {
       return jsonResponse({ ok: false, error: 'websocket upgrade required' }, 426);
@@ -101,20 +115,74 @@ export class GameRoom {
       if (role !== 'host' || !TOKEN_RE.test(playerToken)) {
         return jsonResponse({ ok: false, error: 'room is not created yet' }, 403);
       }
-      config = { hostToken: token, playerToken: playerToken };
+      config = {
+        hostToken: token,
+        playerToken: playerToken,
+        capacity: capacityParam >= 4 && capacityParam <= 12 ? capacityParam : 12,
+      };
       await this.ctx.storage.put('config', config);
     }
     var expected = role === 'host' ? config.hostToken : config.playerToken;
     if (token !== expected) return jsonResponse({ ok: false, error: 'forbidden' }, 403);
-    if (role === 'player' && (seat < 1 || seat > 12)) {
-      return jsonResponse({ ok: false, error: 'bad seat' }, 400);
-    }
 
     var pair = new WebSocketPair();
     var client = pair[0];
     var server = pair[1];
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ role: role, seat: role === 'player' ? seat : 0 });
+
+    if (role === 'player') {
+      if (nick.length < 2) {
+        try { server.send(JSON.stringify({ type: 'error', code: 'nick-required', message: 'Введи свій нік' })); } catch (e) { /* noop */ }
+        server.close(4003, 'nick-required');
+        return new Response(null, { status: 101, webSocket: client });
+      }
+      var capacity = Math.min(12, Math.max(4, Math.trunc(Number(config.capacity) || 12)));
+      var presence = (await this.ctx.storage.get('presence')) || {};
+      var now = Date.now();
+      var changed = false;
+      Object.keys(presence).forEach(function (key) {
+        var entry = presence[key];
+        if (entry && !entry.connected && now - (entry.updatedAt || 0) > 15 * 60 * 1000) {
+          delete presence[key];
+          changed = true;
+        }
+      });
+      var nickLower = nick.toLowerCase();
+      var duplicate = Object.keys(presence).some(function (key) {
+        return Number(key) !== seat && presence[key] && (presence[key].nick || '').toLowerCase() === nickLower;
+      });
+      if (duplicate) {
+        try { server.send(JSON.stringify({ type: 'error', code: 'nick-taken', message: 'Цей нік уже зайнятий у кімнаті' })); } catch (e) { /* noop */ }
+        server.close(4001, 'nick-taken');
+        return new Response(null, { status: 101, webSocket: client });
+      }
+      var assigned = 0;
+      if (seat >= 1 && seat <= capacity) {
+        var preferred = presence[seat];
+        if (!preferred || !preferred.connected || (preferred.nick || '').toLowerCase() === nickLower) assigned = seat;
+      }
+      if (!assigned) {
+        for (var candidate = 1; candidate <= capacity; candidate += 1) {
+          if (!presence[candidate]) { assigned = candidate; break; }
+        }
+      }
+      if (!assigned) {
+        try { server.send(JSON.stringify({ type: 'error', code: 'room-full', message: 'У кімнаті більше немає вільних місць' })); } catch (e) { /* noop */ }
+        server.close(4002, 'room-full');
+        return new Response(null, { status: 101, webSocket: client });
+      }
+      seat = assigned;
+      presence[seat] = { nick: nick, connected: true, ready: false, readyRound: null, updatedAt: now };
+      await this.ctx.storage.put('presence', presence);
+      void changed;
+    }
+
+    server.serializeAttachment({ role: role, seat: role === 'player' ? seat : 0, nick: nick });
+    if (role === 'player') {
+      try {
+        server.send(JSON.stringify({ type: 'welcome', seat: seat, nick: nick, capacity: config.capacity || 12 }));
+      } catch (e) { /* noop */ }
+    }
 
     var state = await this.ctx.storage.get('state');
     if (state) {
@@ -147,6 +215,7 @@ export class GameRoom {
       var readyRound = ready ? Math.trunc(Number(data.round)) : null;
       if (ready && (!Number.isFinite(readyRound) || readyRound < 1)) ready = false;
       presence[att.seat] = {
+        nick: prev.nick || att.nick || '',
         connected: true,
         ready: ready,
         readyRound: ready ? readyRound : null,
