@@ -973,6 +973,10 @@
           return;
         }
         playerSyncLive = online && welcomed;
+        if (!online) {
+          var manualBtn = $('showManualBtn');
+          if (manualBtn) manualBtn.hidden = false;
+        }
         if (online) publishPlayerSync();
         renderPlayer();
         renderTeamChoice();
@@ -1263,7 +1267,7 @@
       };
       liveStatus.hidden = false;
       $('manualPhaseBox').hidden = true;
-      liveStatus.textContent = phaseTexts[player.phase] || 'Ведучий веде гру…';
+      liveStatus.textContent = 'Раунд ' + player.round + ' · ' + (phaseTexts[player.phase] || 'Ведучий веде гру…');
     } else {
       liveStatus.hidden = true;
       $('manualPhaseBox').hidden = false;
