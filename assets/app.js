@@ -292,6 +292,7 @@
     }
 
     var round = currentHostRound();
+    $('roomCodeText').textContent = host.code;
     $('scoreNameA').textContent = teamName('A');
     $('scoreNameB').textContent = teamName('B');
     $('scoreA').textContent = String(host.scores.A);
@@ -821,6 +822,9 @@
     $('copyOk').textContent = okMessage;
     window.setTimeout(function () { $('copyOk').textContent = ''; }, 2600);
   }
+  $('copyCodeBtn').addEventListener('click', function () {
+    copyText(host.code, 'Код кімнати скопійовано. Памʼятай: заходять за посиланням або QR, код сам по собі кімнату не відкриває.');
+  });
   $('copyInviteBtn').addEventListener('click', function () {
     var base = new URL(location.href);
     base.search = '';

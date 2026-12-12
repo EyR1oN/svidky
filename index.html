@@ -150,13 +150,15 @@
         <div class="code-head">
           <div>
             <span class="field-label">Кімната готова — запроси друзів</span>
-            <p class="hint">Посилання нижче або QR-код одразу приводять на твій телефон у цю кімнату.</p>
+            <div class="room-code room-code-small" id="roomCodeText">—</div>
+            <p class="hint">Код — лише назва цієї кімнати для тебе. Друзі заходять за посиланням або QR нижче, код їм не потрібен.</p>
           </div>
           <div class="code-actions">
             <button class="btn btn-primary" type="button" id="copyInviteBtn">Скопіювати посилання для гравців</button>
             <button class="btn btn-ghost" type="button" id="gotoPlayBtn">Перейти до табло гри ↓</button>
             <details class="advanced-actions">
               <summary>Ще: налаштування і скидання</summary>
+              <button class="btn btn-secondary" type="button" id="copyCodeBtn">Копіювати код кімнати</button>
               <button class="btn btn-ghost" type="button" id="editSetupBtn">Змінити склад / новий код</button>
               <button class="btn btn-ghost btn-danger" type="button" id="resetAllBtn">Скинути все — з чистого аркуша</button>
             </details>
