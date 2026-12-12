@@ -116,6 +116,7 @@ function sanitizeState(payload) {
     finished: Boolean(payload.finished),
     started: Boolean(payload.started),
     rosterTeams: sanitizeRoster(payload.rosterTeams),
+    roomCode: /^[A-HJ-NP-Z2-9]{6}$/i.test(String(payload.roomCode || '')) ? String(payload.roomCode).toUpperCase() : null,
     result: phase === 'result' ? sanitizeResult(payload.result) : null,
     scores: scores,
     timer: timer,
@@ -257,7 +258,8 @@ export class GameRoom {
     if (request.headers.get('Upgrade') !== 'websocket') {
       return jsonResponse({ ok: false, error: 'websocket upgrade required' }, 426);
     }
-    if ((role !== 'host' && role !== 'player') || !TOKEN_RE.test(token)) {
+    var tokenOk = TOKEN_RE.test(token) || (role === 'player' && token === 'player');
+    if ((role !== 'host' && role !== 'player') || !tokenOk) {
       return jsonResponse({ ok: false, error: 'bad role or token' }, 400);
     }
 
@@ -282,11 +284,15 @@ export class GameRoom {
         hostToken: token,
         playerToken: playerToken,
         capacity: capacityParam >= 4 && capacityParam <= 12 ? capacityParam : 12,
+        code: /^[A-HJ-NP-Z2-9]{6}$/i.test(url.searchParams.get('code') || '')
+          ? String(url.searchParams.get('code')).toUpperCase() : null,
       };
       await this.ctx.storage.put('config', config);
     }
     var expected = role === 'host' ? config.hostToken : config.playerToken;
-    if (token !== expected) return jsonResponse({ ok: false, error: 'forbidden' }, 403);
+    var roomParam = String(url.searchParams.get('room') || '');
+    var codeJoinOk = role === 'player' && token === 'player' && config.code && roomParam.toUpperCase() === config.code;
+    if (token !== expected && !codeJoinOk) return jsonResponse({ ok: false, error: 'forbidden' }, 403);
 
     var pair = new WebSocketPair();
     var client = pair[0];
@@ -706,7 +712,7 @@ export default {
     }
     if (url.pathname === '/ws') {
       var room = url.searchParams.get('room') || '';
-      if (!ROOM_RE.test(room)) return jsonResponse({ ok: false, error: 'bad room' }, 400);
+      if (!ROOM_RE.test(room) && !/^[A-HJ-NP-Z2-9]{6}$/i.test(room)) return jsonResponse({ ok: false, error: 'bad room' }, 400);
       var id = env.GAME_ROOMS.idFromName(room);
       return env.GAME_ROOMS.get(id).fetch(request);
     }

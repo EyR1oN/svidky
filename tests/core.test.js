@@ -33,6 +33,11 @@ assert.deepEqual(core.parseCode(code.toLowerCase().replace('-', ' ')), {
   difficulty: 'M',
 });
 assert.throws(() => core.parseCode('7319-6M0'), /checksum/i);
+assert.deepEqual(
+  core.parseCode(core.makeCode({ seed: 464643, players: 4, difficulty: 'M' })),
+  { seed: 464643, players: 4, difficulty: 'M' },
+  'wide seeds must survive a code round-trip without truncation',
+);
 assert.throws(() => core.makeCode({ seed: 1, players: 3, difficulty: 'M' }), /players/i);
 
 // --- difficulty ladder ----------------------------------------------------
@@ -190,5 +195,17 @@ const rosterRound2 = core.generateRound(
 assert.ok((rosterRound2.fragmentsBySeat[1] || []).length >= 1, 'round 2 deals to team B roster seats');
 assert.ok((rosterRound2.fragmentsBySeat[2] || []).length >= 1, 'round 2 also deals to team A (parallel investigation)');
 assert.ok(core.DIFFICULTIES.L.studySeconds > core.DIFFICULTIES.X.studySeconds);
+
+// --- короткий код кімнати: 6 однозначних символів, з нього все відновлюється ---
+const roomCode = core.makeRoomCode({ seed: 424242, players: 8, difficulty: 'S' });
+assert.match(roomCode, /^[A-HJ-NP-Z2-9]{6}$/, 'room code is six unambiguous chars: ' + roomCode);
+assert.deepEqual(core.parseRoomCode(roomCode), { seed: 424242, players: 8, difficulty: 'S', code: roomCode });
+assert.deepEqual(core.parseRoomCode(roomCode.toLowerCase()), { seed: 424242, players: 8, difficulty: 'S', code: roomCode });
+assert.throws(() => core.parseRoomCode('AAAAAA'), /checksum/i);
+assert.throws(() => core.parseRoomCode('AOIL01'), /format/i);
+const codeLink = core.buildPlayerLink('https://svidky.example.workers.dev/', { seed: 424242, players: 8, difficulty: 'S' }, { A: 'Сині', B: 'Червоні' }, null, { roomCode: roomCode });
+assert.ok(new URL(codeLink).searchParams.get('code') === roomCode, 'invite link carries the short room code');
+assert.equal(core.parsePlayerLink(new URL(codeLink).search).roomCode, roomCode);
+assert.deepEqual(core.parsePlayerLink(new URL(codeLink).search).codeObj, { seed: 424242, players: 8, difficulty: 'S' });
 
 console.log(`core.test.js OK — distinct sampled cases: ${triples.size}, sample code: ${code}`);

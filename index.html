@@ -294,10 +294,10 @@
         <form id="playerJoinForm" novalidate>
           <div id="liveJoinFields">
             <label class="field">
-              <span class="field-label">Посилання на гру від ведучого</span>
-              <input id="inviteLinkInput" class="input" type="text" inputmode="url" autocomplete="off"
-                     spellcheck="false" placeholder="Встав посилання на гру">
-              <small class="hint">Ведучий показує QR або надсилає посилання в Discord. Код окремо не працює — кімната відкривається саме за посиланням.</small>
+              <span class="field-label">Посилання або код кімнати</span>
+              <input id="inviteLinkInput" class="input" type="text" inputmode="text" autocomplete="off"
+                     autocapitalize="characters" spellcheck="false" placeholder="Встав посилання або введіть код із 6 символів">
+              <small class="hint">Ведучий показує QR, надсилає посилання або просто каже код кімнати з табло.</small>
             </label>
             <p class="join-step"><strong>Крок 1.</strong> Як тебе звати?</p>
             <label class="field">
