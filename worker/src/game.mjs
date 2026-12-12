@@ -75,6 +75,54 @@ function begin(g, phase, seconds, now) {
   g.turn++;
   g.timer = seconds ? { end: now + seconds * 1000 } : null;
 }
+function startTalk(g, now) {
+  g.talk = {
+    first: null,
+    active: null,
+    seconds: [rules[g.level].talk, rules[g.level].talk],
+    deadline: null,
+  };
+  begin(g, 'talk', 0, now);
+}
+function switchTalk(g, team, now) {
+  const talk = g.talk;
+  if (talk.active !== null && talk.active !== team && talk.deadline)
+    talk.seconds[talk.active] = Math.max(
+      0,
+      Math.ceil((talk.deadline - now) / 1000),
+    );
+  if (talk.first === null) talk.first = team;
+  talk.active = team;
+  talk.deadline = now + talk.seconds[team] * 1000;
+}
+export function migrate(g, now) {
+  if (!g) return g;
+  // Preserve accepted answers in rooms created before individual voting.
+  if (!g.votes) {
+    g.votes = (g.sub || [null, null]).map((picks) => (picks ? [picks] : []));
+    for (const p of g.players)
+      p.voted = Boolean(p.cap && g.sub?.[p.team]);
+    delete g.sub;
+  }
+  // Preserve the speaking team and its remaining time from the old stages.
+  if (g.phase === 'talkA' || g.phase === 'talkB') {
+    const active = g.phase === 'talkA' ? 0 : 1;
+    const total = rules[g.level].talk;
+    const leftMs = g.timer?.end
+      ? Math.max(0, g.timer.end - now)
+      : (g.timer?.left ?? total * 1000);
+    g.talk = {
+      first: active,
+      active,
+      seconds: [total, total],
+      deadline: now + leftMs,
+    };
+    g.talk.seconds[active] = Math.ceil(leftMs / 1000);
+    g.timer = null;
+    g.phase = 'talk';
+  }
+  return g;
+}
 function deal(g, now) {
   const groups = teams.map(t => members(g, t).filter(p => p.online));
   valid(
@@ -90,6 +138,7 @@ function deal(g, now) {
   g.used.push(next.id);
   g.round++;
   resetVotes(g);
+  g.talk = null;
   for (const team of teams) {
     const group = groups[team];
     const clues = next.sides[team].clues;
@@ -221,6 +270,7 @@ export function action(g, id, m, now) {
     g.winner = null;
     g.round = 0;
     g.scores = [0, 0];
+    g.talk = null;
     resetVotes(g);
     return begin(g, 'lobby', 0, now);
   }
@@ -237,6 +287,27 @@ export function action(g, id, m, now) {
         : { left: left + 30000 };
     return;
   }
+  if (m.type === 'skip') {
+    valid(
+      g.phase === 'study',
+      'Пропустити час можна лише під час запам’ятовування.',
+    );
+    return startTalk(g, now);
+  }
+  if (m.type === 'talk') {
+    valid(
+      g.phase === 'talk' && teams.includes(m.team),
+      'Обери команду для допиту.',
+    );
+    g.talk ??= {
+      first: null,
+      active: null,
+      seconds: [rules[g.level].talk, rules[g.level].talk],
+      deadline: null,
+    };
+    switchTalk(g, m.team, now);
+    return;
+  }
   valid(m.type === 'next', 'Недоступна дія.');
   switch (g.phase) {
     case 'lobby':
@@ -246,10 +317,8 @@ export function action(g, id, m, now) {
         g.timer.end && now >= g.timer.end,
         'Час на запам’ятовування ще не минув.',
       );
-      return begin(g, 'talkA', rules[g.level].talk, now);
-    case 'talkA':
-      return begin(g, 'talkB', rules[g.level].talk, now);
-    case 'talkB':
+      return startTalk(g, now);
+    case 'talk':
       return begin(g, 'answers', 0, now);
     case 'answers':
       return finish(g, now);
@@ -296,6 +365,20 @@ export function view(g, id, now) {
         winner: g.winner,
         package: g.case.id,
       });
+  }
+  if (phase === 'talk' && g.talk) {
+    const left = [...g.talk.seconds];
+    if (g.talk.active !== null && g.talk.deadline)
+      left[g.talk.active] = Math.max(
+        0,
+        Math.ceil((g.talk.deadline - now) / 1000),
+      );
+    state.talk = {
+      active: g.talk.active,
+      first: g.talk.first,
+      left,
+      deadline: g.talk.active === null ? null : g.talk.deadline,
+    };
   }
   return state;
 }

@@ -12,8 +12,7 @@ const teams = [0, 1],
   slots = ['Хто?', 'Де?', 'Що трапилося?'];
 const phases = {
   study: 'Уламки',
-  talkA: 'Допит А',
-  talkB: 'Допит Б',
+  talk: 'Допит',
   answers: 'Відповіді',
   result: 'Підсумок',
 };
@@ -390,34 +389,94 @@ function playing() {
       .join('')}</div>`;
   if (g.phase === 'result') return heading + results();
   if (g.phase === 'answers') return heading + answers();
-  const study = g.phase === 'study',
-    t = g.phase === 'talkA' ? 0 : 1;
+  if (g.phase === 'talk') {
+    const talk = g.talk || {
+      active: null,
+      first: null,
+      left: [0, 0],
+      deadline: null,
+    };
+    const fmt = (s) =>
+      `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const card = (t) => {
+      const active = talk.active === t;
+      const status = active
+        ? 'Говорить зараз'
+        : talk.first === t
+          ? 'Допитали першими'
+          : talk.first === null
+            ? hosting
+              ? 'Натисни, щоб допитати першою'
+              : 'Ще не починали'
+            : 'Чекає своєї черги';
+      const inner = `<span class="team">${name(t)}</span><span class="clock" data-talk-clock="${t}">${fmt(talk.left[t])}</span><small>${status}</small>`;
+      return hosting
+        ? button(
+            'talk:' + t,
+            inner,
+            'talkcard ' + teamClass(t) + (active ? ' active' : ''),
+            false,
+          )
+        : `<div class="talkcard ${teamClass(t)}${active ? ' active' : ''}">${inner}</div>`;
+    };
+    const instruction =
+      !hosting && me
+        ? talk.active === null
+          ? 'Ведучий зараз обере першу команду.'
+          : me.team === talk.active
+            ? 'Перекажіть підказки з пам’яті. Визначте, хто, де і що трапилося.'
+            : 'Слухайте суперників. За їхні пропущені відповіді можна отримати бали.'
+        : talk.active === null
+          ? 'Оберіть команду, яку допитувати першою. Її таймер почнеться одразу.'
+          : 'Час іде для підсвіченої команди. Можна перемкнути команду або натиснути «Далі».';
+    return (
+      heading +
+      `<section class="panel"><div class="spread"><h2>Допит</h2></div>
+    <p id="instruction">${instruction}</p>
+    <div class="grid">${teams.map(card).join('')}</div>
+    ${
+      hosting
+        ? `<div class="spread line"><span>Таймер кожної команди йде лише під час її допиту.</span>${button('next', 'Далі — до відповідей →', 'primary')}</div>`
+        : ''
+    }
+    </section>`
+    );
+  }
   return (
     heading +
     `<section class="panel">
-    <div class="spread"><h2>${study ? 'Запам’ятовування' : 'Говорить команда «' + name(t) + '»'}</h2><div class="clock" id="clock"></div></div>
+    <div class="spread"><h2>Запам’ятовування</h2><div class="clock" id="clock"></div></div>
     <p id="instruction">${
-      study
-        ? hosting
-          ? 'Усі читають свої підказки мовчки. Час спливе — текст зникне.'
-          : 'Читай мовчки. Після відліку підказки зникнуть.'
-        : hosting
-          ? 'Друга команда слухає. Коли обговорення завершиться, переходь далі.'
-          : me.team === t
-            ? 'Перекажіть підказки з пам’яті. Визначте, хто, де і що трапилося.'
-            : 'Слухайте суперників. За їхні пропущені відповіді можна отримати бали.'
+      hosting
+        ? 'Усі читають свої підказки мовчки. Час спливе — текст зникне.'
+        : 'Читай мовчки. Після відліку підказки зникнуть.'
     }</p>
     <div id="clues">${(g.clues || []).map((c, i) => `<div class="paper"><small>УЛАМОК ${i + 1}</small>${esc(c)}</div>`).join('')}</div>
     ${
       hosting
         ? `<div class="spread"><div>${button('pause', g.timer.end ? 'Пауза' : 'Продовжити', 'quiet')} ${button('extend', '+30 с', 'quiet')}</div>
-      ${button('next', study ? 'Почати допит · ' + name(0) : t ? 'До відповідей →' : 'Допит · ' + name(1), 'primary', study)}</div>`
+      ${button('skip', 'Пропустити час → до допиту', 'primary')}</div>`
         : ''
     }
     </section>`
   );
 }
 function tick() {
+  const fmt = (s) =>
+    `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  if (g?.phase === 'talk' && g.talk) {
+    for (const el of app.querySelectorAll('[data-talk-clock]')) {
+      const t = +el.dataset.talkClock;
+      let left = g.talk.left[t];
+      if (g.talk.active === t && g.talk.deadline)
+        left = Math.max(
+          0,
+          Math.ceil((g.talk.deadline - Date.now() - offset) / 1000),
+        );
+      el.textContent = `${g.talk.active === t ? '● ' : ''}${fmt(left)}`;
+    }
+    return;
+  }
   if (!$('clock') || !g?.timer) return;
   const left = Math.max(
     0,
@@ -425,11 +484,8 @@ function tick() {
       (g.timer.end ? g.timer.end - Date.now() - offset : g.timer.left) / 1000,
     ),
   );
-  $('clock').textContent =
-    `${g.timer.end ? '' : 'Ⅱ '}${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  $('clock').textContent = `${g.timer.end ? '' : 'Ⅱ '}${fmt(left)}`;
   if (g.phase === 'study') {
-    const next = app.querySelector('[data-cmd="next"]');
-    if (next) next.disabled = left > 0 || !g.timer.end;
     if (hosting)
       for (const el of app.querySelectorAll(
         '[data-cmd=pause],[data-cmd=extend]',
@@ -440,7 +496,7 @@ function tick() {
       $('instruction').textContent = left
         ? 'Пауза. Текст повернеться після продовження.'
         : hosting
-          ? 'Час минув. Можна починати допит.'
+          ? 'Час минув. Можна починати допит або пропустити час кнопкою нижче.'
           : 'Підказки приховано. Дочекайся своєї черги.';
     }
   }
@@ -601,6 +657,9 @@ app.onclick = async (e) => {
       return;
     case 'submit':
       return send(cmd, { picks: draft });
+    case 'talk':
+      return send('talk', { team: +n });
+    case 'skip':
     case 'next':
     case 'pause':
     case 'extend':

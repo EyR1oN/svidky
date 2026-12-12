@@ -86,10 +86,17 @@ async function run(browser) {
   await click(host, 'pause');
   await pages[0].waitForSelector('.paper', { state: 'detached' });
   await click(host, 'pause');
-  await host.locator('[data-cmd="next"]:enabled').waitFor({ timeout: 65000 });
-  for (const label of ['Допит · Лисиці', 'До відповідей']) {
-    await click(host, 'next');
-    await host.getByText(label, { exact: false }).waitFor();
+  await click(host, 'skip');
+  await host.getByText('Оберіть команду, яку допитувати першою', { exact: false }).waitFor();
+  await shot(host, 'talk');
+  await click(host, 'talk:0');
+  await host.getByText('Говорить зараз', { exact: false }).first().waitFor();
+  for (const p of [pages[0], pages[1]]) {
+    await p.waitForFunction(() =>
+      /Перекажіть підказки з пам’яті|Слухайте суперників/.test(
+        document.querySelector('#instruction')?.textContent || '',
+      ),
+    );
   }
   await click(host, 'next');
   await host.waitForSelector('[data-cmd=force]');
@@ -121,7 +128,7 @@ async function run(browser) {
   await pages[3].waitForSelector('#code');
   assert.deepEqual(errors, []);
   console.log(
-    'OK: invitation, QR, rosters, shuffle, reconnect, 12 clues, pause, both talks, individual votes and steals, results, next round, close',
+    'OK: invitation, QR, rosters, shuffle, reconnect, 12 clues, pause, skip, single interrogation, individual votes and steals, results, next round, close',
   );
 }
 chromium

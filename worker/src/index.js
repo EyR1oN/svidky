@@ -1,4 +1,4 @@
-import { action, create, disconnect, expire, view } from './game.mjs';
+import { action, create, disconnect, expire, migrate, view } from './game.mjs';
 
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const code = () =>
@@ -64,14 +64,7 @@ export class GameRoom {
   constructor(ctx) {
     this.ctx = ctx;
     ctx.blockConcurrencyWhile(async () => {
-      this.game = await ctx.storage.get('game');
-      // Preserve accepted answers in rooms created before individual voting.
-      if (this.game && !this.game.votes) {
-        this.game.votes = this.game.sub.map((picks) => (picks ? [picks] : []));
-        for (const p of this.game.players)
-          p.voted = Boolean(p.cap && this.game.sub[p.team]);
-        delete this.game.sub;
-      }
+      this.game = migrate(await ctx.storage.get('game'), Date.now());
     });
   }
   persist() {

@@ -8,6 +8,7 @@ import {
   view,
   disconnect,
   expire,
+  migrate,
 } from '../worker/src/game.mjs';
 
 test('original package numbers remain stable and expanded cases are fresh', () => {
@@ -125,7 +126,9 @@ test('role boundaries, private deals, timer, simultaneous scoring and no duplica
   assert.throws(() => act('host', 'next', {}, 30000));
   act('host', 'pause', {}, 30000);
   assert.equal(view(g, 'p0', 54000).clues, undefined);
-  for (let i = 0; i < 3; i++) act('host', 'next', {}, 54000);
+  act('host', 'next', {}, 54000);
+  act('host', 'talk', { team: 1 }, 54000);
+  act('host', 'next', {}, 54000);
   for (const p of g.players) assert.ok(view(g, p.id, 54000).options);
   assert.ok(!view(g, 'host', 54000).options);
   const [a, b] = g.case.sides;
@@ -158,7 +161,9 @@ test('each slot uses its own leading vote, even on early finish', () => {
   const { g, act } = fixture();
   act('p4', 'join', { nick: 'user4', team: 0 });
   act('host', 'next');
-  for (let i = 0; i < 3; i++) act('host', 'next', {}, 26000);
+  act('host', 'next', {}, 26000);
+  act('host', 'talk', { team: 0 }, 26000);
+  act('host', 'next', {}, 26000);
   const [a, b] = g.case.sides;
   const wrong = a.options.map((opts, i) => opts.find((x) => x !== a.key[i]));
   for (const [i, id] of ['p0', 'p2', 'p4'].entries()) {
@@ -183,7 +188,10 @@ test('history union across devices, last unseen case and expiry', () => {
   act('host', 'next');
   assert.equal(g.case.id, 2711);
   assert.equal(g.timer.end, 60000);
-  for (let i = 0; i < 4; i++) act('host', 'next', {}, 61000);
+  act('host', 'next', {}, 61000);
+  act('host', 'talk', { team: 0 }, 61000);
+  act('host', 'next', {}, 61000);
+  act('host', 'next', {}, 61000);
   assert.throws(() => act('host', 'next'), /нових немає/);
   assert.equal(g.phase, 'result');
   disconnect(g, 'p0', 1);
@@ -246,9 +254,49 @@ test('large lobby, duplicate nick retry, shuffle and private clues', () => {
   for (const p of g.players) assert.ok(g.case.sides[p.team].clues.includes(p.clues[0]));
   assert.equal(new Set(g.players.flatMap((p) => p.clues)).size, 17);
   assert.throws(() => act('new', 'edit', { team: 0, nick: 'other' }));
-  for (let i = 0; i < 4; i++) act('host', 'next', {}, 26000);
+  act('host', 'next', {}, 26000);
+  act('host', 'talk', { team: 0 }, 26000);
+  act('host', 'next', {}, 26000);
+  act('host', 'next', {}, 26000);
   assert.deepEqual(g.scores, [0, 0]);
   assert.equal(g.phase, 'result');
+});
+
+test('host can skip study time and choose the first interrogated team', () => {
+  const { g, act } = fixture('L');
+  act('host', 'next');
+  assert.equal(g.phase, 'study');
+  assert.equal(g.timer.end, 60000);
+  assert.throws(() => act('p0', 'skip'));
+  act('host', 'skip');
+  assert.equal(g.phase, 'talk');
+  assert.deepEqual(g.talk.seconds, [105, 105]);
+  assert.equal(g.talk.active, null);
+  assert.throws(() => act('p0', 'talk', { team: 1 }));
+  act('host', 'talk', { team: 1 }, 1000);
+  assert.equal(g.talk.first, 1);
+  assert.deepEqual(view(g, 'host', 11000).talk.left, [105, 95]);
+  act('host', 'talk', { team: 0 }, 11000);
+  assert.deepEqual(view(g, 'host', 31000).talk.left, [85, 95]);
+  assert.equal(view(g, 'host', 31000).talk.active, 0);
+  act('host', 'next', {}, 31000);
+  assert.equal(g.phase, 'answers');
+});
+
+test('legacy two-stage talks migrate to one interrogation stage', () => {
+  const { g, act } = fixture('L');
+  act('host', 'next');
+  g.phase = 'talkB';
+  g.timer = { end: 91000 };
+  g.sub = [[g.case.sides[0].key, []], null];
+  delete g.votes;
+  migrate(g, 61000);
+  assert.equal(g.phase, 'talk');
+  assert.equal(g.talk.active, 1);
+  assert.deepEqual(g.talk.seconds, [105, 30]);
+  assert.deepEqual(view(g, 'host', 61000).talk.left, [105, 30]);
+  assert.equal(g.votes[0].length, 1);
+  assert.deepEqual(g.votes[1], []);
 });
 
 test('decoys get semantically closer as level rises', () => {

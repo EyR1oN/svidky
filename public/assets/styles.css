@@ -315,6 +315,25 @@ details {
   color: var(--gold);
   font-variant-numeric: tabular-nums;
 }
+.talkcard {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  text-align: left;
+  width: 100%;
+  padding: 16px 18px;
+}
+button.talkcard {
+  background: var(--card);
+}
+.talkcard.active {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+.talkcard .clock {
+  font-size: 2rem;
+  font-weight: 850;
+}
 .score {
   font-size: 1.4rem;
   font-weight: 850;
