@@ -1,0 +1,170 @@
+export const games = {
+  witness: {
+    name: 'Свідки',
+    color: '#ffc35c',
+    tag: 'Пам’ять · 2 команди',
+    size: '4+',
+    description:
+      'Зберіть історію з уламків спогадів і перехопіть бали суперників.',
+    meta: '6 000 раундів',
+    teams: true,
+    min: 4,
+    art: '<path d="M12 65Q65 -5 118 65Q65 135 12 65Z"/><circle cx="65" cy="65" r="25" fill="var(--accent)"/><circle cx="65" cy="65" r="15"/><circle cx="72" cy="58" r="6" fill="white"/>',
+  },
+  parasite: {
+    name: 'Паразит',
+    color: '#aff279',
+    tag: 'Блеф · кожен за себе',
+    size: '4–15',
+    description:
+      'Підштовхни друга до таємної дії. Вгадай, хто маніпулює тобою.',
+    meta: '32 теми · 74 місії',
+    min: 4,
+    max: 15,
+    art: '<path d="M28 53Q23 23 41 20L66 44L94 16Q107 30 99 50Q129 90 84 102L64 119L45 104Q3 94 28 53"/><g fill="var(--accent)"><path d="M30 60Q63 62 58 85Q31 87 30 60M100 60Q67 62 72 85Q99 87 100 60"/></g><circle cx="46" cy="73" r="6"/><circle cx="84" cy="73" r="6"/>',
+    rules: [
+      'На телефоні побачиш ціль і завдання. Під час спільної розмови підведи цю людину до потрібних слів або дії. Не показуй картку й не проси виконати завдання прямо.',
+      'Після розмови вкажи, хто полював на тебе і якою була місія. За кожну правильну здогадку — 1 бал.',
+      'Ведучий відкриває ланцюг, вислуховує свідків і позначає виконані місії. За успіх — 2 бали, навіть якщо тебе викрили. Перемагає найбільша сума за всі раунди.',
+    ],
+  },
+};
+export function poster(key) {
+  return `<svg class="poster" viewBox="0 0 130 130" aria-hidden="true"><circle cx="65" cy="65" r="57" fill="none" stroke="currentColor" opacity=".3" stroke-dasharray="3 6" stroke-width="3"/><g fill="#122337">${games[key].art}</g></svg>`;
+}
+export function gallery(button) {
+  return `<div class="collection">${Object.entries(games)
+    .map(
+      ([key, item]) => `<article class="cover" style="--accent:${item.color}">
+    <div class="art">${poster(key)}<b>${item.size} гравців</b></div>
+    <div class="coverText"><small>${item.tag}</small><h2>${item.name}</h2><p>${item.description}</p>
+    <div class="spread"><small>${item.meta}</small>${button(key === 'witness' ? 'setup' : 'setup:' + key, 'Грати →', 'primary')}</div></div></article>`,
+    )
+    .join('')}</div>`;
+}
+export function rules(game) {
+  return `<ol>${game.rules.map((text) => `<li>${text}</li>`).join('')}</ol>`;
+}
+export function partyScreen(g, me, button, esc) {
+  const host = g.host,
+    mine = me?.number,
+    players = g.people;
+  const nick = (id) => esc(players.find((x) => x.number === id)?.nick || '—');
+  const next = (text) => (host ? button('next', text + ' →', 'primary') : '');
+  const field = (title, key, choices) =>
+    `<label>${title}<select name="${key}" required><option value="">Обери…</option>${choices.map(([id, text]) => `<option value="${esc(id)}">${esc(text)}</option>`).join('')}</select></label>`;
+  const form = (cmd, body, text = 'Підтвердити') =>
+    `<form data-action="${cmd}">${body}<button class="primary full">${text}</button></form>`;
+  const waiting =
+    '<p role="status">✓ Відповідь прийнято. Чекаємо на ведучого.</p>';
+  const timer = g.timer
+    ? `<div class="spread"><span class="clock" id="clock"></span>${host ? `<div>${button('pause', g.timer.end ? 'Пауза' : 'Продовжити', 'quiet')} ${button('extend', '+30 с', 'quiet')}</div>` : ''}</div>`
+    : '';
+  const panel = (body) => `<section class="panel">${body}</section>`;
+  const ctx = {
+    g,
+    host,
+    mine,
+    players,
+    nick,
+    next,
+    field,
+    form,
+    waiting,
+    timer,
+    panel,
+    esc,
+    button,
+  };
+  const game = games[g.mode];
+  const title = `<div class="spread"><span class="kicker">Раунд ${g.round} / ${g.rounds}</span><small>${host ? 'Табло ведучого' : esc(me.nick)}</small></div>`;
+  if (!host && !players.some((x) => x.number === mine))
+    return title + panel('Ти приєднаєшся з наступного раунду.');
+  const body = game.screen ? game.screen(ctx) : parasite(ctx);
+  if (g.phase !== 'result') return title + body;
+  const final = g.round >= g.rounds;
+  const board = game.teams
+    ? g.names.map((name, i) => [esc(name), g.scores[i]])
+    : players.map((x) => [nick(x.number), g.points[x.number] || 0]);
+  board.sort((a, b) => b[1] - a[1]);
+  return (
+    title +
+    panel(
+      `<div class="spread"><h2>${final ? 'Фінал' : 'Рахунок'}</h2>${final ? (host ? button('lobby', 'До лобі', 'primary') : '') : next('Наступний раунд')}</div>` +
+        board
+          .map(
+            ([name, value]) =>
+              `<div class="spread line"><b>${value === board[0][1] ? '★ ' : ''}${name}</b><strong class="gold">${value}</strong></div>`,
+          )
+          .join(''),
+    ) +
+    body
+  );
+}
+function parasite({
+  g,
+  host,
+  mine,
+  players,
+  nick,
+  next,
+  field,
+  form,
+  waiting,
+  timer,
+  panel,
+  esc,
+  button,
+}) {
+  const topic = panel(
+    `<span class="kicker">Тема розмови</span><h2>${esc(g.topic)}</h2>${timer}`,
+  );
+  const secret = g.secret
+    ? `<div class="paper"><small>ТІЛЬКИ ДЛЯ ТЕБЕ · ЦІЛЬ</small><h2>${nick(g.secret.target)}</h2>Підведи ціль до дії: ${esc(g.secret.mission)}</div>`
+    : '';
+  if (g.phase === 'hunt')
+    return (
+      topic +
+      secret +
+      panel(
+        `<p>Розмовляйте в Discord. Дій непомітно: хтось також полює на тебе.</p>${next('Перейти до підозр')}`,
+      )
+    );
+  if (g.phase === 'suspect')
+    return (
+      panel(
+        `<h2>Хто на тебе полював?</h2><p>Відповіли: ${g.count} / ${players.length}</p>` +
+          (host
+            ? next('Розкрити ланцюг')
+            : g.sent
+              ? waiting
+              : form(
+                  'guess',
+                  field(
+                    'Підозрюю',
+                    'hunter',
+                    players
+                      .filter((p) => p.number !== mine)
+                      .map((p) => [p.number, p.nick]),
+                  ) +
+                    field(
+                      'Мене хотіли змусити…',
+                      'mission',
+                      g.choices.map((m) => [m, m]),
+                    ),
+                )),
+      ) + secret
+    );
+  const review = g.phase === 'review';
+  return panel(
+    `<h2>Ланцюг місій</h2><p>${review ? 'Ведучий, познач виконані місії після обговорення.' : 'Місія +2 · викриття +1 за кожну здогадку'}</p>` +
+      players
+        .map((p) => {
+          const x = g.links[p.number],
+            guess = g.links[x.target].guess;
+          return `<div class="line"><div class="spread"><b>${nick(p.number)} → ${nick(x.target)}</b>${host && review ? button('credit:' + p.number, x.done ? '✓ Виконано' : 'Зарахувати', x.done ? 'primary' : 'quiet') : x.done ? '✓ +2' : '—'}</div><p>${esc(x.mission)}</p><small>Підозра цілі: ${guess ? nick(guess.hunter) + ' · ' + esc(guess.mission) : '—'} ${review ? '' : ' · +' + x.caught}</small></div>`;
+        })
+        .join('') +
+      (review ? next('Зарахувати бали') : ''),
+  );
+}

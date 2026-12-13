@@ -1,0 +1,92 @@
+const { chromium } = require('playwright-core');
+const assert = require('node:assert/strict');
+const url = process.argv[2] || 'http://127.0.0.1:8794/';
+const click = (p, key) => p.click(`[data-cmd="${key}"]`);
+const scenarios = {
+  async parasite(h, ps) {
+    for (const p of ps) await p.waitForSelector('.paper');
+    assert.equal(await h.locator('.paper').count(), 0);
+    await click(h, 'next');
+    for (const p of ps) {
+      for (const name of ['mission', 'hunter'])
+        await p.selectOption(`[name=${name}]`, { index: 1 });
+      await p.click('[data-action=guess] button');
+      await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+    }
+    await click(h, 'next');
+    await click(h, 'credit:1');
+    await h.getByText('✓ Виконано').waitFor();
+    await click(h, 'next');
+  },
+};
+async function run(browser, mode) {
+  const errors = [];
+  async function open(width, path = '') {
+    const p = await browser.newPage({ viewport: { width, height: 840 } });
+    p.setDefaultTimeout(10000);
+    p.on('pageerror', (e) => {
+      errors.push(e.message);
+      console.error(e.message);
+    });
+    p.on('dialog', (d) => d.accept());
+    await p.goto(url + path);
+    return p;
+  }
+  const h = await open(1220);
+  await click(h, 'setup:' + mode);
+  await h.click('#setup button');
+  const code = await h.innerText('.code');
+  const ps = [];
+  try {
+    for (let i = 0; i < 4; i++) {
+      const p = await open([320, 360, 375, 390][i], '?code=' + code);
+      ps.push(p);
+      await p.fill('#nick', 'Гравець ' + (i + 1));
+      if (await p.locator('#join .grid').count())
+        await click(p, 'team:' + (i % 2));
+      await p.click('#join button.primary');
+      await p.waitForSelector('#profile');
+    }
+    await h.getByText('4 онлайн', { exact: false }).waitFor();
+    await click(h, 'next');
+    await ps[0].waitForSelector('.kicker');
+    for (const [i, p] of [h, ps[0]].entries()) {
+      assert.ok(
+        await p.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      if (process.env.SHOTS)
+        await p.screenshot({
+          path: `${process.env.SHOTS}/${mode}-${i}.png`,
+          fullPage: true,
+        });
+    }
+    await scenarios[mode](h, ps);
+    for (const p of [h, ...ps])
+      await p.getByRole('heading', { name: 'Рахунок', exact: true }).waitFor();
+    await click(h, 'next');
+    await ps[0].getByText('Раунд 2 / 5').waitFor();
+    assert.deepEqual(errors, []);
+    console.log('OK', mode);
+  } finally {
+    await h.click('#menu summary');
+    await click(h, 'close');
+    await h.waitForSelector('.collection');
+    for (const p of [h, ...ps]) await p.close();
+  }
+}
+(async () => {
+  const b = await chromium.launch({ channel: 'chrome' });
+  try {
+    for (const mode of process.argv[3]
+      ? [process.argv[3]]
+      : Object.keys(scenarios))
+      await run(b, mode);
+  } finally {
+    await b.close();
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

@@ -1,4 +1,5 @@
 import { catalog, draw, rules, shuffle } from './cases.mjs';
+import { modes, partyAction, partyView } from './party/index.mjs';
 
 const teams = [0, 1];
 const grace = 300000;
@@ -19,7 +20,15 @@ const clampHistory = (list) => [
 ];
 
 export function create(config, host, now) {
-  const { level, target } = config;
+  const { level = 'M', target = 0, mode = 'witness', rounds = 5 } = config;
+  const party = mode !== 'witness';
+  valid(
+    !party ||
+      (typeof mode === 'string' &&
+        Object.hasOwn(modes, mode) &&
+        [3, 5, 10, 15].includes(rounds)),
+    'Перевір режим і кількість раундів.',
+  );
   const names = [clean(config.names?.[0]), clean(config.names?.[1])];
   valid(
     Object.hasOwn(rules, level) && [12, 18, 24, 0].includes(target),
@@ -30,6 +39,10 @@ export function create(config, host, now) {
     'Вкажи дві різні назви команд.',
   );
   return {
+    mode,
+    rounds,
+    points: {},
+    bags: {},
     level,
     target,
     names,
@@ -54,8 +67,7 @@ function resetVotes(g) {
   }
 }
 function finishIfReady(g, now) {
-  if (g.phase === 'answers' && g.players.every((p) => p.voted))
-    finish(g, now);
+  if (g.phase === 'answers' && g.players.every((p) => p.voted)) finish(g, now);
 }
 export function disconnect(g, id, now) {
   if (id === g.host) g.hostAway = now + grace;
@@ -100,8 +112,7 @@ export function migrate(g, now) {
   // Preserve accepted answers in rooms created before individual voting.
   if (!g.votes) {
     g.votes = (g.sub || [null, null]).map((picks) => (picks ? [picks] : []));
-    for (const p of g.players)
-      p.voted = Boolean(p.cap && g.sub?.[p.team]);
+    for (const p of g.players) p.voted = Boolean(p.cap && g.sub?.[p.team]);
     delete g.sub;
   }
   // Preserve the speaking team and its remaining time from the old stages.
@@ -124,15 +135,19 @@ export function migrate(g, now) {
   return g;
 }
 function deal(g, now) {
-  const groups = teams.map(t => members(g, t).filter(p => p.online));
+  const groups = teams.map((t) => members(g, t).filter((p) => p.online));
   valid(
-    groups.every(group => group.length >= 2),
+    groups.every((group) => group.length >= 2),
     'Потрібно по двоє онлайн в кожній команді.',
   );
   const excluded = new Set(
     g.players.flatMap((p) => p.seen).concat(g.hostSeen || [], g.used),
   );
-  const next = draw(g.level, excluded, groups.map(group => group.length));
+  const next = draw(
+    g.level,
+    excluded,
+    groups.map((group) => group.length),
+  );
   valid(next, 'Ви пройшли всі доступні справи. Для цього складу нових немає.');
   g.case = next;
   g.used.push(next.id);
@@ -197,7 +212,7 @@ export function action(g, id, m, now) {
     if (['join', 'edit'].includes(m.type)) {
       valid(!host && (m.type === 'join' ? !p : p?.online), 'Перевір сесію.');
       const nick = clean(m.nick),
-        team = m.team;
+        team = modes[g.mode] && !modes[g.mode].teams ? 0 : m.team;
       valid(nick.length >= 2, 'Нік має містити щонайменше два символи.');
       valid(
         !g.players.some(
@@ -219,6 +234,8 @@ export function action(g, id, m, now) {
         });
       return;
     }
+    if (modes[g.mode] && !modes[g.mode].teams)
+      valid(m.type === 'next', 'У цій грі немає команд.');
     if (host && m.type === 'shuffle') {
       const online = shuffle(g.players.filter((x) => x.online));
       valid(online.length >= 2, 'Потрібно двоє гравців онлайн.');
@@ -244,6 +261,10 @@ export function action(g, id, m, now) {
       }
       return;
     }
+  }
+  if (modes[g.mode]) {
+    valid(host || p, 'Спершу приєднайся до гри.');
+    return partyAction(g, p, m, now);
   }
   if (m.type === 'submit') {
     valid(
@@ -329,9 +350,10 @@ export function action(g, id, m, now) {
 }
 export function view(g, id, now) {
   const p = g.players.find((x) => x.id === id);
-  const { names, level, target, phase, turn, round, scores, timer } =
-    g;
+  const { names, level, target, phase, turn, round, scores, timer } = g;
   const state = {
+    mode: g.mode || 'witness',
+    rounds: g.rounds,
     names,
     level,
     target,
@@ -354,6 +376,7 @@ export function view(g, id, now) {
     submitted: g.votes.map((votes) => votes.length),
   };
   if (!p && !state.host) return state;
+  if (modes[g.mode]) return partyView(g, p, state, now);
   if (g.case) {
     state.theme = g.case.theme;
     if (phase === 'study' && p && timer.end > now) state.clues = p.clues;

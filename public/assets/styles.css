@@ -62,6 +62,113 @@ header {
 main {
   padding: clamp(22px, 4vw, 52px) 0 70px;
 }
+.welcome {
+  margin-bottom: 28px;
+}
+.welcome p {
+  margin: 0;
+}
+.collection {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 22px;
+}
+.cover {
+  display: flex;
+  flex-direction: column;
+  border-radius: 23px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  overflow: hidden;
+  box-shadow: 0 12px 28px #030d182e;
+}
+.art {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: #122337;
+  overflow: hidden;
+}
+.art:before {
+  content: '';
+  position: absolute;
+  inset: -110%;
+  z-index: -1;
+  background: repeating-radial-gradient(
+    ellipse at center,
+    transparent 0 16px,
+    #fff3 17px 19px,
+    transparent 20px 32px
+  );
+  transform: rotate(-23deg);
+}
+.art b {
+  color: #122337;
+  position: absolute;
+  top: 13px;
+  left: 14px;
+  font-size: 13px;
+  padding: 5px 10px;
+  background: #ffffff94;
+  border-radius: 40px;
+}
+.poster {
+  width: 150px;
+  margin: 14px 0;
+  transform: rotate(-9deg);
+  filter: drop-shadow(4px 6px 0 #ffffff56);
+}
+.coverText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 22px;
+}
+.coverText > small,
+.gameLabel {
+  color: var(--accent);
+  font-weight: 800;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+.coverText h2 {
+  margin-bottom: 10px;
+}
+.coverText .spread {
+  margin-top: auto;
+  padding-top: 8px;
+}
+.cover .primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 3px color-mix(in srgb, var(--accent), black 35%);
+}
+li {
+  margin-bottom: 0.7em;
+}
+@media (max-width: 540px) {
+  header #brand {
+    font-size: 15px;
+    letter-spacing: 0;
+  }
+  header #help {
+    font-size: 13px;
+    padding: 6px;
+  }
+  .welcome .primary {
+    width: 100%;
+  }
+  .poster {
+    width: 116px;
+  }
+  .coverText {
+    padding: 16px;
+  }
+}
 .hero,
 .grid {
   display: grid;

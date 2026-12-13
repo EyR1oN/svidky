@@ -30,6 +30,7 @@ jobs:
           trap 'kill "$server" || true' EXIT
           curl --retry 10 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:8794/api/health || { cat "$RUNNER_TEMP/worker.log"; exit 1; }
           node tests/browser.cjs
+          node tests/party.cjs
   deploy:
     needs: test
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
