@@ -22,6 +22,7 @@ test('wordtrap: restart without a missing speaker replaces the secret and clears
   const previous = see(c).word;
   play(c, 'plant', { text: 'Тепленька асоціація' });
   next();
+  next();
   const turn = g.turn;
   play(c, 'heard', { hit: true });
   disconnect(g, String(b), 100);
@@ -82,6 +83,8 @@ test('wordtrap: hidden word and traps survive edits, pause and reconnect without
   assert.equal(see('host').count, 1);
   assert.equal(see(c).mine, 'таємна підказочка');
   next();
+  assert.equal(g.phase, 'inspectTraps');
+  next();
   assert.equal(g.timer.end, 60100);
   assert.throws(() => play(c, 'plant', { text: 'нова пастка' }));
   assert.throws(() => play(d, 'heard', { hit: true }));
@@ -110,6 +113,28 @@ test('wordtrap: hidden word and traps survive edits, pause and reconnect without
   assert.equal(g.points[c], 0);
 });
 
+test('wordtrap: written stress and apostrophe style cannot hide the answer or split identical hits', () => {
+  const {
+    g,
+    play,
+    next,
+    see,
+    miners: [a, b],
+  } = room(4);
+  g.session.word = 'зірка';
+  assert.throws(() => play(a, 'plant', { text: 'Це зі́рка!' }));
+  play(a, 'plant', { text: 'Сузі́р’я' });
+  play(b, 'plant', { text: "сузір'я" });
+  next();
+  assert.equal(see('host').count, 2);
+  next();
+  play(b, 'heard', { hit: true });
+  next();
+  assert.equal(see('host').groups.length, 1);
+  play('host', 'rule', { guessed: false });
+  assert.equal(g.points[a], 2);
+  assert.equal(g.points[b], 2);
+});
 test('wordtrap: duplicate hits, skipped traps and unsuccessful guesses', () => {
   const {
     g,
@@ -122,6 +147,7 @@ test('wordtrap: duplicate hits, skipped traps and unsuccessful guesses', () => {
   play(c, 'plant', { text: 'Три слова' });
   play(d, 'plant', { text: 'три слова!' });
   play(e, 'plant', { text: 'інший варіант' });
+  next();
   next();
   play(c, 'heard', { hit: true });
   next();
@@ -138,6 +164,7 @@ test('wordtrap: duplicate hits, skipped traps and unsuccessful guesses', () => {
   next();
   const miner = g.players.find((p) => !g.session.speakers.includes(p.number));
   play(miner.id, 'plant', { text: 'ще один варіант' });
+  next();
   next();
   next();
   play('host', 'rule', { guessed: false });
@@ -166,6 +193,7 @@ test('wordtrap: complete circles with odd and even groups, final and replay', ()
       play(miner.id, 'plant', { text: 'моя пастка' });
       next();
       next();
+      next();
       play('host', 'rule', { guessed: true });
       if (round < g.rounds) next();
     }
@@ -177,4 +205,87 @@ test('wordtrap: complete circles with odd and even groups, final and replay', ()
     assert.ok(!words.has(g.session.word));
     assert.deepEqual(g.points, {});
   }
+});
+
+test('miners can exclude and restore individual copies privately until the host starts', () => {
+  const {
+    g,
+    see,
+    play,
+    next,
+    a,
+    b,
+    miners: [c, d, e, f],
+  } = room(6);
+  for (const id of [c, d]) play(id, 'plant', { text: 'однаковісінька' });
+  play(e, 'plant', { text: 'помилочка' });
+  play(f, 'plant', { text: 'ще пасточка' });
+  next();
+  assert.equal(g.phase, 'inspectTraps');
+  assert.equal(see(c).entries.length, 4);
+  assert.equal(see('host').count, 4);
+  for (const id of [a, b, 'host', 'guest']) {
+    assert.ok(!JSON.stringify(see(id)).includes('однаковісінька'));
+    assert.throws(() => play(id, 'exclude', { number: c, removed: true }));
+  }
+  assert.ok(!see(b).word && !see('host').word);
+  assert.throws(() => play(c, 'heard', { hit: true }));
+  assert.throws(() => play(c, 'plant', { text: 'нова' }));
+  assert.throws(() => play(e, 'exclude', { number: a, removed: true }));
+  assert.throws(() => play(e, 'exclude', { number: c, removed: 'false' }));
+  const change = (actor, number, removed) =>
+    play(actor, 'exclude', { number, removed });
+  change(e, c, true);
+  change(e, c, true);
+  assert.equal(see('host').count, 3);
+  assert.equal(see(d).entries.find((x) => x.number === c).removedBy, e);
+  assert.ok(!see(d).entries.find((x) => x.number === d).removedBy);
+  change(f, d, true);
+  change(c, e, true);
+  disconnect(g, String(d), 200);
+  play(d, 'resume');
+  assert.equal(see(d).count, 1);
+  change(d, e, false);
+  assert.equal(see('host').count, 2);
+  const turn = g.turn;
+  next();
+  assert.throws(() => play(d, 'exclude', { number: c, removed: false, turn }));
+  assert.throws(() => change(d, c, false));
+  for (const id of [c, d]) {
+    assert.ok(see(id).removed && !see(id).mine);
+    assert.throws(() => play(id, 'heard', { hit: true }));
+  }
+  assert.equal(see(e).mine, 'помилочка');
+  play(e, 'heard', { hit: true });
+  next();
+  assert.equal(see('host').groups.length, 2);
+  assert.throws(() => play('host', 'mark', { number: c, hit: true }));
+  play('host', 'rule', { guessed: true });
+  assert.deepEqual(g.points, {
+    [a]: 0,
+    [b]: 0,
+    [c]: 0,
+    [d]: 0,
+    [e]: 2,
+    [f]: 1,
+  });
+});
+
+test('removing every trap does not block the round or give miners points', () => {
+  const {
+    g,
+    play,
+    next,
+    a,
+    b,
+    miners: [c],
+  } = room(3);
+  play(c, 'plant', { text: 'пропущеналітера' });
+  next();
+  play(c, 'exclude', { number: c, removed: true });
+  next();
+  next();
+  assert.deepEqual(g.session.groups, []);
+  play('host', 'rule', { guessed: true });
+  assert.deepEqual(g.points, { [a]: 2, [b]: 2, [c]: 0 });
 });

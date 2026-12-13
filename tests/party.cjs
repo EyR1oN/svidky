@@ -37,6 +37,34 @@ const scenarios = {
       await h.getByText('Пасток: 2 з 2').waitFor();
       await click(h, 'next');
       const [miner] = traps;
+      await h.getByRole('heading', { name: 'Перевірка мінерів' }).waitFor();
+      for (const p of [h, ...ps]) {
+        await p.getByRole('heading', { name: 'Перевірка мінерів' }).waitFor();
+        assert.equal(
+          await p.locator('.trapEntry').count(),
+          traps.includes(p) ? 2 : 0,
+        );
+        if (!traps.includes(p))
+          assert.ok(!(await p.innerText('main')).includes('Засідочка'));
+      }
+      if (i === 1) {
+        const row = (p) =>
+          p.locator('.trapEntry').filter({ hasText: 'Засідочка 0' });
+        await row(traps[1]).getByRole('button', { name: 'Вилучити' }).click();
+        await row(miner).locator('del').waitFor();
+        await h.getByText('Активні: 1 · Вилучено: 1').waitFor();
+        await miner.reload();
+        await row(miner).locator('del').waitFor();
+        if (process.env.SHOTS)
+          await miner.screenshot({
+            path: `${process.env.SHOTS}/trap-inspect.png`,
+            fullPage: true,
+          });
+        await row(miner).getByRole('button', { name: 'Повернути' }).click();
+        await row(traps[1]).getByRole('button', { name: 'Вилучити' }).waitFor();
+        await h.getByText('Активні: 2 · Вилучено: 0').waitFor();
+      }
+      await click(h, 'next');
       await click(miner, 'heard');
       await h.getByText('Сигналів від слухачів: 1').waitFor();
       assert.ok(!(await h.innerText('main')).includes('Засідочка'));

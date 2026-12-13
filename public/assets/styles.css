@@ -236,6 +236,23 @@ main {
 }
 .trapPair strong,
 .trapNotice small,
+.trapEntry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
+.trapEntry strong,
+.trapEntry small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.trapEntry del {
+  color: var(--muted);
+}
+.trapEntry button {
+  font-size: 0.9rem;
+}
 .trapSecret strong {
   display: block;
 }

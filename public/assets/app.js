@@ -38,23 +38,45 @@ const levels = {
 };
 const memory = new Map();
 function read(key, fallback) {
+  if (memory.has(key)) return memory.get(key) ?? fallback;
   try {
-    return (
-      JSON.parse(localStorage.getItem('sv2:' + key)) ??
-      memory.get(key) ??
-      fallback
-    );
+    return JSON.parse(localStorage.getItem('sv2:' + key)) ?? fallback;
   } catch {
-    return memory.get(key) ?? fallback;
+    return fallback;
   }
 }
 function save(key, value) {
-  memory.set(key, value);
   try {
     localStorage.setItem('sv2:' + key, JSON.stringify(value));
+    memory.delete(key);
   } catch {
+    memory.set(key, value);
     notify('Браузер не зберігає історію. Не закривай вкладку під час гри.');
   }
+}
+window.addEventListener('storage', (e) => {
+  if (!e.key) memory.clear();
+  else if (e.key.startsWith('sv2:')) memory.delete(e.key.slice(4));
+  if ((!e.key || e.key === 'sv2:host') && app.querySelector('.collection'))
+    home();
+});
+function tabHost() {
+  try {
+    return JSON.parse(sessionStorage.getItem('sv2:activeHost'));
+  } catch {
+    return null;
+  }
+}
+function rememberTabHost(value) {
+  try {
+    if (value) sessionStorage.setItem('sv2:activeHost', JSON.stringify(value));
+    else sessionStorage.removeItem('sv2:activeHost');
+  } catch {
+    // The latest host is also available from the shared browser store.
+  }
+}
+function hostToResume() {
+  return tabHost() ?? read('host', null);
 }
 let toastTimer;
 function notify(text) {
@@ -132,7 +154,7 @@ function reset() {
 function home() {
   reset();
   mode = 'witness';
-  const last = read('host', null);
+  const last = hostToResume();
   app.innerHTML = `<section class="spread welcome"><div>
     <span class="kicker">Ігри для голосового чату</span>
     <h1>Усі в зборі<em>?</em></h1>
@@ -182,7 +204,12 @@ function connect(code, hostToken) {
   hosting = !!hostToken;
   token = hostToken || read('id:' + room, null) || uuid();
   if (!hosting) save('id:' + room, token);
-  history.replaceState(null, '', hosting ? '/?role=host' : '/?code=' + code);
+  if (hosting) rememberTabHost({ code, token });
+  history.replaceState(
+    hosting ? { code } : null,
+    '',
+    hosting ? '/?role=host' : '/?code=' + code,
+  );
   openSocket();
 }
 function openSocket() {
@@ -237,6 +264,11 @@ function openSocket() {
       g.hostOnline === data.hostOnline &&
       g.players.length === data.players.length &&
       g.players.every((p, i) => p.online === data.players[i].online);
+    if (
+      selected &&
+      !data.players.some((p) => p.number === selected && p.online)
+    )
+      selected = null;
     if (changed) {
       draft = [[], []];
       selected = null;
@@ -275,12 +307,14 @@ function openSocket() {
     if (ws !== socket) return;
     if (e.code === 4000) {
       if (e.reason === 'replaced') {
+        if (hosting && tabHost()?.code === room) rememberTabHost(null);
         home();
         notify('Гру відкрито в іншій вкладці.');
         return;
       }
       if (hosting) {
-        save('host', null);
+        if (tabHost()?.code === room) rememberTabHost(null);
+        if (read('host')?.code === room) save('host', null);
         home();
         notify('Кімнату закрито.');
       } else {
@@ -713,7 +747,7 @@ app.onchange = (e) => {
   if (el.name === 'variant') configureExchange();
   if (el.dataset.t !== undefined)
     draft[+el.dataset.t][+el.dataset.i] = el.value;
-  if (el.id === 'nick' && me && dirty) send('edit', { nick, team: me.team });
+  if (el.id === 'nick' && me && dirty) send('edit', { nick });
 };
 app.onkeydown = (e) => {
   if (e.key === 'Enter' && e.target.id === 'nick' && me) e.target.blur();
@@ -795,6 +829,9 @@ app.onclick = async (e) => {
       return send(cmd, { number: +n, done: !g.links[n].done });
     case 'heard':
       return send(cmd, { hit: !g.hit });
+    case 'exclude':
+    case 'restoreTrap':
+      return send('exclude', { number: +n, removed: cmd === 'exclude' });
     case 'mark': {
       const group = g.groups.find((x) => x.authors.includes(+n));
       return send(cmd, { number: +n, hit: !group.hit });
@@ -826,8 +863,8 @@ app.onclick = async (e) => {
     case 'resume':
       return connect(read('last'));
     case 'restore': {
-      const last = read('host');
-      return connect(last.code, last.token);
+      const last = hostToResume();
+      return last ? connect(last.code, last.token) : home();
     }
     case 'copy':
       try {
@@ -851,7 +888,7 @@ app.onclick = async (e) => {
       render();
       return;
     case 'select': {
-      const a = g.players.find((p) => p.number === selected);
+      const a = g.players.find((p) => p.number === selected && p.online);
       const b = g.players.find((p) => p.number === +n);
       if (a && b && a.team !== b.team) {
         send('swap', { a: selected, b: +n });
@@ -897,7 +934,13 @@ app.onclick = async (e) => {
       if (
         g.phase === 'planting' &&
         g.count < g.people.length - 2 &&
-        !confirm('Ще не всі поставили пастки. Почати без решти?')
+        !confirm('Ще не всі поставили пастки. Перейти до перевірки без решти?')
+      )
+        return;
+      if (
+        g.phase === 'inspectTraps' &&
+        !g.count &&
+        !confirm('Усі пастки вилучено. Почати пояснення без пасток?')
       )
         return;
       if (
@@ -983,6 +1026,10 @@ const lastHost = read('host', null);
 if (codeRE.test(initial)) connect(initial);
 else if (params.get('role') === 'player') entry();
 else if (params.get('role') === 'host') {
-  if (lastHost) connect(lastHost.code, lastHost.token);
-  else setup();
+  const code = history.state?.code;
+  const active = code === lastHost?.code ? lastHost : hostToResume();
+  if (active && (!code || active.code === code))
+    connect(active.code, active.token);
+  else if (!code) setup();
+  else home();
 } else home();

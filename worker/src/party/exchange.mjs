@@ -453,7 +453,11 @@ export const exchange = {
       })),
       submittedCount: Object.keys(r.orders).length,
       ranking: m.accounts
-        .filter((b) => !b.departed)
+        .filter((b) =>
+          closed && r.standings && g.variant !== 'teams'
+            ? r.standings.some((p) => p.number === b.ids[0])
+            : !b.departed,
+        )
         .map((b) => ({
           name: b.name,
           id: b.ids[0],

@@ -34,7 +34,16 @@ export function phase(g, name, now, seconds = 0) {
   g.timer = seconds ? { end: now + seconds * 1000 } : null;
 }
 export function result(g) {
+  // This is the board at the moment the host revealed the result, not the
+  // live lobby. Leaving the page later must not change the winner.
+  g.session.standings = standings(g);
   phase(g, 'result');
+}
+export function standings(g) {
+  const playing = new Set(g.session.people.map((p) => p.number));
+  return g.players
+    .filter((p) => playing.has(p.number) || Object.hasOwn(g.points, p.number))
+    .map(({ number, nick }) => ({ number, nick }));
 }
 export function award(g, number, value) {
   g.points[number] = (g.points[number] || 0) + value;

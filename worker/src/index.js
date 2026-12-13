@@ -118,7 +118,11 @@ export class GameRoom {
     if (a?.closed) return;
     const g = this.game,
       now = Date.now();
+    const before = g?.players.length;
     if (!g || expire(g, now)) return this.close();
+    // Expiry can complete a vote before this message is validated. A stale
+    // command or a spectator handshake must not leave that change unpublished.
+    if (before !== g.players.length) this.broadcast();
     // Auth and join may include all 6,000 played IDs (28,891 characters).
     const invalid = () => {
       if (a?.id) {

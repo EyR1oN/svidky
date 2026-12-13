@@ -1,5 +1,5 @@
 import { parasite } from './parasite.mjs';
-import { check, phase } from './common.mjs';
+import { check, phase, standings } from './common.mjs';
 
 import { butterfly } from './butterfly.mjs';
 import { mind } from './mind.mjs';
@@ -27,7 +27,8 @@ function unavailable(g) {
   const r = g.session;
   if (!r) return [];
   const actors =
-    (g.mode === 'parasite' && g.phase === 'hunt') || g.phase === 'planting'
+    (g.mode === 'parasite' && g.phase === 'hunt') ||
+    ['planting', 'inspectTraps'].includes(g.phase)
       ? r.people.map((p) => p.number)
       : ['ring', 'phone', 'pitch', 'speech1', 'speech2', 'explaining'].includes(
             g.phase,
@@ -109,11 +110,7 @@ export function partyView(g, p, state, now) {
   if (!r) return state;
   if (g.phase === 'result') {
     state.canContinue = ready(g, participants(g));
-    state.standings = state.players.filter(
-      (x) =>
-        Object.hasOwn(g.points, x.number) ||
-        r.people.some((y) => y.number === x.number),
-    );
+    state.standings = r.standings ?? standings(g);
   }
   if (p && !r.people.some((x) => x.number === p.number)) {
     return { ...state, standby: true, people: r.people, points: g.points };

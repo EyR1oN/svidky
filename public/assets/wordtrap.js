@@ -19,22 +19,65 @@ export const wordtrap = {
   <circle cx="46" cy="53" r="5"/><circle cx="65" cy="53" r="5"/><circle cx="84" cy="53" r="5"/>`,
   rules: [
     'Кожен грає за себе. За повне коло з незмінним складом кожен один раз пояснює й один раз відгадує. Інші ставлять пастки. Ведучий показує табло й слухає розмову в Discord.',
-    'Усі, крім відгадувача й ведучого, бачать секретне слово. За 40 секунд кожен слухач таємно пише одну ймовірну асоціацію чи коротку фразу. Можна замінити її, доки ведучий не розпочав пояснення.',
+    'Усі, крім відгадувача й ведучого, бачать секретне слово. За 40 секунд кожен слухач таємно пише одну ймовірну асоціацію чи коротку фразу. Змінити текст можна до початку перевірки.',
+    'Перед поясненням мінери звіряють пастки на телефонах. Якщо слова повторюються, натисніть «Вилучити» біля кожної копії. Так само вилучайте слова з помилками. Автоматичного вилучення немає. До початку пояснення будь-який мінер може натиснути «Повернути».',
     'У пари 60 секунд. Пояснюйте без спільнокореневих слів, перекладу чи підказок по літерах. Пастка спрацьовує, якщо її вимовив будь-хто з пари до правильної відповіді. Відмінки й число зараховуйте, а не просто схожі слова.',
     'Почули своє слово? Натисніть «Почув пастку». Ведучий зупиняє розмову після правильної відповіді або коли вийде час. На перевірці разом уточніть, що прозвучало. Ведучий може виправити позначки. Гра не слухає мікрофон.',
-    'Без пасток за правильну відповідь обидва співрозмовники отримують по 2 бали. Якщо спрацювала пастка, кожен, хто поставив пастку, отримує 1 бал, а автори влучних пасток — ще 1. Однакові пастки зараховуються всім їхнім авторам.',
+    'Якщо пара відгадала слово й не потрапила в пастку, обидва отримують по 2 бали. Якщо пастка спрацювала, кожен мінер з активною пасткою отримує 1 бал, а автори влучних пасток — ще 1. За вилучену пастку балів немає.',
     'Немає ні правильної відповіді, ні влучних пасток — немає балів. Перемагає найбільша сума за всі кола. За нічиєї перемога спільна.',
   ],
   screen({ g, mine, host, nick, players, esc, timer, button, next, form }) {
     const role = g.speakers.indexOf(mine);
     const placing = g.phase === 'planting',
+      inspecting = g.phase === 'inspectTraps',
       talk = g.phase === 'explaining',
       review = g.phase === 'checkWords';
     const pair = `<div class="trapPair">${g.speakers.map((n, i) => `<div class="${i ? 'b' : 'a'}"><small>${names[i]}</small><strong class="team">${nick(n)}${n === mine ? ' · ти' : ''}</strong></div>`).join('')}</div>`;
     const card = g.word
-      ? `<div class="trapSecret"><small>${placing || talk ? 'Секретне слово' : 'Загадане слово'}</small><strong>${esc(g.word)}</strong></div>`
+      ? `<div class="trapSecret"><small>${placing || inspecting || talk ? 'Секретне слово' : 'Загадане слово'}</small><strong>${esc(g.word)}</strong></div>`
       : '';
     const panel = (body) => `<section class="panel trapGame">${body}</section>`;
+    if (inspecting) {
+      const summary = `<p role="status">Активні: <b>${g.count}</b> · Вилучено: <b>${g.removedCount}</b></p>`;
+      const top = `<div class="trapStage"><h2>Перевірка мінерів</h2>${timer}</div>`;
+      if (host)
+        return panel(
+          top +
+            pair +
+            `<p>Мінери звіряють пастки на телефонах. Дочекайся їхнього підтвердження в Discord. Після старту список зафіксується.</p>` +
+            summary +
+            button(
+              'next',
+              g.count ? 'Почати пояснення →' : 'Почати без пасток →',
+              'primary full',
+              g.speakers.some((n) => g.missing?.includes(n)),
+            ),
+        );
+      if (!g.entries)
+        return panel(
+          top +
+            pair +
+            card +
+            `<p>Мінери перевіряють слова. Не починайте розмову до сигналу ведучого.</p>`,
+        );
+      const list = g.entries
+        .map(
+          ({ number, text, removedBy }) => `<div class="trapEntry line">
+        <div><small>${nick(number)}${number === mine ? ' · ти' : ''}</small>
+        <strong>${removedBy ? `<del>${esc(text)}</del>` : esc(text)}</strong>
+        ${removedBy ? `<small>Вилучено · ${nick(removedBy)}</small>` : ''}</div>
+        ${removedBy ? button('restoreTrap:' + number, 'Повернути', 'primary') : button('exclude:' + number, 'Вилучити', 'quiet danger')}</div>`,
+        )
+        .join('');
+      return panel(
+        top +
+          card +
+          `<p>Перевірте слова мовчки. Якщо є повтори, вилучіть усі копії вручну. Помилкове вилучення можна скасувати до старту.</p>` +
+          summary +
+          list +
+          `<small>Готово? Скажіть ведучому, не називаючи слів.</small>`,
+      );
+    }
     if (placing || talk) {
       const counter = `<p role="status">Пасток: <b data-live-count="total">${g.count}</b> з ${players.length - 2}</p>`;
       const top = `<div class="trapStage"><h2>${placing ? 'Ставимо пастки' : 'Пояснення'}</h2>${timer}</div>${pair}`;
@@ -42,7 +85,7 @@ export const wordtrap = {
         return panel(
           top +
             (placing
-              ? `<p>Пара мовчить. Решта учасників вводять по одній пастці на телефоні. Щоб почати, потрібна хоча б одна пастка.</p>${counter}${button('next', 'Почати пояснення →', 'primary full', !g.count || g.speakers.some((n) => g.missing?.includes(n)))}`
+              ? `<p>Пара мовчить. Решта учасників вводять по одній пастці на телефоні. Для перевірки потрібна хоча б одна пастка.</p>${counter}${button('next', 'Перейти до перевірки →', 'primary full', !g.count || g.speakers.some((n) => g.missing?.includes(n)))}`
               : `<p>Слухай обох. Коли відгадали або час минув, зупини гру й перевір позначки.</p>
         <div class="trapNotice" role="status">Сигналів від слухачів: <b>${g.alerts}</b></div>${next('Зупинити й відкрити слово')}`),
         );
@@ -80,7 +123,9 @@ export const wordtrap = {
           (g.mine
             ? `<div class="trapNotice"><small>Твоя пастка</small><b>${esc(g.mine)}</b></div>
         <p>Слухай обох. Познач, якщо це прозвучало до відгадки.</p>${button('heard', g.hit ? '✓ Позначено · скасувати' : 'Почув пастку', g.hit ? 'quiet full' : 'primary full')}`
-            : '<p>Ти пропустив роздачу пасток. Послухай пару до кінця раунду.</p>'),
+            : g.removed
+              ? '<p>Твою пастку вилучили під час перевірки. Вона не спрацює й не дасть балів.</p>'
+              : '<p>Ти пропустив роздачу пасток. Послухай пару до кінця раунду.</p>'),
       );
     }
     const hit = g.groups.some((x) => x.hit);
@@ -98,8 +143,8 @@ export const wordtrap = {
         ? button('rule:no', 'Зарахувати пастки →', 'primary full')
         : `<div class="row">${button('rule:yes', 'Пара відгадала', 'primary')}${button('rule:no', 'Не відгадали', 'quiet')}</div>`;
     return panel(
-      `<h2>${review ? 'Перевірка пасток' : outcomes[g.outcome]}</h2>${card}${pair}
-      ${review && host ? '<p>Звірте, що сказала пара до відгадки. Натискай позначки, щоб виправити їх.</p>' : ''}${rows}` +
+      `<h2>${review ? 'Що прозвучало?' : outcomes[g.outcome]}</h2>${card}${pair}
+      ${review && host && rows ? '<p>Звірте, що сказала пара до відгадки. Натискай позначки, щоб виправити їх.</p>' : ''}${rows || '<p>Усі пастки вилучили до пояснення.</p>'}` +
         (review
           ? decision
           : `<h3>Бали за раунд</h3>${players.map((p) => `<div class="line spread">${nick(p.number)}<strong>+${g.earned[p.number]}</strong></div>`).join('')}`),

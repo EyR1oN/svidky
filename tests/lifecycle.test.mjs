@@ -41,6 +41,7 @@ const rounds = {
       if (!see().speakers.includes(n))
         send(n, 'plant', { text: `Пасточка ${n}` });
     advance();
+    advance();
     const id = players.find((n) => !see().speakers.includes(n));
     send(id, 'heard', { hit: true });
     advance();

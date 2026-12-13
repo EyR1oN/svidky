@@ -70,11 +70,13 @@ async function run(browser) {
   await host.waitForSelector('[data-cmd=next]:disabled');
   await click(host, 'shuffle');
   await host.waitForSelector('[data-cmd=next]:enabled');
+  await click(host, 'select:2');
   await pages[1].goto('about:blank');
   await host.getByText('Поза мережею').waitFor();
   await pages[1].goto(invite);
   await pages[1].waitForSelector('#profile');
   await host.getByText('4 онлайн').waitFor();
+  assert.equal(await host.locator('[data-cmd=move]').count(),0,'an old selection must not reappear after reconnect');
   await click(host, 'next');
   const texts = [];
   for (const p of pages) {

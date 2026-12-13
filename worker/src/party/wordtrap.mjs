@@ -12,7 +12,7 @@ import { words } from './wordtrap-words.mjs';
 function key(text) {
   return text
     .toLowerCase()
-    .replace(/['’ʼ`]/gu, '')
+    .replace(/['’ʼ`\u0300\u0301]/gu, '')
     .replace(/[^\p{L}\d]+/gu, ' ')
     .trim();
 }
@@ -77,6 +77,17 @@ export const wordtrap = {
         r.traps[id] = text;
         return;
       }
+      if (g.phase === 'inspectTraps' && m.type === 'exclude') {
+        check(
+          Number.isInteger(m.number) &&
+            Object.hasOwn(r.traps, m.number) &&
+            typeof m.removed === 'boolean',
+        );
+        // Keep each author's entry separate, including identical words.
+        if (m.removed) r.removals[m.number] ??= id;
+        else delete r.removals[m.number];
+        return;
+      }
       check(
         g.phase === 'explaining' &&
           m.type === 'heard' &&
@@ -88,12 +99,18 @@ export const wordtrap = {
     }
     if (g.phase === 'planting' && m.type === 'next') {
       check(Object.keys(r.traps).length, 'Потрібна хоча б одна пастка.');
+      r.removals = {};
+      return phase(g, 'inspectTraps', now, 30);
+    }
+    if (g.phase === 'inspectTraps' && m.type === 'next') {
       check(
         r.speakers.every((n) =>
           g.players.some((p) => p.number === n && p.online),
         ),
         'Дочекайся обох співрозмовників або переграй раунд.',
       );
+      // Only the remaining entries can be reported, confirmed or scored.
+      for (const number of Object.keys(r.removals)) delete r.traps[number];
       return phase(g, 'explaining', now, 60);
     }
     if (g.phase === 'explaining' && m.type === 'next') return review(g, r, now);
@@ -119,8 +136,20 @@ export const wordtrap = {
       };
     }
     data.count = Object.keys(r.traps).length;
+    if (g.phase === 'inspectTraps') {
+      data.removedCount = Object.keys(r.removals).length;
+      data.count -= data.removedCount;
+      if (id && !r.speakers.includes(id)) {
+        data.entries = Object.entries(r.traps).map(([number, text]) => ({
+          number: Number(number),
+          text,
+          removedBy: r.removals[number],
+        }));
+      }
+    }
     if (id && id !== r.speakers[1]) {
       data.word = r.word;
+      if (r.removals?.[id]) data.removed = true;
       if (r.traps[id]) {
         data.mine = r.traps[id];
         data.hit = !!r.reports[id];

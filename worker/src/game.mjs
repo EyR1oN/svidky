@@ -255,7 +255,12 @@ export function action(g, id, m, now) {
     if (['join', 'edit'].includes(m.type)) {
       valid(!host && (m.type === 'join' ? !p : p?.online), 'Перевір сесію.');
       const nick = clean(m.nick),
-        team = modes[g.mode] && !teamMode(g) ? 0 : m.team;
+        team =
+          modes[g.mode] && !teamMode(g)
+            ? 0
+            : m.type === 'edit' && m.team === undefined
+              ? p.team
+              : m.team;
       if (!p && modes[g.mode]?.max)
         valid(
           g.players.length < modes[g.mode].max,
