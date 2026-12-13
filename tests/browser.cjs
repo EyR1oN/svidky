@@ -111,6 +111,7 @@ async function run(browser) {
   for (const i of [0, 1, 2, 3]) {
     const p = pages[i];
     await p.waitForSelector('[data-cmd=submit]');
+    assert.ok(await p.isDisabled('[data-cmd=submit]'));
     assert.equal(await p.locator('#bonus select:visible').count(), 3);
     if (i === 2 || i === 3) await shot(p, 'answers-' + i);
     if (i === 2) {
@@ -119,6 +120,7 @@ async function run(browser) {
     }
     for (const select of await p.locator('#own select, #bonus select').all())
       await select.selectOption({ index: 1 });
+    assert.equal(await p.isDisabled('[data-cmd=submit]'),false);
     await click(p, 'submit');
     if (i < 3) await p.getByText('Твої відповіді прийнято', { exact: false }).waitFor();
     if (!i) await host.getByText('Відповіли: 1 з 2', { exact: false }).waitFor();

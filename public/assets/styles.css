@@ -306,10 +306,10 @@ main {
   font-size: 1rem;
 }
 .bubble,
-.quote {
+.chatQuote {
   display: flow-root;
 }
-.quote {
+.chatQuote {
   margin: 8px 0;
 }
 button.laugh {
@@ -1123,6 +1123,708 @@ button.talkcard {
   }
   button {
     padding-inline: 12px;
+  }
+}
+.roleQuotes {
+  max-height: 28dvh;
+  overflow: auto;
+  background: var(--ink);
+  border-radius: 12px;
+  padding: 0 10px;
+}
+.chatQuote + .chatQuote {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+textarea {
+  resize: vertical;
+  width: 100%;
+  padding: 12px 14px;
+  display: block;
+  font: inherit;
+  background: #0d1c2c;
+  color: var(--text);
+  border: 1px solid #62809a;
+  border-radius: 12px;
+  margin-top: 6px;
+}
+textarea:focus-visible,
+.roleQuotes:focus-visible {
+  outline: 3px solid var(--a);
+  outline-offset: 3px;
+}
+.storyEnds {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+}
+.storyEnds span {
+  font-weight: 800;
+  color: var(--team);
+}
+.chainCard {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+.chainCard b {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  border-radius: 50%;
+}
+.chainCard[aria-pressed='true'] {
+  background: #3a3326;
+  border-color: var(--gold);
+}
+.chainCard[aria-pressed='true'] b {
+  background: var(--gold);
+  color: var(--ink);
+}
+.quickLinks,
+.bidPresets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.quickLinks a,
+.jumpLink {
+  display: inline-block;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--a);
+  padding: 10px 5px;
+  text-underline-offset: 4px;
+}
+.bidPresets button {
+  padding: 6px 8px;
+  flex: auto;
+  min-height: 44px;
+}
+.auctionPlayer h2,
+.auctionPlayer .kicker {
+  margin-bottom: 4px;
+}
+#suspects,
+#solve,
+#evidence,
+#bidTop {
+  scroll-margin-top: 100px;
+}
+main .speakers {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.speakers .onAir {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+.speakers .onAir b.gold {
+  color: var(--gold);
+}
+.speakers h3 {
+  margin: 4px 0;
+}
+.speakers .panel:not(.onAir):has(+ .onAir) {
+  background: var(--ink);
+}
+.callEvidence .line {
+  padding: 12px 14px;
+  background: var(--card);
+  border-radius: 14px;
+  margin-bottom: 10px;
+}
+.callEvidence .line:last-child {
+  border-left: 4px solid var(--gold);
+  background: #3a3326;
+}
+.callEvidence .line:last-child b {
+  color: var(--gold);
+}
+.callEvidence .line p {
+  color: var(--text);
+  margin: 6px 0 0;
+}
+.activeTrap b {
+  font-size: 1.35rem;
+  color: var(--gold);
+}
+.trapGame [data-cmd='heard'] {
+  min-height: 64px;
+  font-size: 1.1rem;
+}
+.trapGame [data-cmd='heard'].quiet {
+  border-color: var(--a);
+  color: var(--a);
+}
+.cover[hidden],
+[data-market-pane][hidden] {
+  display: none;
+}
+.catalogHead,
+.gameBar,
+.gameBar > div:first-child,
+.catalogHead label,
+.stageHead,
+.rankRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.catalogHead,
+.gameBar,
+.stageHead,
+.rankRow {
+  justify-content: space-between;
+}
+.catalogHead {
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+.catalogHead h2,
+.catalogHead label,
+.catalogHead select,
+.stageHead h2,
+.gameBar .kicker,
+.gameBar .gameLabel,
+.witnessHeader .kicker {
+  margin: 0;
+}
+.catalogHead select {
+  width: auto;
+}
+.catalogHead label,
+.catalogHead small {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.catalogHead small {
+  font-variant-numeric: tabular-nums;
+}
+main[data-view] {
+  padding: 10px 0 36px;
+}
+body:has(main[data-view]) header {
+  padding: 8px 0;
+}
+body:has(main[data-view]) #brand img {
+  width: 32px;
+  height: 32px;
+}
+.gameBar {
+  padding: 8px 0 12px;
+  background: #112335;
+  position: relative;
+  z-index: 3;
+}
+.gameBar > div:first-child {
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.gameBar .kicker,
+.gameBar small {
+  font-size: 0.83rem;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--muted);
+}
+.gameBar .kicker {
+  color: var(--text);
+}
+.gameBar .gameLabel {
+  font-size: 0.85rem;
+}
+main[data-view='player'] .gameBar:has(.playerClock) {
+  position: sticky;
+  top: 0;
+  box-shadow:
+    0 -12px 0 #112335,
+    0 6px 10px #09152144;
+}
+.playerClock {
+  flex: none;
+  text-align: right;
+}
+.playerClock small:not(:empty) {
+  display: block;
+  color: var(--gold);
+}
+.playerClock .clock {
+  display: block;
+  font-size: clamp(26px, 4vw, 38px);
+  line-height: 1.12;
+}
+.clock.urgent {
+  color: #ffab98;
+}
+main[data-view] :is(button, details, input, select, summary, a) {
+  scroll-margin-block: 105px;
+}
+main[data-view='player']:not([data-phase='lobby']):not(
+    [data-phase='result']
+  ):not([data-game='exchange']):not([data-game='witness']) {
+  max-width: 740px;
+}
+main[data-view] .panel > :last-child,
+.paper > :last-child,
+.marketBox > :last-child {
+  margin-bottom: 0;
+}
+main[data-view] .paper:first-child {
+  margin-top: 0;
+}
+main[data-view] .paper :is(b, strong) {
+  color: inherit;
+}
+main[data-view] .paper h2 {
+  font-size: clamp(21px, 2.5vw, 30px);
+}
+main[data-view] .panel p {
+  margin-block: 10px;
+  line-height: 1.4;
+}
+.stageHead {
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.stageHead .clock,
+main[data-view='host'] .clock {
+  font-size: clamp(30px, 4vw, 52px);
+}
+.roomFooter {
+  margin-top: 16px;
+  gap: 8px;
+}
+.roomFooter details {
+  margin: 0;
+}
+.roomFooter summary {
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.roomFooter [data-cmd='leave'] {
+  font-size: 0.83rem;
+  color: var(--muted);
+  border: 0;
+  background: none;
+}
+.accepted,
+.taskCue {
+  display: block;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border-left: 4px solid var(--a);
+  background: #143c40;
+  color: #bafff3;
+  font-weight: 700;
+}
+.taskCue {
+  border-color: var(--gold);
+  background: #3a3326;
+  color: #ffe7b5;
+  margin: 10px 0 14px;
+}
+main[data-view] .formEnd {
+  background: var(--card);
+  padding: 6px 0 max(6px, env(safe-area-inset-bottom));
+  z-index: 2;
+}
+main[data-view='player']
+  :is(
+    [data-action='rate'],
+    [data-action='unmask'],
+    [data-action='suspect'],
+    [data-action='recognize'],
+    [data-action='identify'],
+    [data-action='chain'],
+    [data-action='bonus'],
+    #ballot
+  )
+  .formEnd {
+  position: sticky;
+  bottom: 0;
+  box-shadow: 0 -7px 10px #0d1b2a44;
+}
+.formProgress:not(:empty),
+#ownProgress {
+  display: block;
+  margin: 0 0 6px;
+  font-size: 0.85rem;
+}
+.formProgress.complete {
+  color: var(--a);
+}
+#ballot .formEnd {
+  background: #112335;
+}
+#ballot nav {
+  margin-bottom: 10px;
+}
+#ballot a {
+  border: 1px solid currentColor;
+  color: var(--team);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+#ballot h2 {
+  margin-bottom: 5px;
+}
+#ballot .panel label:last-child {
+  margin-bottom: 0;
+}
+.resultBar {
+  background: var(--card);
+  border-radius: 16px;
+  margin-bottom: 12px;
+  padding: 14px 18px;
+}
+.resultBar h2 {
+  font-size: 1rem;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.resultBar b {
+  font-size: 1.2rem;
+  color: var(--gold);
+}
+.resultBar small {
+  display: block;
+  margin-top: 4px;
+}
+#ranking {
+  margin: 0 0 12px;
+  padding: 0 16px;
+  background: var(--card);
+  border-radius: 14px;
+}
+#ranking summary {
+  font-size: 0.95rem;
+}
+.rankRow {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.rankRow b {
+  flex: 1;
+}
+.rankRow.self b,
+.rankRow.self strong {
+  color: var(--a);
+}
+.rankRow strong {
+  font-variant-numeric: tabular-nums;
+}
+.rankRow small {
+  flex: none;
+  width: 22px;
+}
+.resultGrid .grid {
+  gap: 12px;
+}
+main[data-view] .picks:has(input:disabled) label:has(input:disabled) {
+  border-color: transparent;
+  color: var(--muted);
+  cursor: default;
+}
+main[data-view] button:disabled {
+  opacity: 0.67;
+}
+main[data-view] .talkcard.active {
+  opacity: 1;
+  background: #3a3326;
+  outline-color: var(--gold);
+}
+main[data-view] .talkcard.active small {
+  color: var(--gold);
+  font-weight: 800;
+}
+#setup label[hidden] {
+  display: none;
+}
+.bidPresets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
+  gap: 5px;
+}
+.bidPresets button {
+  padding: 5px;
+  font-size: 0.86rem;
+}
+.bidPresets [aria-pressed='true'] {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+#bidTop summary {
+  color: var(--text);
+  padding: 6px 0;
+}
+#bidTop {
+  margin: 0 0 10px;
+}
+.auctionPlayer .quickLinks a {
+  min-height: 44px;
+}
+.auctionPlayer .quickLinks {
+  gap: 3px;
+}
+.roomStart {
+  position: sticky;
+  bottom: 0;
+  background: #112335;
+  z-index: 2;
+  padding: 12px 0;
+}
+.roomStart p {
+  margin: 0;
+}
+main[data-view='host'] .auctionHost .spread {
+  flex: none;
+}
+main[data-view='host'] .auctionHost {
+  flex-wrap: wrap;
+}
+main[data-view='host'] .auctionHost p {
+  margin: 0;
+}
+main[data-view='host'] .suspects :is(th, td) {
+  padding: 6px 9px;
+}
+main[data-view='host'] .suspects {
+  margin: 10px 0;
+}
+main[data-view='host'] .suspects caption {
+  margin: 0 0 6px;
+}
+main[data-view='host'] .score .panel {
+  padding: 8px 14px;
+  margin-bottom: 4px;
+}
+main[data-view='host'] .score .panel .team {
+  font-size: 1.12rem;
+}
+.cardReady {
+  color: var(--a);
+}
+button.laugh {
+  min-width: 44px;
+  min-height: 44px;
+}
+main .roleGuess > summary {
+  padding: 12px 0;
+}
+main .chatMeters small {
+  line-height: 1.35;
+}
+.roleGuess:not([open]):has(input:checked) {
+  padding-block: 0;
+}
+main :is(#clock, .clock) {
+  font-variant-numeric: tabular-nums;
+}
+main[data-view] .picks label {
+  padding: 10px 12px;
+  line-height: 1.35;
+  min-height: 48px;
+}
+main[data-view] .picks input {
+  width: 22px;
+  height: 22px;
+}
+main[data-view]
+  :is(.paper, .notice, .line, .panel, .grid .panel, .marketBox, .gameBar) {
+  overflow-wrap: anywhere;
+}
+main[data-view] .panel {
+  padding: clamp(14px, 2vw, 22px);
+  margin-bottom: 14px;
+}
+main[data-view] h2 {
+  line-height: 1.18;
+}
+.witnessHeader {
+  margin-bottom: 10px;
+}
+#toast {
+  pointer-events: none;
+  bottom: auto;
+  top: 8px;
+}
+@media (min-width: 900px) {
+  .resultGrid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 26%);
+    gap: 16px;
+    align-items: start;
+  }
+  .resultGrid aside {
+    grid-area: 1/2;
+  }
+  .resultGrid.finished {
+    grid-template-columns: minmax(260px, 33%) minmax(0, 1fr);
+  }
+  .resultGrid.finished aside {
+    grid-area: 1/1;
+  }
+  .resultGrid .panel h2 {
+    font-size: 1.45rem;
+  }
+  .resultGrid .panel {
+    padding: 18px;
+  }
+  main[data-view='host'] .panel h2 {
+    font-size: clamp(26px, 2.7vw, 36px);
+  }
+  main[data-view='host'] .line {
+    padding: 10px 0;
+  }
+}
+@media (max-width: 740px) {
+  .collection {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .cover {
+    display: grid;
+    grid-template-columns: 74px minmax(0, 1fr);
+    border-radius: 16px;
+  }
+  .cover .art b {
+    left: 0;
+    top: 0;
+    width: 100%;
+    border-radius: 0;
+    padding: 6px 0;
+    text-align: center;
+    font-size: 12px;
+  }
+  .cover .poster {
+    width: 62px;
+    max-width: 90%;
+  }
+  .coverText {
+    padding: 13px;
+  }
+  .coverText p {
+    margin: 0 0 6px;
+    font-size: 0.94rem;
+    line-height: 1.35;
+  }
+  .coverText h2 {
+    font-size: 1.25rem;
+    margin: 2px 0 6px;
+  }
+  .coverText > small {
+    font-size: 0.69rem;
+    letter-spacing: 0.02em;
+  }
+  .coverText .spread {
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+  .coverText .spread small {
+    font-size: 0.75rem;
+  }
+  .coverText .primary {
+    font-size: 0.94rem;
+    flex: none;
+    padding: 8px 12px;
+  }
+  .welcome {
+    margin-bottom: 18px;
+  }
+  .catalogHead {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .catalogHead label {
+    flex: 1 1 160px;
+    justify-content: flex-end;
+    font-size: 0.85rem;
+    gap: 6px;
+  }
+  .catalogHead h2 small {
+    font-weight: 500;
+  }
+  .catalogHead h2 {
+    min-width: 56px;
+  }
+  .catalogHead label {
+    flex-basis: 190px;
+  }
+  .roomStart button.primary {
+    width: 100%;
+  }
+  .catalogHead select {
+    font-size: 16px;
+    padding: 8px;
+  }
+  .catalogHead h2 {
+    font-size: 1.2rem;
+  }
+  main[data-view] .panel {
+    padding: 13px;
+    margin-bottom: 10px;
+    border-radius: 15px;
+  }
+  main[data-view] .paper {
+    padding: 14px;
+    font-size: 1.1rem;
+  }
+  main[data-view] :is(h2, h3, p, label, fieldset) {
+    margin-bottom: 10px;
+  }
+  main[data-view] .panel h2 {
+    font-size: 1.28rem;
+  }
+  main[data-view] .panel h3 {
+    font-size: 1.07rem;
+  }
+  main[data-view] .score .panel {
+    padding: 8px 10px;
+    font-size: 1rem;
+  }
+  .gameBar .gameLabel {
+    flex-basis: 100%;
+    font-size: 0.73rem;
+  }
+  .gameBar > div:first-child {
+    gap: 1px 9px;
+  }
+  .gameBar {
+    padding: 6px 0 10px;
+  }
+  .gameBar .kicker,
+  .gameBar small {
+    font-size: 0.8rem;
+  }
+  .witnessHeader .kicker {
+    font-size: 0.8rem;
+    letter-spacing: 0.02em;
+  }
+  main[data-view='player'] .steps {
+    display: none;
+  }
+  #ballot .grid {
+    gap: 0;
+  }
+  .resultBar {
+    padding: 12px;
+  }
+  .resultBar button {
+    width: 100%;
+  }
+  main[data-view] .stars span {
+    min-height: 44px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

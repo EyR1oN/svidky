@@ -74,7 +74,7 @@ export const wordtrap = {
       return panel(
         top +
           card +
-          `<p>Перевірте слова мовчки. Вилучіть усі копії повторів, помилки та універсальні слова («це», «якщо», «дуже»). Помилкове вилучення можна скасувати до старту.</p>` +
+          `<p>Мовчки вилучіть усі копії повторів, помилки й універсальні слова («це», «дуже»). До старту їх можна повернути.</p>` +
           summary +
           list +
           `<small>Готово? Скажіть ведучому, не називаючи слів.</small>`,
@@ -95,7 +95,7 @@ export const wordtrap = {
         return panel(
           top +
             card +
-            `<p>${placing ? 'Подумай, як пояснити. Мовчи до старту!' : 'Пояснюй уголос! Оминай очевидні асоціації. Не використовуй спільнокореневі слова.'}</p>` +
+            `<p class="taskCue">${placing ? 'Ти пояснюєш. Поки мовчи й обдумай підказки.' : 'Пояснюй уголос! Уникай спільнокореневих слів і очевидних асоціацій.'}</p>` +
             (placing ? counter : ''),
         );
       if (role === 1)
@@ -108,22 +108,26 @@ export const wordtrap = {
         return panel(
           top +
             card +
-            `<p>Що хтось із пари скаже найімовірніше? Обери асоціацію зі словом, а не «це», «якщо» чи «дуже».</p>` +
+            `<p>Ти мінер. Яку асоціацію може назвати пара? Не мінуй «це», «якщо» чи «дуже».</p>` +
             (g.mine
               ? `<div class="trapNotice" role="status">✓ Збережено: <b>${esc(g.mine)}</b></div>`
+              : '') +
+            (g.mine
+              ? '<details id="editTrap"><summary>Змінити пастку</summary>'
               : '') +
             form(
               'plant',
               `<label>Твоя пастка<input name="text" required maxlength="60" autocomplete="off" placeholder="Слово або коротка фраза" value="${esc(g.mine || '')}"></label>`,
               g.mine ? 'Замінити пастку' : 'Поставити пастку',
             ) +
+            (g.mine ? '</details>' : '') +
             counter,
         );
       return panel(
         top +
           card +
           (g.mine
-            ? `<div class="trapNotice"><small>Твоя пастка</small><b>${esc(g.mine)}</b></div>
+            ? `<div class="trapNotice activeTrap"><small>Познач, якщо почуєш</small><b>${esc(g.mine)}</b></div>
         <p>Слухай обох. Познач, якщо це прозвучало до відгадки.</p>${button('heard', g.hit ? '✓ Позначено · скасувати' : 'Почув пастку', g.hit ? 'quiet full' : 'primary full')}`
             : g.removed
               ? '<p>Твою пастку вилучили під час перевірки. Вона не спрацює й не дасть балів.</p>'

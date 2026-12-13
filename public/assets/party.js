@@ -54,10 +54,13 @@ export function poster(key) {
 export function gallery(button) {
   return `<div class="collection">${Object.entries(games)
     .map(
-      ([key, item]) => `<article class="cover" style="--accent:${item.color}">
+      ([
+        key,
+        item,
+      ]) => `<article class="cover" data-min="${item.min}" data-max="${item.max || ''}" style="--accent:${item.color}">
     <div class="art">${poster(key)}<b>${item.size} гравців</b></div>
     <div class="coverText"><small>${item.tag}</small><h2>${item.name}</h2><p>${item.description}</p>
-    <div class="spread"><small>${item.meta}</small>${button(key === 'witness' ? 'setup' : 'setup:' + key, 'Грати →', 'primary')}</div></div></article>`,
+    <div class="spread"><small>${item.meta}</small><button type="button" class="primary" data-cmd="${key === 'witness' ? 'setup' : 'setup:' + key}" aria-label="Грати · ${item.name}">Грати →</button></div></div></article>`,
     )
     .join('')}</div>`;
 }
@@ -85,12 +88,13 @@ export function partyScreen(g, me, button, esc) {
   const field = (title, key, choices) =>
     `<label>${title}<select name="${key}" required><option value="">Обери…</option>${choices.map(([id, text]) => `<option value="${esc(id)}">${esc(text)}</option>`).join('')}</select></label>`;
   const form = (cmd, body, text = 'Підтвердити') =>
-    `<form data-action="${cmd}">${body}<button class="primary full">${text}</button></form>`;
+    `<form data-action="${cmd}">${body}<div class="formEnd"><small class="formProgress"></small><button class="primary full">${text}</button></div></form>`;
   const waiting =
-    '<p role="status">✓ Відповідь прийнято. Чекаємо на ведучого.</p>';
-  const timer = g.timer
-    ? `<div class="spread"><span class="clock" id="clock"></span>${host ? `<div>${button('pause', g.timer.end ? 'Пауза' : 'Продовжити', 'quiet')} ${button('extend', '+30 с', 'quiet')}</div>` : ''}</div>`
-    : '';
+    '<p class="accepted" role="status">✓ Відповідь прийнято. Чекаємо на ведучого.</p>';
+  const timer =
+    g.timer && (host || g.legacy)
+      ? `<div class="spread"><span class="clock" id="clock"></span>${host ? `<div>${button('pause', g.timer.end ? 'Пауза' : 'Продовжити', 'quiet')} ${button('extend', '+30 с', 'quiet')}</div>` : ''}</div>`
+      : '';
   const panel = (body) => `<section class="panel">${body}</section>`;
   const ctx = {
     g,
@@ -108,7 +112,9 @@ export function partyScreen(g, me, button, esc) {
     button,
   };
   const game = games[g.mode];
-  const title = `<div class="spread"><span class="kicker">Раунд ${g.round} / ${g.rounds}</span><small>${host ? 'Табло ведучого' : game.teams ? 'Командна гра' : esc(me.nick)}</small></div>`;
+  const title = g.legacy
+    ? `<div class="spread"><span class="kicker">Раунд ${g.round} / ${g.rounds}</span><small>${host ? 'Табло ведучого' : esc(me.nick)}</small></div>`
+    : '';
   const standby = !host && !players.some((x) => x.number === mine);
   const final = g.round >= g.rounds;
   if (standby && (g.phase !== 'result' || g.mode === 'exchange'))
@@ -129,21 +135,34 @@ export function partyScreen(g, me, button, esc) {
     return body;
   if (g.phase !== 'result') return title + body;
   const board = game.teams
-    ? g.names.map((name, i) => [esc(name), g.scores[i]])
-    : standings.map((x) => [nick(x.number), g.points[x.number] || 0]);
+    ? g.names.map((name, i) => [esc(name), g.scores[i], !host && me.team === i])
+    : standings.map((x) => [
+        nick(x.number),
+        g.points[x.number] || 0,
+        x.number === mine,
+      ]);
   board.sort((a, b) => b[1] - a[1]);
+  const leaders = board.filter((x) => x[1] === board[0][1]);
+  const outcome =
+    leaders.length === board.length
+      ? 'Нічия'
+      : (final ? 'Перемога: ' : 'Лідирує: ') +
+        leaders.map((x) => x[0]).join(', ');
+  const personal = board.find((x) => x[2]);
+  const earned =
+    g.earned?.[mine] ?? g.owners?.find((o) => o.number === mine)?.earned;
+  const rows = board
+    .map(
+      ([name, value, self], index) =>
+        `<div class="rankRow${self ? ' self' : ''}"><small>${index && board[index - 1][1] === value ? '=' : index + 1}</small><b>${name}${self ? ' · ' + (game.teams ? 'ви' : 'ти') : ''}</b><strong>${value}</strong></div>`,
+    )
+    .join('');
   return (
     title +
-    panel(
-      `<div class="spread"><h2>${final ? 'Фінал' : 'Рахунок'}</h2>${final ? (host ? button('lobby', 'До лобі', 'primary') : '') : next('Наступний раунд')}</div>` +
-        board
-          .map(
-            ([name, value]) =>
-              `<div class="spread line"><b>${value === board[0][1] ? '★ ' : ''}${name}</b><strong class="gold">${value}</strong></div>`,
-          )
-          .join(''),
-    ) +
-    body
+    `<section class="resultBar spread"><div><h2>${final ? 'Фінал' : 'Рахунок'}</h2>
+    <b>${outcome}</b>${personal ? `<small>${game.teams ? 'Ваша команда' : 'Твій рахунок'}: ${personal[1]}${earned !== undefined ? ` · +${earned} за раунд` : ''}</small>` : ''}</div>
+    ${final ? (host ? button('lobby', 'До лобі', 'primary') : '') : next('Наступний раунд')}</section>
+    <div class="resultGrid${final || standby ? ' finished' : ''}"><aside><details id="ranking" ${final || standby ? 'open' : ''}><summary>Загальний рахунок · ${board.length}</summary>${rows}</details></aside><div>${body}</div></div>`
   );
 }
 function parasite({
@@ -162,23 +181,23 @@ function parasite({
   button,
 }) {
   const topic = panel(
-    `<span class="kicker">Тема розмови</span><h2>${esc(g.topic)}</h2>${timer}`,
+    `<span class="kicker">Тема розмови в Discord</span><h2>${esc(g.topic)}</h2>${timer}`,
   );
   const secret = g.secret
-    ? `<div class="paper"><small>ТІЛЬКИ ДЛЯ ТЕБЕ · ЦІЛЬ · +${g.secret.reward ?? 2}</small><h2>${nick(g.secret.target)}</h2>Підведи ціль до дії: ${esc(g.secret.mission)}</div>`
+    ? `<div class="paper"><small>Таємна ціль · +${g.secret.reward ?? 2}</small><h2>${nick(g.secret.target)}</h2>Непомітно підштовхни до дії:<br>${esc(g.secret.mission)}</div>`
     : '';
   if (g.phase === 'hunt')
     return (
-      topic +
       secret +
+      topic +
       panel(
-        `<p>Розмовляйте в Discord. Дій непомітно: хтось також полює на тебе.</p>${next('Перейти до підозр')}`,
+        `<p>${host ? 'Розпочніть розмову. Дайте всім спробувати виконати місії.' : 'Стеж, хто намагається спровокувати тебе. Потім назви мисливця та його місію.'}</p>${next('Перейти до підозр')}`,
       )
     );
   if (g.phase === 'suspect')
     return (
       panel(
-        `<h2>Хто на тебе полював?</h2><p>Відповіли: <span data-live-count="total">${g.count}</span> / ${players.length}</p>` +
+        `<h2>${host ? 'Хто на кого полював?' : 'Хто на тебе полював?'}</h2><p>Відповіли: <span data-live-count="total">${g.count}</span> / ${players.length}</p>` +
           (host
             ? next('Розкрити ланцюг')
             : g.sent
@@ -192,17 +211,17 @@ function parasite({
                       .filter((p) => p.number !== mine)
                       .map((p) => [p.number, p.nick]),
                   ) +
-                    field(
-                      'Мене хотіли змусити…',
-                      'mission',
-                      g.choices.map((m) => [m, m]),
-                    ),
+                    `<fieldset class="picks"><legend>До чого тебе підштовхували?</legend>${g.choices.map((m) => `<label><input type="radio" required name="mission" value="${esc(m)}"><span>${esc(m)}</span></label>`).join('')}</fieldset>`,
+                  'Надіслати підозру',
                 )),
-      ) + secret
+      ) +
+      (secret
+        ? `<details id="oldTarget"><summary>Згадати свою місію</summary>${secret}</details>`
+        : '')
     );
   const review = g.phase === 'review';
   return panel(
-    `<h2>Ланцюг місій</h2><p>${review ? 'Запитайте, як мисливець спровокував дію. Випадкові збіги не зараховуйте.' : 'Місія +1–3 · викриття +1 за кожну здогадку'}</p>` +
+    `<h2>Ланцюг місій</h2><p>${review ? (host ? 'Запитай, як мисливець спровокував дію. Познач виконані місії.' : 'Розкажи, як ти підштовхнув ціль до дії. Рішення ухвалює ведучий.') : 'Місія +1–3 · викриття +1 за кожну здогадку'}</p>` +
       players
         .map((p) => {
           const x = g.links[p.number],

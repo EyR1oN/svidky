@@ -27,7 +27,6 @@ export const butterfly = {
     next,
     waiting,
     form,
-    field,
     button,
   }) {
     const t = players.find((p) => p.number === mine)?.team;
@@ -59,14 +58,14 @@ export const butterfly = {
       cards = g.phase === 'cards';
     const stories = g.stories.map(
       (s, i) =>
-        `<section class="panel ${i ? 'b' : 'a'}"><h3 class="team">${esc(g.names[i])}${i === t ? ' · ви' : ''}</h3><b>${esc(s.start)}</b><p class="gold">↓ 1 · 2 · 3 ↓</p><b>${esc(s.end)}</b></section>`,
+        `<section class="panel ${i ? 'b' : 'a'}"><h3 class="team">${esc(g.names[i])}${i === t ? ' · ваша історія' : host ? '' : ' · суперники'}</h3><div class="storyEnds"><b>${esc(s.start)}</b><span aria-hidden="true">↓</span><b>${esc(s.end)}</b></div></section>`,
     );
     const heading = sabotage
       ? 'Підкинути пастку'
       : cards
         ? 'Звірити картки'
         : 'Зібрати ланцюг';
-    const head = `<h2>${heading}</h2>${timer}`;
+    const head = `<div class="stageHead"><h2>${heading}</h2>${timer}</div>`;
     if (host)
       return (
         head +
@@ -92,42 +91,48 @@ export const butterfly = {
           : '<p>Поки ти був офлайн, картки роздали команді. Долучайся до обговорення й голосування.</p>') +
         g.hand.map((x) => `<div class="paper">${esc(x)}</div>`).join('')
       );
-    const list = (xs) =>
-      `<ol>${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`;
     if (sabotage)
       return (
         intro +
         panel(
-          '<p>Яку хибну подію отримає інша команда?</p>' +
-            list(g.traps) +
-            form(
-              'trap',
-              field(
-                'Пастка для суперників',
-                'pick',
-                g.traps.map((x, i) => [i, `${i + 1}. ${x}`]),
-              ),
-            ),
+          form(
+            'trap',
+            `<fieldset class="picks"><legend>Яку хибну подію підкинути суперникам?</legend>${g.traps.map((text, i) => `<label><input type="radio" name="pick" required value="${i}"><span>${esc(text)}</span></label>`).join('')}</fieldset>`,
+            'Обрати пастку',
+          ),
         )
       );
     return (
       intro +
       panel(
-        list(g.deck) +
-          form(
-            'chain',
-            '<p>Обери три різні картки за порядком подій.</p>' +
-              ['a', 'b', 'c']
-                .map((key, i) =>
-                  field(
-                    ['Спочатку', 'Потім', 'Перед фіналом'][i],
-                    key,
-                    g.deck.map((x, j) => [j, `${j + 1}. ${x}`]),
-                  ),
-                )
-                .join(''),
-          ),
+        form(
+          'chain',
+          `<p>Натискай на три події по черзі. Повторний натиск скасує вибір.</p>
+      ${['a', 'b', 'c'].map((k) => `<input type="hidden" name="${k}">`).join('')}
+      ${g.deck.map((event, i) => `<button type="button" class="chainCard" data-cmd="chainPick:${i}"><b></b><span>${esc(event)}</span></button>`).join('')}`,
+          'Підтвердити порядок',
+        ),
       )
     );
   },
 };
+
+export function selectChain(form, index) {
+  const inputs = [...form.querySelectorAll('input')];
+  const order = inputs.map((input) => input.value).filter(Boolean);
+  if (index !== undefined) {
+    const position = order.indexOf(index);
+    if (position >= 0) order.splice(position, 1);
+    else if (order.length < 3) order.push(index);
+  }
+  inputs.forEach((input, i) => (input.value = order[i] ?? ''));
+  form.querySelectorAll('.chainCard').forEach((card, i) => {
+    const position = order.indexOf(String(i));
+    card.querySelector('b').textContent = position >= 0 ? position + 1 : '+';
+    card.setAttribute('aria-pressed', String(position >= 0));
+    card.disabled = position < 0 && order.length === 3;
+  });
+  form.querySelector('.formProgress').textContent =
+    `Подій у ланцюгу: ${order.length}/3`;
+  form.querySelector('.primary').disabled = order.length !== 3;
+}

@@ -1,12 +1,14 @@
 import { games, gallery, partyScreen, rules as gameRules } from './party.js';
 import { callLength } from './hotline.js';
 import { refreshChat } from './chat.js';
+import { selectChain } from './butterfly.js';
 import {
   exchangeSetup,
   configureExchange,
   updateOrders,
   stepOrder,
   exchangeLobby,
+  marketPane,
 } from './exchange.js';
 const $ = (id) => document.getElementById(id);
 let mode = 'witness';
@@ -163,6 +165,11 @@ function incoming(raw) {
   return text.toUpperCase();
 }
 function reset() {
+  delete app.dataset.phase;
+  delete app.dataset.view;
+  delete app.dataset.game;
+  delete app.dataset.turn;
+  $('toast').hidden = true;
   interruptedForms.clear();
   clearTimeout(retry);
   const old = ws;
@@ -184,7 +191,9 @@ function home() {
     <h1>Усі в зборі<em>?</em></h1>
     <p>Ведучий обирає гру й показує табло. Друзі заходять із телефонів.</p>
     ${last ? `<p>${button('restore', 'Повернутися до табло · ' + esc(last.code), 'quiet')}</p>` : ''}
-    </div>${button('entry', 'Приєднатися за кодом →', 'primary')}</section>${gallery(button)}`;
+    </div>${button('entry', 'Приєднатися за кодом →', 'primary')}</section>
+    <div class="catalogHead"><h2>Ігри <small id="found" aria-live="polite">${Object.keys(games).length}</small></h2>
+    <label>Гравців без ведучого<select id="partySize"><option value="0">Усі ігри</option>${[3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].map((n) => `<option value="${n}">${n === 21 ? '21+' : n}</option>`).join('')}</select></label></div>${gallery(button)}`;
 }
 function setup() {
   window.scrollTo(0, 0);
@@ -276,6 +285,12 @@ function openSocket() {
     }
     attempts = 0;
     const changed = g?.turn !== data.turn;
+    const accepted =
+      !hosting &&
+      !changed &&
+      ((data.sent && !g.sent) ||
+        (data.order && !g.order) ||
+        (g.options && !data.options && data.phase === 'answers'));
     const sameChat =
       !changed &&
       data.phase === 'chatting' &&
@@ -338,7 +353,12 @@ function openSocket() {
       }
     } else if (sameChat) refreshChat(g, esc, ack);
     else if (!keepBallot) render();
-    if (changed) window.scrollTo(0, 0);
+    if (changed || accepted) {
+      $('toast').hidden = true;
+      window.scrollTo(0, 0);
+      if (accepted)
+        app.querySelector('.accepted')?.scrollIntoView({ block: 'nearest' });
+    }
   };
   socket.onclose = (e) => {
     clearTimeout(deadline);
@@ -417,8 +437,7 @@ function lobby() {
   if (!isTeam())
     return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн · ${mode === 'chat' ? `${g.chatMode === 'roles' ? 'Увійди в роль' : 'Інкогніто'} · ${g.minutes} хв · ` : ''}${mode === 'hotline' ? callLength(g.cycles, online) : usesCycles() ? `Раундів: ${g.cycles * online}` : g.rounds + ' раундів'}</p></div>${invite}
     <section class="panel">${g.players.map((p) => `<div class="line">${playerName(p)}${p === me ? ' (ти)' : ''}</div>`).join('') || '<p>Поділися кодом із друзями в Discord.</p>'}
-    ${hosting ? `<div class="spread"><small>Для гри: ${game().size} гравців онлайн</small>${button('next', 'Почати гру →', 'primary', !canPlay())}</div>` : `<details id="profile"><summary>Змінити нік</summary><label>Нік<input id="nick" value="${esc(nick)}" maxlength="24"></label></details>Чекаємо на ведучого.`}</section>
-    `;
+    ${hosting ? `<div class="roomStart spread"><small class="${canPlay() ? 'cardReady' : ''}">${canPlay() ? 'Можна починати' : `Для старту потрібно ще ${game().min - online} онлайн`}</small>${button('next', 'Почати гру →', 'primary', !canPlay())}</div>` : `<p role="status">Ти в кімнаті. Гру почне ведучий.</p><details id="profile"><summary>Змінити нік</summary><label>Нік<input id="nick" value="${esc(nick)}" maxlength="24"></label></details>`}</section>`;
   const chosen = g.players.find((p) => p.number === selected && p.online);
   const cards = teams
     .map(
@@ -458,9 +477,9 @@ function lobby() {
       ${button('cancel', 'Скасувати', 'quiet')}</div></div>`
               : '<p>Натисни на гравця, щоб змінити його команду.</p>'
           }
-      <div class="spread line"><span>${canPlay() ? (mode === 'witness' ? `${levels[g.level]} · ${g.target ? 'до ' + g.target + ' балів' : 'без ліміту'}` : `Раундів: ${g.rounds}`) : 'Для старту потрібно по двоє в кожній команді.'}</span>
+      <div class="roomStart spread line"><span>${canPlay() ? (mode === 'witness' ? `${levels[g.level]} · ${g.target ? 'до ' + g.target + ' балів' : 'без ліміту'}` : `Раундів: ${g.rounds}`) : 'Для старту потрібно по двоє в кожній команді.'}</span>
       ${button('next', mode === 'witness' ? 'Роздати уламки всім →' : 'Почати гру →', 'primary', !canPlay())}</div>`
-        : `<p>Ведучий почне гру. Після обговорення кожен відповідає зі свого пристрою.</p>
+        : `<p role="status">Твоя команда — ${name(me.team)}. Ведучий почне гру.</p>
       <details id="profile"><summary>Змінити нік або команду</summary>
       <label>Нік · зберігається автоматично<input id="nick" value="${esc(nick)}" maxlength="24"></label>
       ${button('switch', 'Перейти в «' + name(1 - me.team) + '»')}</details>`
@@ -474,24 +493,23 @@ function answers() {
     )
     .join('');
   if (!g.options)
-    return `<section class="panel"><h2>${hosting ? 'Відповіді' : '✓ Твої відповіді прийнято'}</h2><div role="status">${statuses}</div>
+    return `<section class="panel"><h2 ${hosting ? '' : 'class="accepted" role="status"'}>${hosting ? 'Відповіді' : '✓ Твої відповіді прийнято'}</h2><div role="status">${statuses}</div>
     ${hosting ? (g.pendingOnline ? '<p>Чекаємо на обов’язкові відповіді всіх, хто онлайн.</p>' : button('force', 'Завершити без гравців офлайн', 'quiet')) : ''}</section>`;
   const group = (t) =>
     g.options[t]
       .map(
         (opts, i) =>
-          `<label>${slots[i]}<select data-t="${t}" data-i="${i}"><option value="">— Обрати —</option>${select(Object.fromEntries(opts.map((x) => [x, x])), draft[t][i])}</select></label>`,
+          `<label>${slots[i]}<select ${t === me.team ? 'required' : ''} data-t="${t}" data-i="${i}"><option value="">— Обрати —</option>${select(Object.fromEntries(opts.map((x) => [x, x])), draft[t][i])}</select></label>`,
       )
       .join('');
   return `<div id="ballot">
     <nav><a class="team ${teamClass(me.team)}" href="#own">Своя справа<br>+2 ↓</a><a class="team ${teamClass(1 - me.team)}" href="#bonus">Перехоплення<br>+1 ↓</a></nav>
-    <p>У кожному питанні перемагає варіант із найбільшою кількістю голосів. За нічиєї — 0 балів.</p>
     <div class="grid">
       <section id="own" class="panel ${teamClass(me.team)}"><h2 class="team">Своя справа · +2</h2>
       <p>${name(me.team)} · Обери всі три відповіді.</p>${group(me.team)}</section>
       <section id="bonus" class="panel ${teamClass(1 - me.team)}"><h2 class="team">Перехоплення · +1</h2>
       <p>${name(1 - me.team)} · За бажанням. Бал за кожен вгаданий пункт, де суперники помилилися.</p>${group(1 - me.team)}</section>
-    </div>${button('submit', 'Підтвердити відповіді', 'primary full')}</div>`;
+    </div><div class="formEnd"><small id="ownProgress" role="status"></small>${button('submit', 'Підтвердити відповіді', 'primary full')}</div></div>`;
 }
 function witnessReview(rows, team) {
   if (!hosting) return '';
@@ -558,7 +576,7 @@ function playing() {
       ? `<div class="notice">Під час раунду втратили зв’язок або вийшли: ${g.interrupted.map(esc).join(', ')}. Команді могло забракнути підказок.
     ${button('redial', canPlay() ? 'Переграти раунд' : 'Запросити заміну в лобі', 'quiet')}</div>`
       : '';
-  const heading = `<div class="spread"><span class="kicker">Раунд ${g.round}　/　${esc(g.theme)}</span><small>${g.target ? 'Ціль: ' + g.target : 'Без ліміту'}</small></div>
+  const heading = `<div class="spread witnessHeader"><span class="kicker">Раунд ${g.round} · ${esc(g.theme)}</span><small>${g.target ? 'Ціль: ' + g.target : 'Без ліміту'}</small></div>
     <div class="grid score">${teams
       .map(
         (
@@ -685,7 +703,24 @@ function tick() {
       (g.timer.end ? g.timer.end - Date.now() - offset : g.timer.left) / 1000,
     ),
   );
-  $('clock').textContent = `${g.timer.end ? '' : 'Ⅱ '}${fmt(left)}`;
+  const clock = $('clock');
+  const time = `${g.timer.end ? '' : 'Ⅱ '}${fmt(left)}`;
+  if (clock.textContent !== time) {
+    clock.textContent = time;
+    clock.classList.toggle('urgent', !!g.timer.end && left <= 10);
+    clock.setAttribute(
+      'aria-label',
+      !left
+        ? 'Час минув'
+        : `${g.timer.end ? 'Залишилося' : 'Пауза'}: ${left} с`,
+    );
+    if ($('timeNote'))
+      $('timeNote').textContent = !left
+        ? 'Час минув'
+        : !g.timer.end
+          ? 'Пауза'
+          : '';
+  }
   if (g.phase === 'chatting' && $('sayText')) {
     const input = $('sayText');
     const submit = input.form.querySelector('button');
@@ -727,6 +762,44 @@ function captureForms() {
       .map((f) => [f.dataset.turn + ':' + f.dataset.action, new FormData(f)]),
   );
 }
+function gameBar() {
+  const self = hosting
+    ? 'Табло ведучого'
+    : esc(me.nick) + (isTeam() ? ` · ${name(me.team)}` : '');
+  const round =
+    g.phase !== 'lobby' &&
+    !g.legacy &&
+    mode !== 'witness' &&
+    mode !== 'exchange'
+      ? `<span class="kicker">Раунд ${g.round} / ${g.rounds}</span>`
+      : '';
+  const timer =
+    !hosting && g.timer && mode !== 'witness' && !g.legacy && !g.standby
+      ? '<div class="playerClock"><span class="clock" id="clock" role="timer"></span><small id="timeNote"></small></div>'
+      : '';
+  return `<div class="gameBar"><div><div class="gameLabel" style="color:${game().color}">${game().name}</div>${round}<small>${self}</small></div>${timer}</div>`;
+}
+function progress() {
+  if ($('ownProgress')) {
+    const count = draft[me.team].filter(Boolean).length;
+    const steals = draft[1 - me.team].filter(Boolean).length;
+    $('ownProgress').textContent =
+      `Своя справа: ${count}/3 · Перехоплення: ${steals}/3`;
+    app.querySelector('[data-cmd=submit]').disabled = count !== 3;
+  }
+  for (const form of app.querySelectorAll('form[data-action]')) {
+    const label = form.querySelector('.formProgress');
+    if (!label) continue;
+    const fields = [...form.querySelectorAll('[required]')];
+    const total = new Set(fields.map((x) => x.name)).size;
+    if (total < 2) continue;
+    const missing = new Set(
+      fields.filter((x) => x.validity.valueMissing).map((x) => x.name),
+    );
+    label.textContent = `Заповнено: ${total - missing.size} з ${total}`;
+    label.classList.toggle('complete', !missing.size);
+  }
+}
 function render() {
   const saved = new Map([...interruptedForms, ...captureForms()]);
   interruptedForms.clear();
@@ -734,8 +807,7 @@ function render() {
   const editing = focus?.id === 'nick';
   const activeForm = focus?.form?.dataset.action;
   const typing =
-    focus?.tagName === 'INPUT' &&
-    focus.type === 'text' &&
+    (focus?.type === 'text' || focus?.tagName === 'TEXTAREA') &&
     activeForm &&
     saved.has(g.turn + ':' + activeForm);
   const cursor = editing || typing ? focus.selectionStart : null;
@@ -750,24 +822,40 @@ function render() {
     g.phase === 'chatting' &&
     oldLog?.dataset.turn === String(g.turn) &&
     oldLog.scrollHeight - oldLog.clientHeight - oldLog.scrollTop > 8;
+  app.dataset.phase = g.phase;
+  app.dataset.game = mode;
+  app.dataset.view = hosting ? 'host' : me ? 'player' : 'joining';
+  const sameTurn = app.dataset.turn === String(g.turn);
+  app.dataset.turn = g.turn;
+  const previousControl = sameTurn ? focus?.dataset.cmd : null;
+  const previousField =
+    sameTurn && focus?.name && focus.form?.dataset.action
+      ? {
+          action: focus.form.dataset.action,
+          name: focus.name,
+          value: focus.value,
+        }
+      : null;
+  const oldPane = sameTurn
+    ? app.querySelector('[data-market-pane]:not([hidden])')?.dataset.marketPane
+    : null;
   app.innerHTML =
     (!hosting && !g.hostOnline
       ? '<div class="notice">Ведучий відновлює зв’язок. Чекаємо до 5 хвилин.</div>'
       : '') +
     (!hosting && !me
       ? join()
-      : `<div class="gameLabel" style="color:${game().color}">${game().name}</div>` +
-        (hosting || !isTeam()
-          ? ''
-          : `<p>${esc(me.nick)}　·　${name(me.team)}</p>`) +
+      : gameBar() +
         (g.phase === 'lobby'
           ? (mode === 'exchange' ? exchangeLobby(g) : '') + lobby()
           : mode === 'witness'
             ? playing()
             : partyScreen(g, me, button, esc)) +
-        `<div class="spread line"><small>Кімната ${room}</small>
+        `<div class="spread line roomFooter"><small>Кімната ${room}</small>
     ${hosting ? `<details id="menu"><summary>Керування кімнатою</summary>${g.replay ? button('lobby', 'Обнулити рахунок', 'quiet') : g.phase !== 'lobby' ? button('lobby', 'Повернути всіх у лобі', 'quiet') : ''} ${button('close', 'Закрити кімнату', 'quiet danger')}</details>` : button('leave', 'Вийти з кімнати', 'quiet')}</div>`);
-  for (const id of expanded) if ($(id)) $(id).open = true;
+  if (sameTurn) for (const id of expanded) if ($(id)) $(id).open = true;
+  if (!sameTurn && $('ranking') && window.innerWidth >= 900)
+    $('ranking').open = true;
   for (const newForm of app.querySelectorAll('form[data-action]')) {
     newForm.dataset.turn = g.turn;
     for (const [key, value] of saved.get(
@@ -783,7 +871,7 @@ function render() {
   }
   if (typing) {
     const input = app.querySelector(
-      `form[data-action="${activeForm}"] input[name="${focus.name}"]`,
+      `form[data-action="${activeForm}"] [name="${focus.name}"]`,
     );
     if (input) {
       input.focus({ preventScroll: true });
@@ -791,12 +879,28 @@ function render() {
     }
   }
   if (mode === 'exchange') {
+    if (oldPane) marketPane(oldPane);
     updateOrders(g);
     if (focus?.dataset.asset !== undefined)
       app
         .querySelector(`[data-asset="${focus.dataset.asset}"]`)
         ?.focus({ preventScroll: true });
   }
+  if (previousControl)
+    app
+      .querySelector(`[data-cmd="${CSS.escape(previousControl)}"]`)
+      ?.focus({ preventScroll: true });
+  if (previousField && !typing) {
+    const fields = app.querySelectorAll(
+      `form[data-action="${CSS.escape(previousField.action)}"] [name="${CSS.escape(previousField.name)}"]`,
+    );
+    [...fields]
+      .find((field) => field.value === previousField.value)
+      ?.focus({ preventScroll: true });
+  }
+  const bid = app.querySelector('[data-action="bid"] input[name="amount"]');
+  if (bid) updateBid(bid);
+  progress();
   if (reviewing && $('chatLog')) $('chatLog').scrollTop = oldTop;
   if (g.phase === 'chatting' && $('chatLog')) {
     const log = $('chatLog');
@@ -814,14 +918,34 @@ function render() {
 }
 app.oninput = (e) => {
   if (e.target.dataset.asset !== undefined) updateOrders(g);
+  if (e.target.name === 'amount' && mode === 'auction') updateBid(e.target);
   if (e.target.id === 'nick') {
     nick = e.target.value;
     dirty = true;
   }
 };
+function updateBid(input) {
+  const value = input.valueAsNumber;
+  const tooSmall = g.locked.some(Boolean) && value > 0 && value < 15;
+  const submit = input.form.querySelector('button.primary');
+  submit.disabled = !input.validity.valid || tooSmall;
+  submit.textContent = tooSmall
+    ? 'Мінімум 15 або пас'
+    : value === 0
+      ? 'Пасувати'
+      : input.validity.valid
+        ? `Поставити ${value} ◉`
+        : 'Перевір суму';
+  for (const preset of input.form.querySelectorAll('[data-cmd^="bidAmount:"]'))
+    preset.setAttribute(
+      'aria-pressed',
+      String(+preset.dataset.cmd.split(':')[1] === value),
+    );
+}
 function distinctOptions(form) {
+  if (form?.dataset.action === 'chain') return selectChain(form);
   if (form?.dataset.action === 'unmask' && g.chatMode === 'roles') return;
-  if (!['unmask', 'chain'].includes(form?.dataset.action)) return;
+  if (form?.dataset.action !== 'unmask') return;
   const fields = [...form.querySelectorAll('select')];
   const selected = new Set(fields.map((field) => field.value).filter(Boolean));
   for (const field of fields)
@@ -831,10 +955,24 @@ function distinctOptions(form) {
 }
 app.onchange = (e) => {
   const el = e.target;
+  if (el.id === 'partySize') {
+    const size = +el.value;
+    let matches = 0;
+    for (const card of app.querySelectorAll('.cover')) {
+      card.hidden =
+        !!size &&
+        (size < +card.dataset.min ||
+          (!!card.dataset.max && size > +card.dataset.max));
+      if (!card.hidden) matches++;
+    }
+    $('found').textContent = matches;
+    return;
+  }
   if (el.tagName === 'SELECT') distinctOptions(el.form);
-  if (el.name === 'variant') configureExchange();
+  if (['variant', 'modifier'].includes(el.name)) configureExchange();
   if (el.dataset.t !== undefined)
     draft[+el.dataset.t][+el.dataset.i] = el.value;
+  progress();
   if (el.id === 'nick' && me && dirty) send('edit', { nick });
 };
 app.onkeydown = (e) => {
@@ -912,6 +1050,18 @@ app.onclick = async (e) => {
   if (!btn) return;
   const [cmd, n, slot, value] = btn.dataset.cmd.split(':');
   switch (cmd) {
+    case 'bidAmount':
+      btn.form.elements.amount.value = n;
+      btn.form.elements.amount.dispatchEvent(
+        new Event('input', { bubbles: true }),
+      );
+      return;
+    case 'chainPick':
+      return selectChain(btn.form, n);
+    case 'marketPane':
+      marketPane(n);
+      app.querySelector('.marketTabs')?.scrollIntoView({ block: 'start' });
+      return;
     case 'speaker':
       return send(cmd, { index: +n });
     case 'react':

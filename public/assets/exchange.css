@@ -1,3 +1,104 @@
+.marketTabs,
+.walletStrip {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 10px 0 14px;
+}
+.marketTabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  scroll-margin-top: 110px;
+  gap: 4px;
+  background: #0b1a28;
+  padding: 4px;
+  border-radius: 14px;
+}
+.marketTabs button {
+  padding: 6px 3px;
+  font-size: 0.89rem;
+  line-height: 1.1;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+.marketTabs button[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--up);
+}
+.exchangePlayer {
+  max-width: 850px;
+  margin: auto;
+}
+.exchangePlayer .marketTop {
+  padding: 0;
+}
+.exchangePlayer .marketTop h2 {
+  font-size: 1.38rem;
+  margin: 4px 0;
+}
+.walletStrip {
+  justify-content: space-between;
+  font-size: 0.93rem;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.walletStrip b {
+  color: var(--up);
+  white-space: nowrap;
+}
+.exchangePlayer #inventory,
+.exchangePlayer #feeInfo {
+  margin: 4px 0;
+}
+.exchangePlayer summary {
+  padding: 8px 0;
+}
+.marketTabs:has(button:nth-child(4)) {
+  grid-template-columns: repeat(4, 1fr);
+}
+.exchangePlayer .briefHint {
+  font-size: 0.94rem;
+  color: var(--up);
+}
+.exchangePlayer .marketTabs button {
+  overflow-wrap: normal;
+}
+.exchangePlayer .marketBox .kicker {
+  display: block;
+  margin-bottom: 4px;
+}
+.exchangePlayer .orderLine:has(.intent:not(:empty)) {
+  background: #183945;
+}
+.exchangePlayer .marketBox .formEnd {
+  background: none;
+}
+.exchangePlayer .orderLine {
+  scroll-margin-block: 130px;
+}
+.exchangePlayer .commitOrder {
+  z-index: 2;
+}
+@media (max-width: 660px) {
+  .marketTabs:has(button:nth-child(4)) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .exchangePlayer .marketBox {
+    padding: 13px;
+  }
+  .exchangePlayer .orderLine {
+    padding: 9px 0;
+  }
+  .exchangePlayer .stepper {
+    width: 100%;
+  }
+  .marketTabs button {
+    font-size: 0.82rem;
+  }
+}
 #funds[hidden] {
   display: none;
 }

@@ -41,12 +41,12 @@ export const debate = {
         `<div class="line gold">+${Number((points[0] + points[1]).toFixed(1))} за виступ</div>`
       );
     };
-    const speakers = `<div class="grid">${g.speakers
+    const speakers = `<div class="grid speakers">${g.speakers
       .map(
         (
           n,
           i,
-        ) => `<section class="panel ${i ? 'b' : 'a'}"><small>${i ? 'Другий' : 'Перший'} виступ</small><h3 class="team">${nick(n)}${mine === n ? ' · ти' : ''}</h3>
+        ) => `<section class="panel ${i ? 'b' : 'a'} ${g.speaking === n ? 'onAir' : ''}"><small>${i ? 'Другий' : 'Перший'} виступ</small><h3 class="team">${nick(n)}${mine === n ? ' · ти' : ''}</h3>
     ${g.averages ? result(i) : g.speaking === n ? '<b class="gold">● Говорить зараз</b>' : ''}</section>`,
       )
       .join('')}</div>`;
@@ -65,12 +65,14 @@ export const debate = {
             (host
               ? `<div class="spread">${button('reroll', 'Інша тема', 'quiet')}${next('Обрати цю тему')}</div><h3 class="line">Від компанії · ${g.proposals.length}</h3>${g.proposals.map((text, i) => button('choose:' + i, esc(text) + ' →', 'full')).join('')}`
               : g.sent
-                ? '<p>✓ Тема у ведучого. Чекай на вибір.</p>'
-                : form(
+                ? '<p role="status" class="accepted">✓ Тема у ведучого. Чекай на вибір.</p>'
+                : `<p>${g.speakers.includes(mine) ? 'Ти виступатимеш. Підготуй свою позицію.' : 'Ти в журі. Після двох виступів оціниш обох.'} Тему затверджує ведучий.</p><details id="proposal"><summary>Запропонувати свою тему</summary>` +
+                  form(
                     'propose',
-                    '<label>Запропонуй своє питання · за бажанням<input name="text" required maxlength="160" placeholder="Чому котам можна все?"></label>',
+                    '<label>Твоє питання<input name="text" required maxlength="160" placeholder="Чому котам можна все?"></label>',
                     'Надіслати анонімно',
-                  )),
+                  ) +
+                  '</details>'),
         )
       );
     if (g.phase === 'rate') {
@@ -78,8 +80,7 @@ export const debate = {
         `<fieldset class="stars"><legend>${title}</legend>${[1, 2, 3, 4, 5].map((n) => `<label><input type="radio" name="${key}" value="${n}" required><span>${n}</span></label>`).join('')}</fieldset>`;
       return (
         panel(
-          timer +
-            `<h2>Оцінювання</h2><p>Відповіли: <span data-live-count="total">${g.count}</span> / ${players.length - 2}</p>` +
+          `<div class="stageHead"><h2>Оцінювання</h2>${timer}</div><p>Відповіли: <span data-live-count="total">${g.count}</span> / ${players.length - 2}</p>` +
             (host
               ? next('Показати бали')
               : g.speakers.includes(mine)
@@ -88,11 +89,11 @@ export const debate = {
                   ? waiting
                   : form(
                       'rate',
-                      '<p>За кожним критерієм: вища середня оцінка — 2 очки, нічия — по 1. Обом можна поставити 5.</p>' +
+                      '<p>Оціни обох від 1 до 5. Можна ставити однакові оцінки.</p>' +
                         g.speakers
                           .map(
                             (id, i) =>
-                              `<div class="line"><h3>${nick(id)}</h3>${scale('idea' + i, 'Креативність')}${scale('case' + i, 'Переконливість')}</div>`,
+                              `<div class="line"><h3>${i + 1}. ${nick(id)}</h3>${scale('idea' + i, 'Креативність')}${scale('case' + i, 'Переконливість')}</div>`,
                           )
                           .join(''),
                       'Надіслати оцінки',
@@ -101,11 +102,14 @@ export const debate = {
       );
     }
     return (
+      (!host && mine === g.speaking
+        ? '<div class="taskCue">Твоя черга! Говори в Discord.</div>'
+        : '') +
       topic +
       speakers +
       panel(
         timer +
-          `<p>${mine === g.speaking ? 'Твоя черга! Обери будь-яку позицію й переконай друзів.' : 'Слухайте виступ. Оратори можуть обрати однакову позицію.'}</p>` +
+          `<p>${mine === g.speaking ? 'Обери будь-яку позицію й переконай друзів.' : !host && g.speakers[1] === mine ? 'Ти виступаєш наступним. Можеш погодитися або заперечити.' : 'Слухайте виступ. Оратори можуть обрати однакову позицію.'}</p>` +
           next(g.phase === 'speech1' ? 'Наступний виступ' : 'До оцінювання'),
       )
     );

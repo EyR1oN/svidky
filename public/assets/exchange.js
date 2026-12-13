@@ -1,7 +1,7 @@
 import { variants, modifiers } from './exchange-config.js';
 
 const formats = {
-  classic: 'Старт із 1 000 ◉. По 75 с на обговорення та заявки.',
+  classic: 'Почніть із цього режиму. По 75 с на обговорення та заявки.',
   blitz: '8 активів. 25 с на обговорення й 30 с на заявки. Рівно 5 раундів.',
   chaos: 'Новини вдвічі сильніші. Глобальна подія кожного раунду.',
   credit:
@@ -15,13 +15,29 @@ export function exchangeSetup(select) {
   <label>Правило вечора<select name="modifier">${select({ ...modifiers, random: 'Сюрприз · випадкове правило' }, 'plain')}</select></label>`;
 }
 export function configureExchange() {
-  const { variant, rounds, a, b } = document.getElementById('setup').elements;
-  document.getElementById('formatText').textContent = formats[variant.value];
+  const { variant, modifier, rounds, a, b } =
+    document.getElementById('setup').elements;
+  const cash =
+    modifier.value === 'rich' ? 1500 : modifier.value === 'small' ? 650 : 1000;
+  document.getElementById('formatText').textContent =
+    `${formats[variant.value]} ${modifier.value === 'random' ? 'Стартові умови визначить жереб.' : `Базовий капітал: ${money(cash)}.`}`;
   const solo = variant.value !== 'teams';
   document.getElementById('funds').hidden = solo;
   a.disabled = b.disabled = solo;
   rounds.disabled = variant.value === 'blitz';
   if (rounds.disabled) rounds.value = '5';
+  rounds.closest('label').hidden = rounds.disabled;
+  document.querySelector('.center>.kicker').textContent =
+    `${solo ? '3' : '4'}–20 гравців + ведучий`;
+}
+export function marketPane(key) {
+  for (const section of document.querySelectorAll('[data-market-pane]'))
+    section.hidden = section.dataset.marketPane !== key;
+  for (const button of document.querySelectorAll('.marketTabs button'))
+    button.setAttribute(
+      'aria-pressed',
+      String(button.dataset.cmd === 'marketPane:' + key),
+    );
 }
 export const exchangeLobby = (g) =>
   `<div class="marketIntro"><strong>${variants[g.variant]}</strong> · ${g.modifier === 'random' ? 'Сюрприз на старті' : modifiers[g.modifier]}<p>${formats[g.variant]}</p></div>`;
@@ -140,15 +156,15 @@ function briefcase({ g, esc, button, form, field }) {
               ])
             : '')
         : '';
-  return `<section class="marketBox"><h3>${esc(title)} ${w.role[3] === 0 ? '' : `· залишилось: ${w.uses}`}</h3>
+  return `<section id="myRole" class="marketBox roleBox"><small>${g.variant === 'teams' ? 'Спільна роль фонду' : 'Твоя роль'}${w.role[3] === 0 ? ' · діє автоматично' : ` · використань: ${w.uses}`}</small><h3>${esc(title)}</h3>
   <p>${esc(description)}</p>
-  ${g.effect ? `<p class="rise">${esc(g.effect.note)} ${g.effect.i !== undefined ? esc(g.assets[g.effect.i].name) : ''}</p>` : active ? form('power', target, 'Використати здібність') : ''}
-  ${g.variant === 'credit' && !w.loan && g.phase === 'brief' ? button('borrow', 'Позичити 300 ◉ · 15 ◉ за раунд', 'quiet full') : ''}
-  <div class="line"><span class="kicker">Таємна ціль · +${w.objective.bonus} ◉</span><br>${esc(w.objective.text)}</div></section>`;
+  ${g.effect ? `<p class="accepted" role="status">${esc(g.effect.note)} ${g.effect.i !== undefined ? esc(g.assets[g.effect.i].name) : ''}</p>` : active ? form('power', target, 'Використати здібність') : w.uses && type === 'flow' ? '<small>Здібність відкриється під час торгів.</small>' : ''}
+  ${g.variant === 'credit' && !w.loan && g.phase === 'brief' ? `<details id="loan"><summary>Кредит · 300 ◉</summary><p>+15 ◉ боргу за кожне закриття торгів. До фіналу повернеш ${money(300 + 15 * (g.rounds - g.round + 1))}.</p>${button('borrow', 'Взяти кредит', 'quiet full')}</details>` : ''}
+  <div class="line"><span class="kicker">${w.objective.met ? '✓ Ціль виконано' : 'Таємна ціль'} · +${w.objective.bonus} ◉</span>${esc(w.objective.text)}</div></section>`;
 }
 function tips({ g, esc }) {
   return (
-    `<section class="marketBox"><h3>Особисті чутки</h3><small>Надійність прогнозу новини, а не кінцевої ціни.</small>` +
+    `<section class="marketBox" id="myTips"><h3>Особисті чутки</h3><small>Відсоток — надійність чутки, а не зміна ціни.</small>` +
     g.tips
       .map(
         (t) =>
@@ -160,14 +176,15 @@ function tips({ g, esc }) {
 }
 function ticket({ g, esc }) {
   if (g.order)
-    return `<section class="marketBox"><h3 class="rise">✓ Заявку прийнято</h3>${g.order.some(Boolean) ? g.order.map((q, i) => (q ? `<p>${esc(g.assets[i].name)} · ${q > 0 ? '+' : ''}${q}</p>` : '')).join('') : 'Цей раунд — пас.'}<small>Угоди відбудуться, коли ведучий закриє торги.</small></section>`;
-  return `<form class="marketBox" data-action="order"><h3>Закрита заявка</h3><small>− продати · + купити. Ліміт на купівлю: ${money(g.limits.cash)}. Резерв включає комісію ${g.fee}%. Доходи від продажу — після закриття.</small>
+    return `<section class="marketBox"><h3 class="accepted" role="status">✓ Заявку прийнято</h3>${g.order.some(Boolean) ? g.order.map((q, i) => (q ? `<p>${esc(g.assets[i].name)} · ${q > 0 ? 'купити' : 'продати'} ${Math.abs(q)}</p>` : '')).join('') : 'Цей раунд — пас.'}<small>Угоди відбудуться, коли ведучий закриє торги.</small></section>`;
+  return `<form class="marketBox" data-action="order"><h3>Твоя заявка · ${money(g.limits.cash)}</h3><small>− продати · + купити. ${g.variant === 'teams' ? 'Це твоя частка фонду. ' : ''}Усі нулі — пас.</small>
+  <details id="feeInfo"><summary>Резерв і ціни</summary>Резервуємо максимальну ціну з комісією ${g.fee}%. Гроші за продаж можна витратити в наступному раунді.</details>
   ${g.assets
     .map(
       (
         x,
         i,
-      ) => `<div class="orderLine"><div><b>${esc(x.name)} · ${x.price}</b><small>Твої: ${g.limits.stock[i]} · купівля ≤ ${x.buy} · продаж ≥ ${x.sell}</small></div>
+      ) => `<div class="orderLine"><div><b>${esc(x.name)} · ${x.price}</b><small>У тебе: ${g.limits.stock[i]} · купити ≤ ${x.buy} · продати ≥ ${x.sell}</small><strong class="intent"></strong></div>
   <div class="stepper"><button type="button" class="quiet" data-cmd="minus:${i}" aria-label="Зменшити: ${esc(x.name)}">−</button><input aria-label="${esc(x.name)}: кількість" type="number" name="${i}" data-asset="${i}" step="1" min="${-g.limits.stock[i]}" value="0" required><button type="button" class="quiet" data-cmd="plus:${i}" aria-label="Збільшити: ${esc(x.name)}">+</button></div></div>`,
     )
     .join('')}
@@ -177,29 +194,45 @@ export function updateOrders(g) {
   const form = document.querySelector('[data-action="order"]');
   if (!form) return;
   let spent = 0,
-    active = false;
+    buys = 0,
+    sells = 0;
   for (const input of form.querySelectorAll('[data-asset]')) {
     const q = Number(input.value),
       i = +input.dataset.asset;
     spent += Math.max(0, q) * g.assets[i].buy;
-    active ||= q !== 0;
+    buys += Math.max(q, 0);
+    sells += Math.max(-q, 0);
     input.className = tone(q);
+    const intent = input.closest('.orderLine').querySelector('.intent');
+    intent.className = 'intent ' + tone(q);
+    intent.textContent = q
+      ? `${q > 0 ? 'Купити' : 'Продати'} ${Math.abs(q)} од.`
+      : '';
     input.previousElementSibling.disabled = q <= -g.limits.stock[i];
   }
   const left = g.limits.cash - spent;
+  const invalid = [...form.querySelectorAll('[data-asset]')].find(
+    (input) => !input.validity.valid,
+  );
   for (const input of form.querySelectorAll('[data-asset]')) {
     const x = g.assets[input.dataset.asset];
     input.nextElementSibling.disabled = +input.value >= 0 && x.buy > left;
   }
   const output = form.querySelector('output'),
     submit = form.querySelector('.primary');
-  output.textContent =
-    left < 0
+  output.textContent = invalid
+    ? invalid.validity.rangeUnderflow
+      ? 'Недостатньо одиниць для продажу'
+      : 'Введи ціле число або 0'
+    : left < 0
       ? 'Бракує ' + money(-left)
       : `Резерв: ${money(spent)} · вільно ${money(left)}`;
-  output.className = left < 0 ? 'fall' : '';
-  submit.disabled = left < 0;
-  submit.textContent = active ? 'Подати заявку →' : 'Пасувати →';
+  output.className = invalid || left < 0 ? 'fall' : '';
+  submit.disabled = left < 0 || !!invalid;
+  submit.textContent =
+    buys || sells
+      ? `Подати заявку · ${[buys ? `+${buys}` : '', sells ? `−${sells}` : ''].filter(Boolean).join(' / ')}`
+      : 'Пасувати →';
 }
 export function stepOrder(g, i, step) {
   const input = document.querySelector(`[data-asset="${i}"]`);
@@ -232,7 +265,7 @@ function screen(ctx) {
     closed = g.phase === 'result',
     final = closed && g.round === g.rounds;
   const heading = brief
-    ? 'Інсайди й переговори'
+    ? 'Обговорення'
     : trade
       ? 'Торги відкрито'
       : final
@@ -255,34 +288,43 @@ function screen(ctx) {
   const top = `<div class="marketTop"><div><span class="kicker">Раунд ${g.round} / ${g.rounds}</span><h2>${heading}</h2><small>${esc(g.format)} · ${esc(g.rule)}</small></div>${timer}${action}</div>
   ${trade ? `<p role="status">Заявок: <span data-live-count="orders">${g.submittedCount}</span> / ${g.people.length} · онлайн ${g.online}. ${host ? 'Решта пропустять торги після закриття.' : ''}</p>` : ''}
   ${closed ? `<div class="newsFlash"><b>${esc(g.assets[report].name)} ${delta(g.changes[report].change)}</b> · ${esc(g.changes[report].headline)}<small>${esc(g.shock[0])} ${delta(g.shock[1])}</small></div>` : ''}
-  ${tape(g, esc)}`;
+  ${host ? tape(g, esc) : ''}`;
   const market = `<section class="marketBox"><div class="spread"><h3>Котирування</h3><small>${closed ? 'Натисни на актив для деталей' : 'Ціна до торгів'}</small></div>${board(ctx)}</section>`;
   const flow = g.flow
     ? `<div class="marketBox">Попит зараз: ${g.flow.map((q, i) => `${esc(g.assets[i].name)} ${q > 0 ? '+' : ''}${q}`).join(' · ')}</div>`
     : '';
-  const personal = !g.wallet
-    ? ''
-    : portfolio(ctx) +
-      (trade
-        ? flow +
-          (g.wallet.role[2] === 'flow' ? briefcase(ctx) : '') +
-          `<details id="signals"><summary>Мої чутки й ціль</summary>${tips(ctx)}${g.wallet.role[2] === 'flow' ? '' : briefcase(ctx)}</details>` +
-          ticket(ctx)
-        : closed
-          ? `<details id="checkTips"><summary>Які чутки справдилися?</summary>${tips(ctx)}</details>`
-          : tips(ctx) + briefcase(ctx));
   const champions =
     final && g.ranking.length
       ? g.ranking
           .filter((a) => a.value === g.ranking[0].value)
           .map((a) => esc(a.name))
       : [];
-  return `<div class="exchange${host ? ' exchangeHost' : ''}">${top}${champions.length ? `<h2 class="victory">${champions.length === 1 ? 'Перемога' : 'Спільна перемога'} · ${champions.join(', ')} · ${money(g.ranking[0].value)}</h2>` : ''}${host && brief ? '<p>Усі читають приватні чутки. Обговорюйте плани в Discord. Ведучий відкриває торги вручну.</p>' : ''}
-    ${
-      closed
-        ? `<div class="marketGrid"><div>${rank(ctx)}${personal}</div>${market}</div>`
-        : host
-          ? `<div class="marketGrid">${market}${rank(ctx)}</div>`
-          : `<div class="marketGrid"><div>${personal}</div><div>${market}${rank(ctx)}</div></div>`
-    }</div>`;
+  const victory = champions.length
+    ? `<h2 class="victory">${champions.length === 1 ? 'Перемога' : 'Спільна перемога'} · ${champions.join(', ')} · ${money(g.ranking[0].value)}</h2>`
+    : '';
+  if (host)
+    return `<div class="exchange exchangeHost">${top}${victory}${brief ? '<p>Чутки й ролі вже на телефонах. Дайте час на переговори в Discord.</p>' : ''}<div class="marketGrid">${closed ? rank(ctx) + market : market + rank(ctx)}</div></div>`;
+  const w = g.wallet;
+  const own = closed
+    ? portfolio(ctx) +
+      `<details id="checkTips"><summary>Які чутки справдилися?</summary>${tips(ctx)}</details>`
+    : trade
+      ? flow +
+        (w.role[2] === 'flow' ? briefcase(ctx) : '') +
+        `<details id="signals"><summary>Мої чутки й ціль</summary>${tips(ctx)}${w.role[2] === 'flow' ? '' : briefcase(ctx)}</details>` +
+        ticket(ctx)
+      : `<p class="briefHint">${g.variant === 'teams' ? 'Обговоріть чутки й узгодьте здібність із фондом.' : 'Обговоріть чутки в Discord. Заявки — далі.'}</p>` +
+        tips(ctx);
+  const panes = [
+    ['own', closed ? 'Мій звіт' : trade ? 'Заявка' : 'Чутки', own],
+    ['market', 'Ринок', tape(g, esc) + market],
+    ['rank', 'Рейтинг', rank(ctx)],
+  ];
+  if (brief) panes.splice(1, 0, ['role', 'Роль і ціль', briefcase(ctx)]);
+  if (final) panes.unshift(panes.pop());
+  return `<div class="exchange exchangePlayer">${top}${victory}
+    <div class="walletStrip"><span>${g.variant === 'teams' ? 'Фонд' : 'Капітал'} <b>${money(w.value)}</b></span><span>Готівка <b>${money(w.cash)}</b></span>${w.debt ? `<span class="fall">Борг ${money(w.debt)}</span>` : ''}</div>
+    ${!closed && w.stock.some(Boolean) ? `<details id="inventory"><summary>Мої активи · ${w.stock.filter(Boolean).length}</summary>${w.stock.map((q, i) => (q ? `<div class="spread line">${esc(g.assets[i].name)} × ${q}<b>${money(q * g.assets[i].price)}</b></div>` : '')).join('')}</details>` : ''}
+    <nav aria-label="Розділи біржі" class="marketTabs">${panes.map(([key, label], i) => `<button type="button" aria-pressed="${i === 0}" data-cmd="marketPane:${key}">${label}${key === 'market' && !closed && g.posts.length ? ` · ${g.posts.length}` : ''}</button>`).join('')}</nav>
+    ${panes.map(([key, , body], i) => `<div data-market-pane="${key}" ${i ? 'hidden' : ''}>${body}</div>`).join('')}</div>`;
 }

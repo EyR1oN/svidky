@@ -36,10 +36,10 @@ export const auction = {
     const market = g.phase === 'market';
     const sale = g.sales[g.lot];
     const balances = `<div class="grid score">${g.cash.map((cash, i) => `<div class="panel ${i ? 'b' : 'a'}"><div class="team">${esc(g.names[i])}</div>${cash} ◉<small>${g.locked[i] ? 'Відповідь зафіксовано' : (market ? 'Версій: ' : 'Ставок: ') + `<span data-live-count="${i}">${g.counts?.[i]}</span>`}</small></div>`).join('')}</div>`;
-    const lineup = `<table class="suspects"><caption>Досьє · 6 підозрюваних</caption>
+    const lineup = `<table id="suspects" class="suspects"><caption>Досьє · 6 підозрюваних</caption>
       <thead><tr><th>Ім’я</th>${g.labels.map((x) => `<th>${esc(x)}</th>`).join('')}</tr></thead>
-      <tbody>${g.suspects.map((s, i) => `<tr><th scope="row">${i + 1}. ${esc(s.name)}</th>${s.traits.map((x, j) => `<td><small>${esc(g.labels[j])}</small>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-    const story = `<h2>${esc(g.story)}</h2>`;
+      <tbody>${g.suspects.map((s, i) => `<tr><th scope="row">${i + 1}. ${esc(s.name)}</th>${s.traits.map((x, j) => `<td><small>${esc(g.labels[j])}</small>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>${!host && g.phase !== 'result' ? '<a class="jumpLink" href="#bidTop">↑ До лота</a>' : ''}`;
+    const story = `<h2 id="bidTop">${esc(g.story)}</h2>`;
     if (g.phase === 'result')
       return (
         panel(
@@ -55,17 +55,22 @@ export const auction = {
         ) + lineup
       );
     const header =
-      story +
+      (host
+        ? story
+        : `<details id="bidTop"><summary>Справа · ${esc(g.story)}</summary>Зіставляйте докази з досьє шістьох підозрюваних. Якщо обидві команди вгадають, виграє та, що зберегла більше монет.</details>`) +
       balances +
       (!market && g.locked.some(Boolean)
         ? '<p>Торги без суперників: від 15 монет або 0 — пас.</p>'
         : '') +
       panel(
-        `<div class="${host ? 'auctionHost' : ''}"><div><span class="kicker">Лот ${g.lot + 1} / 5 · ${market ? 'Обмін' : 'Закриті ставки'}</span><h2>${esc(g.sources[g.lot])}</h2></div>` +
+        `<div class="${host ? 'auctionHost' : 'auctionPlayer'}"><div><span class="kicker">Лот ${g.lot + 1} / 5 · ${market ? 'Обмін' : 'Закриті ставки'}</span><h2>${esc(g.sources[g.lot])}</h2></div>` +
           (sale
             ? `<p>${esc(g.names[0])}: ${sale.bids[0]} ◉ · ${esc(g.names[1])}: ${sale.bids[1]} ◉</p><b>${sale.winner === null ? 'Лот пропущено' : 'Доказ отримує команда «' + esc(g.names[sale.winner]) + '»'}</b>`
             : '') +
           timer +
+          (host
+            ? ''
+            : `<nav class="quickLinks"><a href="#suspects">Досьє</a>${g.intel.length ? `<a href="#evidence">Докази · ${g.intel.length}</a>` : ''}${market && !g.locked[t] ? '<a href="#solve">Версія</a>' : ''}</nav>`) +
           '</div>',
       );
     if (host)
@@ -85,8 +90,10 @@ export const auction = {
     const locked = g.locked[t];
     const intel = g.intel.length
       ? panel(
-          `<h3>Докази · лише ваша команда</h3>` +
+          `<h3 id="evidence">Ваші докази</h3>` +
             g.intel
+              .slice()
+              .reverse()
               .map(
                 (x) =>
                   `<div class="line"><small>${esc(g.sources[x.lot])} · ${x.original ? 'Оригінал' : x.checked ? (x.previous === x.text ? 'Підтверджено' : 'Блеф! Було: ' + esc(x.previous)) : 'Слова суперників'}</small><h3>${esc(x.text)}</h3>${market && !locked && !x.original && !x.checked ? button('verify:' + x.lot, 'Перевірити · 10 ◉', 'quiet', g.cash[t] < 10) : ''}</div>`,
@@ -108,16 +115,26 @@ export const auction = {
         header +
         panel(
           g.sent
-            ? '✓ Ставку прийнято'
+            ? '<p class="accepted" role="status">✓ Ставку прийнято. Чекаємо закриття лота.</p>'
             : form(
                 'bid',
                 amount(
-                  'Ваша ставка · 0 — пас',
+                  `Твоя ставка · доступно ${g.cash[t]} ◉`,
                   'amount',
                   0,
                   g.cash[t],
                   g.locked.some(Boolean) ? (g.cash[t] >= 15 ? 15 : 0) : 10,
-                ),
+                ) +
+                  `<div class="bidPresets">${[0, 10, 15, 25, 50]
+                    .filter(
+                      (n) =>
+                        n <= g.cash[t] &&
+                        (!g.locked.some(Boolean) || n === 0 || n >= 15),
+                    )
+                    .map((n) =>
+                      button('bidAmount:' + n, n ? String(n) : 'Пас', 'quiet'),
+                    )
+                    .join('')}</div>`,
                 'Подати ставку',
               ),
         ) +
@@ -137,7 +154,7 @@ export const auction = {
                   button(
                     'buy',
                     'Купити за ' + g.offer.price + ' ◉',
-                    'full',
+                    'primary full',
                     g.cash[t] < g.offer.price,
                   )),
         );
@@ -159,8 +176,8 @@ export const auction = {
         );
     }
     const solve = g.sent
-      ? '✓ Голос прийнято'
-      : `<p>${last ? 'Останній шанс відповісти!' : 'Можеш почекати наступного лота. Якщо версію зафіксують, команда припинить торги.'}</p>` +
+      ? '<p id="solve" class="accepted" role="status">✓ Голос прийнято</p>'
+      : `<p id="solve">${last ? 'Останній шанс відповісти!' : 'Не впевнені? Зачекайте наступного лота. Зафіксована версія завершує торги для команди.'}</p>` +
         form(
           'solve',
           field(

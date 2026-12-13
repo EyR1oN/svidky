@@ -104,7 +104,6 @@ export const chat = {
   }) {
     const live = g.phase === 'chatting';
     const roles = g.chatMode === 'roles';
-    const heading = `<span class="kicker">${roles ? 'Увійди в роль' : 'Інкогніто'}</span><h2>${esc(g.title)}</h2><div class="chatSeed"><b>Адміністратор</b>${esc(g.topic)}</div>`;
     const sequence = g.sequence ?? g.messages.length;
     const log = `<div class="chatLog ${host ? 'hostLog' : ''}" role="log" id="chatLog" data-sequence="${sequence}" data-read="${sequence}" data-turn="${g.turn}">${messageList(g, esc)}</div>`;
     const history = `<details id="historyChat"><summary>Перечитати чат · ${g.messages.length}</summary>${log}</details>`;
@@ -123,10 +122,9 @@ export const chat = {
       );
     if (g.owners)
       return panel(
-        heading +
-          (g.best
-            ? `<div class="paper"><small>🏆 РЕПЛІКА РАУНДУ · 😂 ${g.best.count}</small>${esc(g.best.text)}<small>${nick(g.owners[g.best.alias].number)}</small></div>`
-            : '') +
+        (g.best
+          ? `<div class="paper"><small>🏆 РЕПЛІКА РАУНДУ · 😂 ${g.best.count}</small>${esc(g.best.text)}<small>${nick(g.owners[g.best.alias].number)}</small></div>`
+          : '') +
           g.owners
             .map(
               (
@@ -156,8 +154,7 @@ export const chat = {
       .filter((p) => p.number !== mine)
       .map((p) => [p.number, p.nick]);
     return panel(
-      heading +
-        timer +
+      timer +
         `<h2>${roles ? 'Хто яку роль грав?' : 'Хто є хто?'}</h2><p>Відповіли: <span data-live-count="total">${g.count}</span> / ${players.length}</p>` +
         reactions(g) +
         history +
@@ -165,7 +162,7 @@ export const chat = {
           ? next('Зняти маски')
           : g.sent
             ? waiting
-            : `<p>Ти — ${esc(g.profiles[g.alias])}. ${roles ? 'Вибери роль для кожного друга.' : 'Кожне ім’я використай один раз.'} До підтвердження можна змінити 😂.</p>` +
+            : `<p>${roles ? 'Відкривай нік, читай репліки й обирай роль.' : `Ти — ${esc(g.profiles[g.alias])}. Кожне ім’я використай один раз.`} До підтвердження можна змінити 😂.</p>` +
               form(
                 'unmask',
                 g.profiles
@@ -188,5 +185,13 @@ function quotes(g, alias, esc) {
     .filter((m) => m.alias === alias);
   if (!messages.length)
     return '<small>У збереженій історії немає реплік.</small>';
-  return `<details id="quotes-${alias}"><summary>Репліки · ${messages.length}</summary>${messages.map((m) => `<div class="quote">${reaction(g, m.index, alias)}${esc(m.text)}</div>`).join('')}</details>`;
+  const lines = messages
+    .map(
+      (m) =>
+        `<div class="chatQuote">${reaction(g, m.index, alias)}${esc(m.text)}</div>`,
+    )
+    .join('');
+  if (g.chatMode === 'roles')
+    return `<div class="roleQuotes" tabindex="0" aria-label="Репліки гравця">${lines}</div>`;
+  return `<details id="quotes-${alias}"><summary>Репліки · ${messages.length}</summary>${lines}</details>`;
 }

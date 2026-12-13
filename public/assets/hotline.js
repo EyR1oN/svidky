@@ -30,7 +30,7 @@ export const hotline = {
     } = ctx;
     if (g.legacy) return classic.screen(ctx);
     const [a, b] = g.speakers;
-    const pair = `<div class="callPair"><div class="lineUser"><small>Звинувачує</small><strong>${nick(a)}</strong></div><span aria-hidden="true">📞</span><div class="lineUser answering"><small>Виправдовується</small><strong>${nick(b)}</strong></div></div>`;
+    const pair = `<div class="callPair"><div class="lineUser"><small>${mine === a ? 'Ти звинувачуєш' : 'Звинувачує'}</small><strong>${nick(a)}</strong></div><span aria-hidden="true">📞</span><div class="lineUser answering"><small>${mine === b ? 'Ти виправдовуєшся' : 'Виправдовується'}</small><strong>${nick(b)}</strong></div></div>`;
     const header = `<section class="panel callPanel ${g.phase}">${pair}${timer}</section>`;
     const proof = (g.evidence ?? [])
       .map(
@@ -57,7 +57,7 @@ export const hotline = {
               : mine === b
                 ? 'Не підказуй! Зараз інші обирають твій мотив.'
                 : g.sent
-                  ? '✓ Вибір прийнято'
+                  ? '<p class="accepted" role="status">✓ Вибір прийнято</p>'
                   : form(
                       'identify',
                       `<fieldset class="picks"><legend>Обери один варіант</legend>${g.choices.map((s, i) => `<label><input type="radio" name="pick" required value="${i}"><span>${esc(s)}</span></label>`).join('')}</fieldset>`,
@@ -80,16 +80,19 @@ export const hotline = {
       return (
         header +
         `<section class="paper phoneSecret"><small>ТИ ЗВИНУВАЧУЄШ</small><h2>${esc(g.charge)}</h2></section>` +
-        panel(
-          `${ring ? 'Дочекайся старту, потім озвуч претензію.' : 'Розпитай про мотив. Нові докази озвучуй вголос.'}${proof}`,
-        )
+        (ring
+          ? panel('Дочекайся старту. Починай з «Алло!» й озвуч претензію.')
+          : `<div role="status" class="callEvidence">${proof || '<p class="taskCue">Починай дзвінок! Перший доказ з’явиться тут через 30 секунд.</p>'}</div>
+         <p>${proof ? 'Озвуч новий доказ. ' : ''}Став запитання, щоб з’ясувати мотив.</p>`)
       );
     if (mine === b)
       return (
         header +
         `<section class="paper phoneSecret"><small>ТВІЙ МОТИВ</small><h2>${esc(g.motive)}</h2></section>` +
         panel(
-          'Звинувачення почуєш у дзвінку. Вплети мотив в історію без прямої назви. Ціль — щоб здогадалася більшість, але не всі.',
+          ring
+            ? 'Дочекайся дзвінка. Звинувачення почуєш уперше — придумай пояснення на ходу.'
+            : 'Виправдовуйся! Натякай на мотив, не називаючи його. Ціль — щоб здогадалася більшість, але не всі.',
         )
       );
     return (

@@ -27,7 +27,7 @@ export const mind = {
     } = ctx;
     if (g.legacy) return classic.screen(ctx);
     const focus = mine === g.focus;
-    const question = `<span class="kicker">У центрі уваги · ${nick(g.focus)}</span><h2>${esc(g.question)}</h2>`;
+    const question = `<span class="kicker">${focus ? 'У центрі уваги · ти' : 'У центрі уваги · ' + nick(g.focus)}</span><h2>${esc(g.question)}</h2>`;
     const progress = `<p>Відповіли: <span data-live-count="total">${g.count}</span> / ${players.length - (g.phase === 'recognize' ? 1 : 0)}</p>`;
     if (g.phase === 'compose')
       return panel(
@@ -41,7 +41,7 @@ export const mind = {
               ? waiting
               : form(
                   'imitate',
-                  `<label>${focus ? 'Це про тебе. Напиши чесно.' : `Як відповість ${nick(g.focus)}?`}<input name="text" required maxlength="140" autocomplete="off" placeholder="Без підпису"></label>`,
+                  `<label>${focus ? 'Це про тебе. Напиши чесно.' : `Напиши від імені гравця «${nick(g.focus)}».`}<textarea name="text" required maxlength="140" rows="2" autocomplete="off" placeholder="Від першої особи, без підпису"></textarea></label>`,
                   'Надіслати',
                 )),
       );
@@ -68,13 +68,16 @@ export const mind = {
                   )),
       );
     }
+    const reveal = g.authors
+      .map((n, i) => ({ n, i }))
+      .sort((a, b) => Number(b.n === g.focus) - Number(a.n === g.focus));
     return panel(
       question +
         (g.skipped
           ? '<p>Бракує оригіналу або двох підробок. Раунд без балів.</p>'
           : '<h3>Хто кого обдурив?</h3>') +
-        g.authors
-          .map((n, i) => {
+        reveal
+          .map(({ n, i }) => {
             const voters = players
               .filter((p) => g.votes[p.number] === n)
               .map((p) => nick(p.number));
