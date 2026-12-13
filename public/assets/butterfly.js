@@ -13,6 +13,7 @@ export const butterfly = {
     'На табло — початок і фінал двох історій. Вибери фальшиву подію для суперників. Перемагає більшість голосів, за нічиєї пастку обирає жереб.',
     'Порівняйте картки голосом у своєму каналі. З п’яти подій лише три пов’язують початок і фінал. Одна зайва, ще одна — пастка.',
     'Кожен вказує порядок подій. Команда отримує +2 за кожну правильно визначену позицію за голосуванням. Нічия на позиції — 0. Якщо команда обрала пастку хоча б раз, суперники отримують +1.',
+    'У підсумках ведучий може зарахувати інший логічний порядок. Якщо картку зарахували, вона не спрацьовує як пастка.',
   ],
   screen({
     g,
@@ -26,10 +27,33 @@ export const butterfly = {
     waiting,
     form,
     field,
+    button,
   }) {
     const t = players.find((p) => p.number === mine)?.team;
     if (g.solutions)
-      return `<div class="grid">${g.solutions.map((s, i) => panel(`<h2>${esc(g.names[i])}</h2><b>${esc(s.start)}</b><ol>${s.truth.map((x, k) => `<li>${esc(x)}<br><small>${s.picks[k] === x ? '✓ +2' : 'Вибір: ' + esc(s.picks[k] || '—')}</small></li>`).join('')}</ol><b>${esc(s.end)}</b><p>Пастка: ${esc(s.trap)} · ${s.picks.includes(s.trap) ? '+1 суперникам' : 'не спрацювала'}</p>`)).join('')}</div>`;
+      return `<div class="grid">${g.solutions
+        .map((s, i) => {
+          const credited =
+            s.credited ?? s.truth.map((x, k) => s.picks[k] === x);
+          const changed = (k) => credited[k] !== (s.picks[k] === s.truth[k]);
+          const edit =
+            host && s.picks.some(Boolean)
+              ? `<details class="ruling" id="review-${i}"><summary>Скоригувати результат</summary>
+          <p>Зарахуй кожну логічну ланку окремо. Зміни одразу бачать усі.</p>
+          ${s.picks
+            .map((pick, k) =>
+              pick
+                ? `<div class="line">${k + 1}. ${esc(pick)}
+          <div class="rulingActions">${button(`adjust:${i}:${k}:${!credited[k]}`, changed(k) ? 'Скасувати зміну' : credited[k] ? 'Зняти 2 бали' : 'Зарахувати +2', 'quiet')}</div></div>`
+                : '',
+            )
+            .join('')}</details>`
+              : '';
+          return panel(`<h2>${esc(g.names[i])}</h2><b>${esc(s.start)}</b>
+          <ol>${s.truth.map((x, k) => `<li>${esc(x)}<br><small>Вибір: ${esc(s.picks[k] || '—')} ${credited[k] ? '✓ +2' : '· 0'}</small>${changed(k) ? '<br><small class="gold">Рішення ведучого</small>' : ''}</li>`).join('')}</ol>
+          <b>${esc(s.end)}</b><p>Пастка: ${esc(s.trap)} · ${(s.trapHit ?? s.picks.includes(s.trap)) ? '+1 суперникам' : 'не спрацювала'}</p>${edit}`);
+        })
+        .join('')}</div>`;
     const sabotage = g.phase === 'trap',
       cards = g.phase === 'cards';
     const stories = g.stories.map(

@@ -30,7 +30,7 @@ const scenarios = {
           fullPage: true,
         });
       for (const [n, p] of traps.entries()) {
-        await p.fill('[name=text]', `Засідочка ${n}`);
+        await p.fill('[name=text]', i === 1 ? 'Засідочка 0' : `Засідочка ${n}`);
         await p.click('[data-action=plant] button');
         await p.getByText('✓ Збережено:', { exact: false }).waitFor();
       }
@@ -48,8 +48,7 @@ const scenarios = {
           assert.ok(!(await p.innerText('main')).includes('Засідочка'));
       }
       if (i === 1) {
-        const row = (p) =>
-          p.locator('.trapEntry').filter({ hasText: 'Засідочка 0' });
+        const row = (p) => p.locator('.trapEntry').first();
         await row(traps[1]).getByRole('button', { name: 'Вилучити' }).click();
         await row(miner).locator('del').waitFor();
         await h.getByText('Активні: 1 · Вилучено: 1').waitFor();
@@ -78,8 +77,18 @@ const scenarios = {
           });
       }
       await click(h, 'next');
-      await h.getByText('Засідочка 0', { exact: true }).waitFor();
+      await h.getByText('Засідочка 0', { exact: true }).first().waitFor();
       if (i === 1) {
+        assert.equal(
+          await h.getByText('Засідочка 0', { exact: true }).count(),
+          2,
+        );
+        assert.equal(
+          await h
+            .getByRole('button', { name: 'Не звучало', exact: true })
+            .count(),
+          1,
+        );
         await h.getByRole('button', { name: '✓ Прозвучало' }).click();
         await click(h, 'rule:yes');
       } else await click(h, 'rule:no');
@@ -238,6 +247,9 @@ const scenarios = {
       }
       callers.add(await h.innerText('.lineUser:not(.answering) strong'));
       operators.add(await h.innerText('.answering strong'));
+      const secrets = await Promise.all(
+        actors.map((p) => p.innerText('.phoneSecret h2')),
+      );
       await click(h, 'next');
       await h.waitForSelector('.callPanel.phone #clock');
       await click(h, 'next');
@@ -252,14 +264,29 @@ const scenarios = {
             path: `${process.env.SHOTS}/listen.png`,
             fullPage: true,
           });
-        for (const f of await p.locator('.picks').all())
-          await f.locator('input').first().check();
+        for (const f of await p.locator('.picks').all()) {
+          const labels = await f.locator('label').allTextContents();
+          const index = labels.findIndex((x) => secrets.includes(x.trim()));
+          assert.ok(index >= 0);
+          await f.locator('input').nth(index).check();
+        }
         await p.click('[data-action=identify] button');
         await p.getByText('✓ Вибір прийнято').waitFor();
       }
       await h.getByText('Відповіли: 4 з 4').waitFor();
       await click(h, 'next');
       await h.getByText('Хто кому додзвонився?').waitFor();
+      if (i === 1) {
+        await h.click('#review-0 summary');
+        await click(h, 'adjust:0::false');
+        await ps[0]
+          .getByText('бонус знято ведучим', { exact: false })
+          .waitFor();
+        await click(h, 'adjust:0::true');
+        await ps[0]
+          .getByText('бонус знято ведучим', { exact: false })
+          .waitFor({ state: 'detached' });
+      }
       if (i < ps.length) await click(h, 'next');
     }
     assert.equal(callers.size, ps.length);
@@ -398,6 +425,13 @@ const scenarios = {
       await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
     }
     await click(h, 'next');
+    await h.click('#review-0 summary');
+    const toggle = h.locator('[data-cmd^="adjust:0:0:"]');
+    await toggle.click();
+    await ps[0].getByText('Рішення ведучого').waitFor();
+    await h.getByText('Скасувати зміну').waitFor();
+    await toggle.click();
+    await ps[0].getByText('Рішення ведучого').waitFor({ state: 'detached' });
   },
   async parasite(h, ps) {
     for (const p of ps) await p.waitForSelector('.paper');

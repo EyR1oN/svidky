@@ -454,6 +454,28 @@ function answers() {
       <p>${name(1 - me.team)} · За бажанням. Бал за кожен вгаданий пункт, де суперники помилилися.</p>${group(1 - me.team)}</section>
     </div>${button('submit', 'Підтвердити відповіді', 'primary full')}</div>`;
 }
+function witnessReview(rows, team) {
+  if (!hosting) return '';
+  return `<details class="ruling" id="review-${team}"><summary>Скоригувати результат</summary>
+  <p>Обери, кому зарахувати кожен пункт. Зміни одразу бачать усі.</p>
+  ${rows
+    .map((r, i) => {
+      const choice = (value, text, disabled = false) =>
+        button(
+          `adjust:${team}:${i}:${value}`,
+          text,
+          r.points === value ? 'primary' : 'quiet',
+          disabled || r.points === value,
+        );
+      return `<div class="line"><b>${slots[i]}</b><div class="rulingActions">
+    ${choice(2, `${name(team)} +2`, !r.own)}
+    ${choice(1, `${name(1 - team)} +1`, !r.steal)}
+    ${choice(0, '0 балів')}
+    ${r.adjusted ? button(`adjust:${team}:${i}:null`, 'Скасувати зміну', 'quiet') : ''}
+    </div></div>`;
+    })
+    .join('')}</details>`;
+}
 function results() {
   return `<h2>${g.winner !== null ? 'Перемога команди «' + name(g.winner) + '»!' : 'Розгадка раунду'}</h2>
     <div class="grid">${g.rows
@@ -469,9 +491,10 @@ function results() {
           i,
         ) => `<div class="line"><small>${slots[i]}</small><br><strong>${esc(r.correct)}</strong>
     <br>${name(t)}: ${esc(r.ownTie ? 'Нічия' : r.own || '—')} ${r.points === 2 ? '✓ +2' : ''}
-    <br>Перехоплення · ${name(1 - t)}: ${esc(r.stealTie ? 'Нічия' : r.steal || '—')} ${r.points === 1 ? '✓ +1' : ''}</div>`,
+    <br>Перехоплення · ${name(1 - t)}: ${esc(r.stealTie ? 'Нічия' : r.steal || '—')} ${r.points === 1 ? '✓ +1' : ''}
+    ${r.adjusted ? '<br><small class="gold">Рішення ведучого</small>' : ''}</div>`,
       )
-      .join('')}</section>`,
+      .join('')}${witnessReview(rows, t)}</section>`,
       )
       .join('')}</div>
     ${
@@ -818,8 +841,14 @@ app.onsubmit = async (e) => {
 app.onclick = async (e) => {
   const btn = e.target.closest('[data-cmd]');
   if (!btn) return;
-  const [cmd, n] = btn.dataset.cmd.split(':');
+  const [cmd, n, slot, value] = btn.dataset.cmd.split(':');
   switch (cmd) {
+    case 'adjust':
+      return send('adjust', {
+        side: +n,
+        slot: slot === '' ? null : +slot,
+        value: JSON.parse(value),
+      });
     case 'home':
       return home();
     case 'setup':

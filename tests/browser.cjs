@@ -128,6 +128,16 @@ async function run(browser) {
   assert.equal(history.length, 1);
   assert.ok([5998, 5999].includes(history[0]));
   await shot(host, 'result');
+  const original = await pages[0].innerText('.score');
+  await host.click('#review-0 summary');
+  assert.equal(await pages[0].locator('.ruling').count(),0);
+  await host.locator('[data-cmd^="adjust:0:0:"]:enabled').first().click();
+  await pages[0].getByText('Рішення ведучого').waitFor();
+  assert.notEqual(await pages[0].innerText('.score'),original);
+  await shot(host,'correction');
+  await click(host,'adjust:0:0:null');
+  await pages[0].getByText('Рішення ведучого').waitFor({state:'detached'});
+  assert.equal(await pages[0].innerText('.score'),original);
   await click(host, 'next');
   await pages[3].waitForSelector('.paper');
   await host.click('#menu summary');

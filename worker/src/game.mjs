@@ -143,6 +143,8 @@ function switchTalk(g, team, now) {
 }
 export function migrate(g, now) {
   if (!g) return g;
+  if (g.mode === 'wordtrap' && g.phase === 'checkWords')
+    modes.wordtrap.migrate(g.session);
   if (modes[g.mode]) {
     delete g.hostSeen;
     for (const p of g.players) delete p.seen;
@@ -210,19 +212,31 @@ function tally(votes, side, slot) {
   const leaders = [...counts.keys()].filter((x) => counts.get(x) === top);
   return [leaders.length === 1 ? leaders[0] : '', leaders.length > 1];
 }
+function verdict(row) {
+  return row.own === row.correct ? 2 : row.steal === row.correct ? 1 : 0;
+}
+function updateWinner(g) {
+  const [a, b] = g.scores;
+  g.winner =
+    g.target && Math.max(a, b) >= g.target && a !== b ? (a > b ? 0 : 1) : null;
+}
+function setPoints(g, team, row, points) {
+  if (row.points) g.scores[row.points === 2 ? team : 1 - team] -= row.points;
+  if (points) g.scores[points === 2 ? team : 1 - team] += points;
+  row.points = points;
+  row.adjusted = points !== verdict(row);
+}
 function finish(g, now) {
   g.rows = g.case.sides.map(({ key }, team) =>
     key.map((correct, i) => {
       const [own, ownTie] = tally(g.votes[team], team, i);
       const [steal, stealTie] = tally(g.votes[1 - team], team, i);
-      const points = own === correct ? 2 : steal === correct ? 1 : 0;
-      if (points) g.scores[points === 2 ? team : 1 - team] += points;
-      return { correct, own, steal, points, ownTie, stealTie };
+      const row = { correct, own, steal, ownTie, stealTie };
+      setPoints(g, team, row, verdict(row));
+      return row;
     }),
   );
-  const [a, b] = g.scores;
-  g.winner =
-    g.target && Math.max(a, b) >= g.target && a !== b ? (a > b ? 0 : 1) : null;
+  updateWinner(g);
   begin(g, 'result', 0, now);
 }
 export function action(g, id, m, now) {
@@ -338,6 +352,22 @@ export function action(g, id, m, now) {
     return;
   }
   valid(host, 'Керує лише ведучий.');
+  if (m.type === 'adjust') {
+    const { side, slot, value } = m;
+    valid(
+      g.phase === 'result' &&
+        teams.includes(side) &&
+        [0, 1, 2].includes(slot) &&
+        [null, 0, 1, 2].includes(value),
+      'Перевір пункт і результат.',
+    );
+    const row = g.rows[side][slot];
+    valid(value !== 2 || row.own, 'Команда не обрала відповідь.');
+    valid(value !== 1 || row.steal, 'Немає відповіді для перехоплення.');
+    setPoints(g, side, row, value ?? verdict(row));
+    updateWinner(g);
+    return;
+  }
   if (m.type === 'lobby' && g.phase !== 'lobby') {
     g.case = null;
     g.rows = null;

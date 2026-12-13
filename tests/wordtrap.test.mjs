@@ -113,7 +113,7 @@ test('wordtrap: hidden word and traps survive edits, pause and reconnect without
   assert.equal(g.points[c], 0);
 });
 
-test('wordtrap: written stress and apostrophe style cannot hide the answer or split identical hits', () => {
+test('wordtrap: stress cannot hide the answer, each author has an independent hit', () => {
   const {
     g,
     play,
@@ -130,10 +130,20 @@ test('wordtrap: written stress and apostrophe style cannot hide the answer or sp
   next();
   play(b, 'heard', { hit: true });
   next();
-  assert.equal(see('host').groups.length, 1);
+  assert.equal(see('host').groups.length, 2);
+  assert.deepEqual(
+    see('host').groups.map((x) => x.hit),
+    [false, true],
+  );
+  play('host', 'mark', { number: a, hit: true });
+  play('host', 'mark', { number: b, hit: false });
+  assert.deepEqual(
+    see(a).groups.map((x) => x.hit),
+    [true, false],
+  );
   play('host', 'rule', { guessed: false });
   assert.equal(g.points[a], 2);
-  assert.equal(g.points[b], 2);
+  assert.equal(g.points[b], 1);
 });
 test('wordtrap: duplicate hits, skipped traps and unsuccessful guesses', () => {
   const {
@@ -145,7 +155,7 @@ test('wordtrap: duplicate hits, skipped traps and unsuccessful guesses', () => {
     miners: [c, d, e, f],
   } = room(6);
   play(c, 'plant', { text: 'Три слова' });
-  play(d, 'plant', { text: 'три слова!' });
+  play(d, 'plant', { text: 'Три слова' });
   play(e, 'plant', { text: 'інший варіант' });
   next();
   next();
@@ -157,7 +167,7 @@ test('wordtrap: duplicate hits, skipped traps and unsuccessful guesses', () => {
     [a]: 0,
     [b]: 0,
     [c]: 2,
-    [d]: 2,
+    [d]: 1,
     [e]: 1,
     [f]: 0,
   });
@@ -172,7 +182,7 @@ test('wordtrap: duplicate hits, skipped traps and unsuccessful guesses', () => {
     [a]: 0,
     [b]: 0,
     [c]: 2,
-    [d]: 2,
+    [d]: 1,
     [e]: 1,
     [f]: 0,
   });

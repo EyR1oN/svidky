@@ -68,6 +68,16 @@ function score(g, r) {
 
 export const hotline = {
   min: 3,
+  adjust(g, r, { side, value }) {
+    check(r.hits[side] * 2 > r.people.length - 2, 'За цю роль немає бонусу.');
+    r.revoked ??= [false, false];
+    if (r.revoked[side] === !value) return;
+    const id = r.speakers[side],
+      delta = value ? 1 : -1;
+    r.revoked[side] = !value;
+    r.earned[id] += delta;
+    award(g, id, delta);
+  },
   start(g, r, now) {
     if (!g.stats) g.rounds = r.people.length * g.cycles;
     r.speakers = pickSpeakers(g, r.people);
@@ -114,6 +124,7 @@ export const hotline = {
         ...data,
         reveal: r.cards,
         hits: r.hits,
+        revoked: r.revoked ?? [false, false],
         earned: r.earned,
         ownGuess: r.answers[id],
       };

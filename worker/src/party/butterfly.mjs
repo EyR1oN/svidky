@@ -68,9 +68,34 @@ const stories =
     .split('\n')
     .map((line) => line.split('|'));
 
+function evaluate(path) {
+  const credited = path.picks.map(
+    (pick, i) => path.overrides?.[i] ?? pick === path.truth[i],
+  );
+  const trapHit = path.picks.some(
+    (pick, i) => pick === path.trap && !credited[i],
+  );
+  return { credited, trapHit, score: 2 * credited.filter(Boolean).length };
+}
+
 export const butterfly = {
   min: 4,
   teams: true,
+  adjust(g, r, { side, slot, value }) {
+    const path = r.paths[side];
+    check(
+      [0, 1, 2].includes(slot) && path.picks[slot],
+      'Немає обраної картки.',
+    );
+    const before = evaluate(path);
+    path.overrides ??= {};
+    if (value === (path.picks[slot] === path.truth[slot]))
+      delete path.overrides[slot];
+    else path.overrides[slot] = value;
+    const after = evaluate(path);
+    g.scores[side] += after.score - before.score;
+    g.scores[1 - side] += Number(after.trapHit) - Number(before.trapHit);
+  },
   start(g, r, now) {
     r.paths = [0, 1].map(() => {
       const [start, a, b, c, end, noise, ...traps] = draw(
@@ -133,31 +158,29 @@ export const butterfly = {
     if (g.phase === 'cards') return phase(g, 'chain', now, 60);
     check(g.phase === 'chain');
     r.paths.forEach((path, t) => {
-      path.picks = path.truth.map((answer, i) => {
+      path.picks = path.truth.map((_, i) => {
         const votes = Object.values(path.chains).map((xs) => xs[i]);
         const count = path.deck.map((x) => votes.filter((v) => v === x).length);
         const winners = path.deck.filter(
           (_, j) => count[j] === Math.max(...count),
         );
         if (winners.length !== 1) return null;
-        const pick = winners[0];
-        if (pick === answer) g.scores[t] += 2;
-        return pick;
+        return winners[0];
       });
-      if (path.picks.includes(path.trap)) g.scores[1 - t]++;
+      const { score, trapHit } = evaluate(path);
+      g.scores[t] += score;
+      if (trapHit) g.scores[1 - t]++;
     });
     result(g);
   },
   view(g, r, id) {
     if (g.phase === 'result')
       return {
-        solutions: r.paths.map(({ start, end, truth, picks, trap }) => ({
-          start,
-          end,
-          truth,
-          picks,
-          trap,
-        })),
+        solutions: r.paths.map((path) => {
+          const { start, end, truth, picks, trap } = path;
+          const { credited, trapHit } = evaluate(path);
+          return { start, end, truth, picks, trap, credited, trapHit };
+        }),
       };
     const data = {
       stories: r.paths.map(({ start, end }) => ({ start, end })),

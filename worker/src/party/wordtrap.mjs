@@ -18,17 +18,12 @@ function key(text) {
 }
 
 function review(g, r, now) {
-  // Group identical entries only after the dialogue. Nobody can infer
-  // another player's trap by trying to submit the same one.
-  const groups = new Map();
-  for (const [id, text] of Object.entries(r.traps)) {
-    const normalized = key(text);
-    const group = groups.get(normalized) ?? { text, authors: [], hit: false };
-    group.authors.push(Number(id));
-    group.hit ||= !!r.reports[id];
-    groups.set(normalized, group);
-  }
-  r.groups = [...groups.values()];
+  // Keep the existing wire format, but each mark belongs to one player.
+  r.groups = Object.entries(r.traps).map(([id, text]) => ({
+    text,
+    authors: [Number(id)],
+    hit: !!r.reports[id],
+  }));
   phase(g, 'checkWords', now);
 }
 
@@ -51,6 +46,17 @@ function settle(g, r, guessed) {
 
 export const wordtrap = {
   min: 3,
+  migrate(r) {
+    // Preserve a ruling already shown in an open review, then let the host
+    // correct each entry separately. Never rewrite completed scores.
+    r.groups = r.groups.flatMap(({ authors, hit }) =>
+      authors.map((id) => ({
+        text: r.traps[id],
+        authors: [id],
+        hit,
+      })),
+    );
+  },
   start(g, r, now) {
     if (!g.stats) g.rounds = r.people.length * g.cycles;
     r.speakers = pickSpeakers(g, r.people);

@@ -59,6 +59,17 @@ function ready(g, people) {
 }
 export function partyAction(g, p, m, now) {
   const game = modes[g.mode];
+  if (m.type === 'adjust') {
+    check(
+      !p &&
+        g.phase === 'result' &&
+        game.adjust &&
+        [0, 1].includes(m.side) &&
+        typeof m.value === 'boolean',
+      'Змінити підсумок може лише ведучий після раунду.',
+    );
+    return game.adjust(g, g.session, m);
+  }
   if (m.type === 'lobby' && !p) {
     g.round = 0;
     g.points = {};
