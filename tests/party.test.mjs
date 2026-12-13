@@ -50,7 +50,8 @@ test('mind: eight people each take the lead exactly once per circle', () => {
   for (let i = 0; i < 8; i++) {
     const id = see('host').focus;
     focus.add(id);
-    play(id, 'predict', { pick: '1', forecast: '2' });
+    for (let n = 1; n <= 8; n++) play(n, 'imitate', { text: 'Приклад ' + n });
+    next();
     next();
     if (i < 7) next();
   }
@@ -135,21 +136,23 @@ test('auction: hidden bids, paid bluff, verification, early lock and balance tie
   next();
   assert.deepEqual(see(1).cash, [100, 100]);
 });
-test('mind: hidden choices, tied forecasts, rotating focus and mutual stats', () => {
+test('mind: hidden authors, rotating focus and mutual stats', () => {
   const { g, see, play, next } = room('mind', 3);
   const focus = see(1).focus;
   const [a, b] = [1, 2, 3].filter((n) => n !== focus);
   assert.throws(() => play(focus, 'predict', { pick: '0' }));
-  play(focus, 'predict', { pick: '0', forecast: '1' });
+  play(focus, 'imitate', { text: 'оригінал' });
   assert.ok(!see('host').answers && !see(a).stats);
-  play(a, 'predict', { pick: '0' });
-  play(b, 'predict', { pick: '1' });
-  assert.throws(() => play(a, 'predict', { pick: '1' }));
+  play(a, 'imitate', { text: 'копія А' });
+  play(b, 'imitate', { text: 'копія Б' });
+  assert.throws(() => play(a, 'imitate', { text: 'заміна' }));
   const first = see(1).question;
   next();
+  play(a, 'recognize', { pick: String(see(focus).own) });
+  play(b, 'recognize', { pick: String(see(a).own) });
+  next();
   assert.equal(g.points[focus], 1);
-  assert.equal(see(a).forecastPoints, 1);
-  assert.equal(g.points[a], 2);
+  assert.equal(g.points[a], 3);
   assert.equal(see(a).stats[focus].readers[a].hits, 1);
   assert.equal(see(b).stats[focus].readers[b].hits, 0);
   next();

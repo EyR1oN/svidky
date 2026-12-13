@@ -148,6 +148,110 @@ main {
 .score:has(+ section) {
   margin-bottom: 16px;
 }
+.twinGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+.twinRow,
+.twinFocus {
+  background: var(--card);
+  border-radius: 14px;
+  padding: 14px 18px;
+  overflow-wrap: anywhere;
+}
+.twinFocus,
+.twinRow.speaking {
+  background: #352f28;
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+.twinRow strong,
+.twinFocus small {
+  color: var(--gold);
+}
+.twinText {
+  display: block;
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+  margin: 5px 0;
+}
+.twinFocus .twinText {
+  font-size: clamp(22px, 3vw, 36px);
+  font-weight: 750;
+}
+.twinBallot {
+  min-inline-size: 0;
+}
+#chatJump:not([hidden]) {
+  display: block;
+  margin: 4px auto;
+  color: var(--gold);
+}
+.chatGuess {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.chatGuess details {
+  margin: 6px 0;
+}
+.chatGuess p {
+  margin: 6px 0;
+}
+.chatTop,
+.chatMeters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.chatTop h2 {
+  margin: 0 0 8px;
+}
+.chatTop > .spread {
+  flex-shrink: 0;
+}
+.chatMeters #likeCount {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.chatMeters #pastLikes:empty {
+  display: none;
+}
+.chatMeters:has(#pastLikes:not(:empty)) {
+  flex-wrap: wrap;
+}
+@media (max-width: 740px) {
+  .chatTop {
+    flex-wrap: wrap;
+  }
+  .chatTop > div:first-child {
+    flex: 1 1 130px;
+  }
+  .chatTop h2 {
+    font-size: 1.1rem;
+  }
+  .chatTop .clock {
+    font-size: 1.5rem;
+  }
+  .chatTop ~ .chatSeed,
+  .chatTop ~ .chatIdentity {
+    font-size: 0.9rem;
+    padding: 8px 10px;
+    margin: 4px 0;
+  }
+  .chatTop ~ .chatSeed b {
+    display: inline;
+    margin-right: 6px;
+  }
+  .chatMeters small {
+    font-size: 0.76rem;
+  }
+  .chatTop ~ .chatLog {
+    height: clamp(200px, calc(100dvh - 510px), 52dvh);
+  }
+}
 .chatSeed,
 .chatIdentity,
 .bubble {
@@ -171,6 +275,7 @@ main {
 }
 .bubble {
   width: fit-content;
+  overflow-wrap: anywhere;
   max-width: 90%;
   border-bottom-left-radius: 2px;
 }
@@ -184,6 +289,42 @@ main {
   overflow: auto;
   margin: 10px 0;
   overscroll-behavior: contain;
+}
+.roleGuess:has(input:checked) > summary::after {
+  content: ' ✓ Обрано';
+  color: var(--a);
+}
+.roleGuess > summary {
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+.chatLog.hostLog {
+  height: clamp(330px, 52dvh, 720px);
+  font-size: 1.15rem;
+}
+.hostLog .bubble b {
+  font-size: 1rem;
+}
+.bubble,
+.quote {
+  display: flow-root;
+}
+.quote {
+  margin: 8px 0;
+}
+button.laugh {
+  float: right;
+  margin-left: 10px;
+  padding: 4px 8px;
+  min-height: 42px;
+  min-width: 42px;
+}
+button.laugh[aria-pressed='true'] {
+  border-color: var(--gold);
+  background: #604723;
+}
+button.laugh[aria-pressed='true']::before {
+  content: '✓ ';
 }
 .chatLog:empty:before {
   content: 'Тут з’являться ваші повідомлення';

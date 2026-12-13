@@ -2,6 +2,7 @@ import { catalog, draw, rules, shuffle } from './cases.mjs';
 import { modes, partyAction, partyView, teamMode } from './party/index.mjs';
 import { settings } from './party/exchange-rules.mjs';
 import { remember } from './party/common.mjs';
+import { releaseEvidence } from './party/hotline.mjs';
 
 const teams = [0, 1];
 const grace = 300000;
@@ -53,8 +54,16 @@ export function create(config, host, now) {
     names.every(Boolean) && names[0].toLowerCase() !== names[1].toLowerCase(),
     'Вкажи дві різні назви команд.',
   );
+  const { chatMode = 'incognito', minutes = 3 } = config;
+  if (mode === 'chat')
+    valid(
+      ['incognito', 'roles'].includes(chatMode) && [3, 5, 7].includes(minutes),
+      'Перевір режим і тривалість чату.',
+    );
   return {
     mode,
+    edition: 2,
+    ...(mode === 'chat' ? { chatMode, minutes } : {}),
     rounds,
     ...(byCycles ? { cycles } : {}),
     ...(mode === 'exchange' ? settings(config) : {}),
@@ -110,6 +119,7 @@ export function disconnect(g, id, now) {
   }
 }
 export function expire(g, now) {
+  releaseEvidence(g, now);
   for (const p of g.players.filter((p) => !p.online && p.until <= now))
     removePlayer(g, p);
   finishIfReady(g, now);
@@ -155,6 +165,26 @@ function switchTalk(g, team, now) {
 }
 export function migrate(g, now) {
   if (!g) return g;
+  if (!g.edition) {
+    g.edition = 2;
+    if (g.session && ['mind', 'hotline'].includes(g.mode)) g.legacy = true;
+    if (g.mode === 'chat') {
+      g.chatMode = 'incognito';
+      g.minutes = 3;
+      if (g.session) g.session.likes ??= {};
+      if (g.phase === 'result') {
+        for (const owner of g.session.owners) {
+          const bonus = owner.hidden ? 2 : 0;
+          Object.assign(owner, {
+            active: true,
+            laughs: 0,
+            performance: bonus,
+            earned: owner.correct + (owner.revoked ? 0 : bonus),
+          });
+        }
+      }
+    }
+  }
   if (g.mode === 'wordtrap' && g.phase === 'checkWords')
     modes.wordtrap.migrate(g.session);
   if (modes[g.mode]) {
@@ -473,6 +503,9 @@ export function view(g, id, now) {
   const { names, level, target, phase, turn, round, scores, timer } = g;
   const state = {
     mode: g.mode || 'witness',
+    legacy: g.legacy,
+    chatMode: g.chatMode,
+    minutes: g.minutes,
     variant: g.variant,
     modifier: g.modifier,
     rounds: g.rounds,

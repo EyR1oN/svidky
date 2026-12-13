@@ -65,8 +65,12 @@ const rounds = {
     for (const id of players) send(id, 'chain', { a: '2', b: '1', c: '4' });
     advance();
   },
-  mind({ advance, send }) {
-    for (const id of players) send(id, 'predict', { pick: '2', forecast: '2' });
+  mind({ advance, send, see }) {
+    for (const id of players) send(id, 'imitate', { text: `Відповідь ${id}` });
+    advance();
+    for (const id of players)
+      if (id !== see().focus)
+        send(id, 'recognize', { pick: see(id).own === 0 ? '1' : '0' });
     advance();
   },
   auction({ advance, send }) {
@@ -86,11 +90,7 @@ const rounds = {
     advance();
     advance();
     for (const id of players)
-      send(
-        id,
-        'identify',
-        Object.fromEntries(Object.keys(see(id).choices).map((k) => [k, '1'])),
-      );
+      if (id !== see().speakers[1]) send(id, 'identify', { pick: '1' });
     advance();
   },
   chat({ advance, send, see }) {

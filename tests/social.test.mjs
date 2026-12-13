@@ -31,21 +31,27 @@ test('social decks: no reused openings, question pairs or topics before exhausti
       return read(r);
     });
   };
-  assert.equal(new Set(personas).size, 90);
-  assert.equal(rooms.length, 30);
-  const chats = collect('chat', 150, (r) => {
+  assert.equal(new Set(personas).size, 300);
+  assert.equal(rooms.length, 50);
+  const chats = collect('chat', 500, (r) => {
     assert.equal(new Set(r.owners.map((o) => o.persona)).size, 16);
     assert.equal(new Set(r.profiles).size, 16);
     return r.topic;
   });
-  assert.equal(new Set(chats).size, 150);
-  assert.equal(new Set(pairs.flatMap((p) => p.questions)).size, 320);
-  const twins = collect('twin', 160, (r) => {
+  assert.equal(new Set(chats).size, 500);
+  assert.equal(new Set(pairs.flatMap((p) => p.questions)).size, 1000);
+  const twins = collect('twin', 500, (r) => {
     assert.equal(new Set(r.options).size, 4);
     assert.ok(r.options.includes(r.main) && !r.options.includes(r.other));
+    const { pool } = pairs.find((pair) => pair.questions.includes(r.main));
+    assert.ok(pool.length >= 4 && pool.length <= 5);
+    assert.equal(
+      pool.filter((pair) => pair.some((q) => r.options.includes(q))).length,
+      3,
+    );
     return [r.main, r.other].sort().join('|');
   });
-  assert.equal(new Set(twins).size, 160);
+  assert.equal(new Set(twins).size, 500);
   assert.equal(new Set(collect('debate', 200, (r) => r.topic)).size, 200);
 });
 
@@ -123,6 +129,13 @@ test('twin: blind questions, delayed reveal, vote tie and bonus', () => {
     play(n, 'respond', { text: see(n).numeric ? String(n) : `слово ${n}` });
   assert.ok(!see('host').texts);
   next();
+  const order = see('host').order;
+  assert.deepEqual([...order].sort(), ids);
+  assert.deepEqual(see(a).order, order);
+  assert.throws(() => play(a, 'speaker', { index: 1 }));
+  play('host', 'speaker', { index: 1 });
+  assert.equal(see(b).speaking, order[1]);
+  assert.throws(() => play('host', 'speaker', { index: 4 }));
   assert.equal(see(odd).texts[a], see(a).numeric ? String(a) : `слово ${a}`);
   assert.ok(!JSON.stringify(see(odd)).includes(main));
   next();
@@ -176,6 +189,8 @@ test('chat: anonymous profiles survive reconnect, messages are bounded and scori
     { alias: map[0], text: '<b>Привіт</b>' },
   ]);
   assert.throws(() => play(1, 'say', { text: 'spam' }));
+  assert.throws(() => play(1, 'slow', { enabled: true }));
+  assert.throws(() => play('host', 'slow', { enabled: true }));
   disconnect(g, '1', 200);
   play(1, 'resume');
   assert.equal(see(1).alias, map[0]);

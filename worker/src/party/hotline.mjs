@@ -1,161 +1,141 @@
 import {
-  shuffle,
-  check,
-  phase,
-  result,
   award,
+  check,
+  draw,
+  performance,
+  phase,
   pickSpeakers,
-  record,
-  freshDeck,
+  result,
+  shuffle,
 } from './common.mjs';
-import { themes } from './hotline-cards.mjs';
+import { cases, motives } from './explain-cards.mjs';
 
-const sides = ['caller', 'operator'];
-const keys = (list) => [...list.keys()];
-
-// Each block covers every theme on both ends, with no self-matches.
-// Store indices in the room, not hundreds of cards in every snapshot.
-function refill(g) {
-  const decks = sides.map((side) => {
-    const history = g.recent?.[side] ?? [];
-    return themes.map((group, k) =>
-      freshDeck(
-        group,
-        history.filter((i) => Math.floor(i / group.length) === k),
-        (i) => k * group.length + i,
-      ),
-    );
-  });
-  const calls = [];
-  for (let row = 0; row < themes[0].length; row++) {
-    const groups = shuffle(keys(themes));
-    for (const [i, left] of groups.entries()) {
-      const right = groups[(i + 1) % groups.length];
-      calls.push([
-        [left, decks[0][left].pop()],
-        [right, decks[1][right].pop()],
-      ]);
-    }
-  }
-  // The room pops from the end; play the freshest block first.
-  return calls.reverse();
+// Use the room alarm, not a client timer. Adding time extends the call
+// without moving the evidence already due at 30 and 60 seconds.
+export function evidenceAt(g) {
+  const r = g.session;
+  if (
+    g.mode !== 'hotline' ||
+    g.phase !== 'phone' ||
+    !g.timer?.end ||
+    !(r?.opened < 2)
+  )
+    return Infinity;
+  return g.timer.end - r.duration + 30000 * (r.opened + 1);
 }
-
-function ballot(side, [group, index]) {
-  const near = shuffle(keys(themes[group]).filter((i) => i !== index)).slice(
-    0,
-    5,
-  );
-  return shuffle([
-    themes[group][index][side].text,
-    ...near.map((i) => themes[group][i][side].text),
-  ]);
+export function releaseEvidence(g, now) {
+  while (evidenceAt(g) <= now) g.session.opened++;
 }
-
-function score(g, r) {
-  r.listenerVotes = r.people.filter(
-    (p) => !r.speakers.includes(p.number) && r.answers[p.number],
-  ).length;
-  r.earned = {};
-  r.hits = [0, 0];
-  for (const p of r.people) {
-    const part = r.speakers.indexOf(p.number);
-    let earned = 0;
-    for (const [i, key] of sides.entries()) {
-      if (i === part || r.answers[p.number]?.[key] !== r.cards[key].text)
-        continue;
-      if (part === -1) r.hits[i]++;
-      earned += part === -1 ? 1 : 2;
-    }
-    r.earned[p.number] = earned;
-  }
-  r.speakers.forEach((id, i) => {
-    if (r.hits[i] * 2 > r.listenerVotes) r.earned[id]++;
-  });
-  for (const p of r.people) award(g, p.number, r.earned[p.number]);
-  result(g);
-}
-
 export const hotline = {
   min: 3,
-  adjust(g, r, { side, value }) {
-    check(
-      r.hits[side] * 2 > (r.listenerVotes ?? r.people.length - 2),
-      'За цю роль немає бонусу.',
-    );
-    r.revoked ??= [false, false];
-    if (r.revoked[side] === !value) return;
-    const id = r.speakers[side],
-      delta = value ? 1 : -1;
-    r.revoked[side] = !value;
-    r.earned[id] += delta;
-    award(g, id, delta);
-  },
   start(g, r, now) {
     if (!g.stats) g.rounds = r.people.length * g.cycles;
     r.speakers = pickSpeakers(g, r.people);
-    if (!g.bags.calls?.length) g.bags.calls = refill(g);
-    const pair = g.bags.calls.pop();
-    r.cards = {};
-    r.options = {};
-    r.answers = {};
-    sides.forEach((key, i) => {
-      const [group, index] = pair[i];
-      record(g, key, group * themes[group].length + index);
-      r.cards[key] = themes[group][index][key];
-      r.options[key] = ballot(key, pair[i]);
+    const story = draw(
+      g,
+      'accusations',
+      cases,
+      (s) => !g.lastScenes?.includes(s.scene),
+    );
+    g.lastScenes = [...(g.lastScenes || []), story.scene].slice(-12);
+    const motive = draw(g, 'motives', motives);
+    const options = shuffle([
+      motive,
+      ...shuffle(motives.filter((x) => x !== motive)).slice(0, 5),
+    ]);
+    Object.assign(r, {
+      charge: story.charge,
+      proof: story.proof,
+      motive,
+      options,
+      answers: {},
+      opened: 0,
+      duration: 90000,
     });
     phase(g, 'ring', now);
   },
   act(g, r, id, m, now) {
+    const [caller, defender] = r.speakers;
     if (id) {
-      check(g.phase === 'identify' && m.type === 'identify' && !r.answers[id]);
-      const answer = {};
-      for (const [i, key] of sides.entries()) {
-        if (r.speakers[i] === id) {
-          check(!Object.hasOwn(m, key));
-          continue;
-        }
-        check(
-          typeof m[key] === 'string' && /^[0-5]$/.test(m[key]),
-          'Обери відповідь для кожної невідомої ролі.',
-        );
-        answer[key] = r.options[key][+m[key]];
-      }
-      r.answers[id] = answer;
+      check(
+        g.phase === 'identify' &&
+          m.type === 'identify' &&
+          id !== defender &&
+          !Object.hasOwn(r.answers, id),
+      );
+      check(
+        typeof m.pick === 'string' && /^[0-5]$/.test(m.pick),
+        'Обери мотив.',
+      );
+      r.answers[id] = r.options[m.pick];
+      return;
+    }
+    if (m.type === 'evidence') {
+      check(
+        g.phase === 'phone' && m.index === r.opened && r.opened < 2,
+        'Доказ уже відкрито.',
+      );
+      r.opened++;
       return;
     }
     check(m.type === 'next');
-    if (g.phase === 'ring') return phase(g, 'phone', now, 60);
+    if (g.phase === 'ring') return phase(g, 'phone', now, 90);
     if (g.phase === 'phone') return phase(g, 'identify', now, 45);
     check(g.phase === 'identify');
-    score(g, r);
+    const guesses = Object.values(r.answers);
+    r.hits = guesses.filter((x) => x === r.motive).length;
+    r.bonus = performance(r.hits, guesses.length);
+    r.earned = {};
+    for (const { number: n } of r.people) {
+      const points =
+        n === defender
+          ? r.bonus
+          : r.answers[n] === r.motive
+            ? n === caller
+              ? 2
+              : 1
+            : 0;
+      r.earned[n] = points;
+      award(g, n, points);
+    }
+    result(g);
+  },
+  adjust(g, r, { side, value }) {
+    check(side === 1 && r.bonus, 'Немає бонусу за виправдання.');
+    if (!!r.revoked === !value) return;
+    r.revoked = !value;
+    const id = r.speakers[1];
+    r.earned[id] = value ? r.bonus : 0;
+    award(g, id, value ? r.bonus : -r.bonus);
   },
   view(g, r, id) {
-    const data = { speakers: r.speakers };
+    const [caller, defender] = r.speakers;
+    const data = {
+      speakers: r.speakers,
+      opened: r.opened,
+      count: Object.keys(r.answers).length,
+    };
     if (g.phase === 'result')
       return {
         ...data,
-        reveal: r.cards,
+        charge: r.charge,
+        motive: r.motive,
+        evidence: r.proof.slice(0, r.opened),
         hits: r.hits,
-        listenerVotes: r.listenerVotes,
-        revoked: r.revoked ?? [false, false],
+        bonus: r.bonus,
+        revoked: r.revoked,
         earned: r.earned,
-        ownGuess: r.answers[id],
+        guess: r.answers[id],
       };
-    const part = r.speakers.indexOf(id);
-    if (part !== -1) data.secret = r.cards[sides[part]];
-    if (g.phase === 'identify') {
-      data.count = Object.keys(r.answers).length;
-      if (r.people.some((p) => p.number === id)) {
-        data.sent = !!r.answers[id];
-        if (!data.sent)
-          data.choices = Object.fromEntries(
-            sides.flatMap((key, i) =>
-              i === part ? [] : [[key, r.options[key]]],
-            ),
-          );
-      }
+    if (id === caller)
+      Object.assign(data, {
+        charge: r.charge,
+        evidence: r.proof.slice(0, r.opened),
+      });
+    if (id === defender) data.motive = r.motive;
+    if (g.phase === 'identify' && id && id !== defender) {
+      data.sent = !!r.answers[id];
+      if (!data.sent) data.choices = r.options;
     }
     return data;
   },

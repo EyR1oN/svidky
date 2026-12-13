@@ -1,4 +1,5 @@
 import { action, create, disconnect, expire, migrate, view } from './game.mjs';
+import { evidenceAt } from './party/hotline.mjs';
 
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const code = () =>
@@ -73,6 +74,7 @@ export class GameRoom {
     this.ctx.storage.setAlarm(
       Math.min(
         g.expires,
+        evidenceAt(g),
         g.hostAway || Infinity,
         ...g.players.map((p) => p.until || Infinity),
       ),
@@ -119,10 +121,12 @@ export class GameRoom {
     const g = this.game,
       now = Date.now();
     const before = g?.players.length;
+    const evidence = g?.session?.opened;
     if (!g || expire(g, now)) return this.close();
     // Expiry can complete a vote before this message is validated. A stale
     // command or a spectator handshake must not leave that change unpublished.
-    if (before !== g.players.length) this.broadcast();
+    if (before !== g.players.length || evidence !== g.session?.opened)
+      this.broadcast();
     // Auth and join may include all 6,000 played IDs (28,891 characters).
     const invalid = () => {
       if (a?.id) {
@@ -163,6 +167,11 @@ export class GameRoom {
       return send(s, { error: e.message });
     }
     if (m.type === 'leave') end(s, 'left');
+    if (m.type === 'react' && g.mode === 'chat') {
+      // Only the voter sees this change. Avoid resending the entire log to everyone.
+      this.persist();
+      return send(s, view(g, a.id, now));
+    }
     this.broadcast();
   }
   webSocketClose(s, code, reason) {

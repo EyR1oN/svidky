@@ -144,6 +144,11 @@ export function standings(g) {
 export function award(g, number, value) {
   g.points[number] = (g.points[number] || 0) + value;
 }
+// A split audience is ideal. With just two judges, a split is one of two.
+export function performance(hits, total) {
+  if (!hits) return 0;
+  return hits < total && (hits * 2 > total || total === 2) ? 4 : 1;
+}
 export function writing(value, max) {
   check(typeof value === 'string', 'Введи текст.');
   const text = value

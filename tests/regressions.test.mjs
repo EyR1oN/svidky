@@ -198,13 +198,15 @@ test('mind: historical reader names survive leaving and the focus rotates across
   next();
   const focus = see('host').focus;
   const reader = focus === 1 ? 2 : 1;
-  play(focus, 'predict', { pick: '0', forecast: '0' });
-  play(reader, 'predict', { pick: '0' });
+  for (const p of g.players) play(p.id, 'imitate', { text: p.nick });
+  next();
+  play(reader, 'recognize', { pick: String(see(focus).own) });
   next();
   play(reader, 'leave');
   next();
   const second = see('host').focus;
-  play(second, 'predict', { pick: '1', forecast: '2' });
+  for (const p of g.players) play(p.id, 'imitate', { text: p.nick });
+  next();
   next();
   assert.equal(see('host').stats[focus].readers[reader].nick, `Друг ${reader}`);
   for (const [n, s] of Object.entries(g.stats)) if (s.readers) s.turns = 1;

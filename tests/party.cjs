@@ -184,7 +184,13 @@ const scenarios = {
       await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
     }
     await click(h, 'next');
-    await h.getByText(numeric ? '103' : 'Моя відповідь 3').waitFor();
+    await h
+      .locator('.twinGrid')
+      .getByText(numeric ? '103' : 'Моя відповідь 3')
+      .waitFor();
+    const second = await h.locator('.twinRow .twinText').nth(1).innerText();
+    await click(h, 'speaker:1');
+    await ps[0].locator('.twinFocus .twinText').getByText(second).waitFor();
     await click(h, 'next');
     for (const p of ps) {
       await p.locator('[name=pick]').first().check();
@@ -202,6 +208,27 @@ const scenarios = {
     await odd.click('[data-action=bonus] button');
     await h.getByText('✓ Вибір зафіксовано').waitFor();
     await click(h, 'next');
+  },
+  async roles(h, ps) {
+    await h.getByText('Увійди в роль', { exact: true }).waitFor();
+    await ps[0].fill('#sayText', 'Може комусь потрібен сир?');
+    await ps[0].press('#sayText', 'Enter');
+    await h.getByText('Гравець 1', { exact: false }).first().waitFor();
+    await click(h, 'next');
+    for (const p of ps) {
+      await p.waitForSelector('[data-action=unmask]');
+      const lists = await p.locator('.chatGuess fieldset').all();
+      assert.equal(lists.length, 3);
+      for (const list of lists) {
+        await list.locator('..').locator(':scope > summary').click();
+        assert.equal(await list.locator('input').count(), 5);
+        await list.locator('input').first().check();
+      }
+      await p.click('[data-action=unmask] button.primary');
+      await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+    }
+    await click(h, 'next');
+    await h.getByText('замало повідомлень', { exact: false }).first().waitFor();
   },
   async chat(h, ps) {
     const [a, b] = ps;
@@ -225,9 +252,33 @@ const scenarios = {
     const alias = await a.innerText('.chatIdentity');
     await a.reload();
     assert.equal(await a.innerText('.chatIdentity'), alias);
+    await click(b, 'react:0');
+    await b.waitForSelector('.laugh[aria-pressed=true]');
+    assert.equal(await h.locator('.laugh').count(), 0);
+    await ps[2].fill('#sayText', 'Репліка '.repeat(29));
+    await ps[2].press('#sayText', 'Enter');
+    await b.locator('.bubble').nth(2).waitFor();
+    await b.locator('#chatLog').evaluate((el) => {
+      el.style.height = '115px';
+      el.scrollTop = 0;
+    });
+    await ps[3].fill('#sayText', 'Остання репліка');
+    await ps[3].press('#sayText', 'Enter');
+    await b.getByText('Нові повідомлення: 1').waitFor();
+    assert.equal(await b.locator('#chatLog').evaluate((el) => el.scrollTop), 0);
+    await click(b, 'latest');
+    await b.waitForSelector('#chatJump', { state: 'hidden' });
     await click(h, 'next');
     for (const p of ps) {
       await p.waitForSelector('[data-action=unmask]');
+      assert.equal(await p.locator('.chatGuess details').count(), 3);
+      await p.click('#historyChat summary');
+      await p.getByText('Остання репліка', { exact: false }).first().waitFor();
+      if (p === b) {
+        await p.click('#chatLog [data-cmd="react:0"]');
+        await p.getByText('Обрано: 0/3', { exact: false }).waitFor();
+      }
+      await p.click('#historyChat summary');
       for (const [i, s] of (await p.locator('select').all()).entries()) {
         await s.selectOption({ index: i + 1 });
         if (i === 0)
@@ -238,7 +289,7 @@ const scenarios = {
               .evaluate((el) => el.options[1].matches(':disabled')),
           );
       }
-      await p.click('[data-action=unmask] button');
+      await p.click('[data-action=unmask] button.primary');
       await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
     }
     await click(h, 'next');
@@ -248,9 +299,7 @@ const scenarios = {
     const callers = new Set(),
       operators = new Set();
     for (let i = 1; i <= ps.length; i++) {
-      await h
-        .getByText(`Дзвінок ${i} / ${ps.length}`, { exact: true })
-        .waitFor();
+      await h.getByText(`Раунд ${i} / ${ps.length}`, { exact: true }).waitFor();
       for (const p of ps) await p.waitForSelector('.callPanel.ring');
       assert.equal(await h.locator('.phoneSecret').count(), 0);
       const actors = [];
@@ -274,13 +323,24 @@ const scenarios = {
       );
       await click(h, 'next');
       await h.waitForSelector('.callPanel.phone #clock');
+      const accuser =
+        actors[
+          (await actors[0].innerText('.phoneSecret')).includes('ЗВИНУВАЧУЄШ')
+            ? 0
+            : 1
+        ];
+      const defender = actors.find((p) => p !== accuser);
+      await click(h, 'evidence:0');
+      await accuser.getByText('Доказ 1', { exact: true }).waitFor();
+      assert.equal(
+        await defender.getByText('Доказ 1', { exact: true }).count(),
+        0,
+      );
       await click(h, 'next');
       for (const p of ps) {
+        if (p === defender) continue;
         await p.waitForSelector('[data-action=identify]');
-        assert.equal(
-          await p.locator('.picks').count(),
-          actors.includes(p) ? 1 : 2,
-        );
+        assert.equal(await p.locator('.picks input').count(), 6);
         if (i === 1 && !actors.includes(p) && process.env.SHOTS)
           await p.screenshot({
             path: `${process.env.SHOTS}/listen.png`,
@@ -295,16 +355,16 @@ const scenarios = {
         await p.click('[data-action=identify] button');
         await p.getByText('✓ Вибір прийнято').waitFor();
       }
-      await h.getByText('Відповіли: 4 з 4').waitFor();
+      await h.getByText('Відповіли: 3 з 3').waitFor();
       await click(h, 'next');
-      await h.getByText('Хто кому додзвонився?').waitFor();
+      await h.getByText('Справжній мотив').waitFor();
       if (i === 1) {
-        await h.click('#review-0 summary');
-        await click(h, 'adjust:0::false');
+        await h.click('#review-1 summary');
+        await click(h, 'adjust:1::false');
         await ps[0]
           .getByText('бонус знято ведучим', { exact: false })
           .waitFor();
-        await click(h, 'adjust:0::true');
+        await click(h, 'adjust:1::true');
         await ps[0]
           .getByText('бонус знято ведучим', { exact: false })
           .waitFor({ state: 'detached' });
@@ -402,20 +462,27 @@ const scenarios = {
     await click(h, 'next');
   },
   async mind(h, ps) {
-    await h
-      .getByText('На добу я стаю невидимкою. Куди піду?', { exact: false })
-      .waitFor();
-    for (const p of ps) {
-      await p.waitForSelector('[name=pick]');
-      if (await p.locator('[name=forecast]').count())
-        await p.check('[name=forecast][value="0"]');
-      await p.check('[name=pick][value="0"]');
-      await p.click('[data-action=predict] button');
+    await h.getByText('Я виграю мільйон.', { exact: false }).waitFor();
+    let focus;
+    for (const [i, p] of ps.entries()) {
+      await p.waitForSelector('[data-action=imitate]');
+      if ((await p.innerText('main')).includes('Це про тебе')) focus = p;
+      await p.fill('[name=text]', `Сир ${i}`);
+      await p.click('[data-action=imitate] button');
+      await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+    }
+    assert.ok(focus);
+    assert.ok(!(await h.innerText('main')).includes('Сир 0'));
+    await click(h, 'next');
+    for (const p of ps.filter((p) => p !== focus)) {
+      await p.waitForSelector('[data-action=recognize]');
+      assert.equal(await p.locator('[name=pick]:disabled').count(), 1);
+      await p.locator('[name=pick]:enabled').first().check();
+      await p.click('[data-action=recognize] button');
       await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
     }
     await click(h, 'next');
-    await h.getByText('Як добре ви знаєте друзів?').waitFor();
-    assert.equal(await h.locator('meter').first().getAttribute('value'), '3');
+    await h.getByText('ОРИГІНАЛ', { exact: false }).waitFor();
   },
   async butterfly(h, ps) {
     const held = await ps[1].waitForSelector('[name=pick]');
@@ -509,13 +576,30 @@ async function run(browser, mode) {
   if (mode === 'mind')
     await h.evaluate(() =>
       localStorage.setItem(
-        'sv2:decks:mind',
+        'sv2:decks:v2:mind',
         JSON.stringify({
-          prompts: Array.from({ length: 519 }, (_, i) => i + 1),
+          imitations: Array.from({ length: 499 }, (_, i) => i + 1),
         }),
       ),
     );
-  await click(h, 'setup:' + (mode === 'funds' ? 'exchange' : mode));
+  await click(
+    h,
+    'setup:' +
+      (mode === 'funds' ? 'exchange' : mode === 'roles' ? 'chat' : mode),
+  );
+  if (mode === 'roles') {
+    await h.selectOption('[name=chatMode]', 'roles');
+    await h.selectOption('[name=minutes]', '7');
+  }
+  if (mode === 'twin') {
+    assert.equal(await h.locator('summary').getByText('Як грати').count(), 0);
+    await h.click('#help');
+    await h
+      .getByRole('heading', { name: 'Двійник', exact: true })
+      .last()
+      .waitFor();
+    await h.keyboard.press('Escape');
+  }
   if (mode === 'funds') {
     await h.selectOption('[name=variant]', 'teams');
     await h.selectOption('[name=rounds]', '3');

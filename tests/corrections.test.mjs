@@ -100,27 +100,30 @@ test('Hotline: penalties remove only the role bonus, never guessing or audience 
   next();
   const [a, b] = see().speakers;
   const listeners = [1, 2, 3, 4].filter((n) => n !== a && n !== b);
-  for (const id of [1, 2, 3, 4]) {
-    const ballot = Object.entries(see(id).choices).map(([side, opts]) => [
-      side,
-      String(opts.indexOf(g.session.cards[side].text)),
-    ]);
-    send(id, 'identify', Object.fromEntries(ballot));
-  }
+  const right = see(a).choices.indexOf(g.session.motive);
+  assert.throws(() => send(b, 'identify', { pick: String(right) }));
+  for (const id of [a, ...listeners])
+    send(id, 'identify', {
+      pick: String(id === listeners[1] ? (right + 1) % 6 : right),
+    });
   next();
-  assert.equal(see().points[a], 3);
+  assert.equal(see().points[a], 2);
   assert.throws(() => send(a, 'adjust', { side: 0, value: false }));
   assert.throws(() => adjust(2, null, false));
-  adjust(0, null, false);
-  adjust(0, null, false);
+  assert.throws(() => adjust(0, null, false));
+  assert.equal(see().points[b], 4);
+  adjust(1, null, false);
+  adjust(1, null, false);
   reload();
   assert.equal(see(a).earned[a], 2);
-  assert.equal(see().points[b], 3);
-  for (const n of listeners) assert.equal(see().points[n], 2);
-  adjust(1, null, false);
-  adjust(0, null, true);
-  assert.equal(see().points[a], 3);
-  assert.equal(see().points[b], 2);
+  assert.equal(see().points[b], 0);
+  assert.deepEqual(
+    listeners.map((n) => see().points[n]),
+    [1, 0],
+  );
+  adjust(1, null, true);
+  assert.equal(see().points[a], 2);
+  assert.equal(see().points[b], 4);
   next();
   assert.throws(() => adjust(1, null, true));
 });

@@ -13,16 +13,21 @@ import { pairs } from './twin-cards.mjs';
 export const twin = {
   min: 3,
   start(g, r, now) {
-    const { questions, pool, numeric } = draw(g, 'questionPairs', pairs);
-    r.numeric = numeric;
+    const { questions, pool, theme, setting } = draw(
+      g,
+      'absurdPairs',
+      pairs,
+      (p) =>
+        !g.recentTwins?.includes(p.theme) &&
+        !g.twinSettings?.includes(p.setting),
+    );
+    g.twinSettings = [...(g.twinSettings || []), setting].slice(-15);
+    g.recentTwins = [...(g.recentTwins || []), theme].slice(-12);
     const [main, other] = shuffle(questions);
     const ids = r.people.map((p) => p.number);
     // Excluding the last double would tell them their own role this round.
     const odd = one(ids);
-    const options = shuffle([
-      main,
-      ...shuffle(pool.filter((x) => !questions.includes(x))).slice(0, 3),
-    ]);
+    const options = shuffle([main, ...shuffle(pool).slice(0, 3).map(one)]);
     Object.assign(r, { main, other, odd, options, texts: {}, votes: {} });
     phase(g, 'respond', now, 45);
   },
@@ -59,8 +64,24 @@ export const twin = {
       }
       return;
     }
+    if (g.phase === 'discuss' && m.type === 'speaker') {
+      check(
+        Number.isInteger(m.index) && m.index >= 0 && m.index < r.order?.length,
+      );
+      r.cursor = m.index;
+      return;
+    }
     check(m.type === 'next');
-    if (g.phase === 'respond') return phase(g, 'discuss', now, 90);
+    if (g.phase === 'respond') {
+      r.order = shuffle(
+        r.people.filter((p) => r.texts[p.number]).map((p) => p.number),
+      );
+      if (r.order.length > 1 && r.order[0] === g.lastStarter)
+        r.order.push(r.order.shift());
+      g.lastStarter = r.order[0];
+      r.cursor = 0;
+      return phase(g, 'discuss', now, Math.max(90, 15 * r.order.length));
+    }
     if (g.phase === 'discuss') return phase(g, 'suspect', now, 30);
     if (g.phase === 'suspect') {
       r.tally = r.people.map(
@@ -94,6 +115,10 @@ export const twin = {
   view(g, r, id) {
     const active = r.people.some((p) => p.number === id);
     const data = {};
+    if (g.phase === 'discuss' && r.order) {
+      data.order = r.order;
+      data.speaking = r.order[r.cursor];
+    }
     if (active) data.numeric = r.numeric;
     if (active && ['respond', 'discuss', 'suspect'].includes(g.phase))
       data.question = id === r.odd ? r.other : r.main;

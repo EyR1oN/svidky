@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { action, create, view, disconnect } from '../worker/src/game.mjs';
 import { themes } from '../worker/src/party/hotline-cards.mjs';
-import { hotline } from '../worker/src/party/hotline.mjs';
+import { hotline } from '../worker/src/party/legacy-hotline.mjs';
 
 test('hotline: a fresh room deals unseen cards first on both ends', () => {
   const old = themes.flatMap((group, k) =>
@@ -29,6 +29,7 @@ test('hotline: a fresh room deals unseen cards first on both ends', () => {
 
 function room(size = 4, cycles = 1) {
   const g = create({ mode: 'hotline', names: ['А', 'Б'], cycles }, 'host', 0);
+  g.legacy = true;
   const play = (id, type = 'next', extra = {}, now = 0) =>
     action(g, String(id), { type, turn: g.turn, ...extra }, now);
   const see = (id) => JSON.parse(JSON.stringify(view(g, String(id), 0)));
@@ -197,6 +198,7 @@ test('hotline: fair turns, full decks, distinct decoys, no repeats across replay
     assert.equal(met.size, 10);
     assert.throws(next);
     play('host', 'lobby');
+    g.legacy = true;
     next();
   }
   assert.equal(callers.size, 300);

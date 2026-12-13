@@ -10,6 +10,9 @@ import { chat } from './chat.mjs';
 import { twin } from './twin.mjs';
 import { debate } from './debate.mjs';
 import { wordtrap } from './wordtrap.mjs';
+import { mind as oldMind } from './legacy-mind.mjs';
+import { hotline as oldHotline } from './legacy-hotline.mjs';
+const legacy = { mind: oldMind, hotline: oldHotline };
 export const modes = {
   parasite,
   butterfly,
@@ -58,7 +61,7 @@ function ready(g, people) {
   );
 }
 export function partyAction(g, p, m, now) {
-  const game = modes[g.mode];
+  const game = g.legacy ? legacy[g.mode] : modes[g.mode];
   if (m.type === 'adjust') {
     check(
       !p &&
@@ -77,6 +80,7 @@ export function partyAction(g, p, m, now) {
     g.session = null;
     delete g.stats;
     delete g.market;
+    delete g.legacy;
     return phase(g, 'lobby', now);
   }
   const redial = m.type === 'redial';
@@ -110,10 +114,13 @@ export function partyAction(g, p, m, now) {
     if (m.type === 'pause') {
       check(left > 0);
       g.timer = g.timer.end ? { left } : { end: now + left };
-    } else
+    } else {
+      if (g.mode === 'hotline' && g.phase === 'phone' && !g.legacy)
+        g.session.duration += 30000;
       g.timer = g.timer.end
         ? { end: now + left + 30000 }
         : { left: left + 30000 };
+    }
     return;
   }
   return game.act(g, g.session, p?.number, m, now);
@@ -134,6 +141,6 @@ export function partyView(g, p, state, now) {
   return Object.assign(
     state,
     { people: r.people, points: g.points },
-    modes[g.mode].view(g, r, p?.number, now),
+    (g.legacy ? legacy[g.mode] : modes[g.mode]).view(g, r, p?.number, now),
   );
 }

@@ -44,9 +44,17 @@ test('butterfly: every story has three steps, noise and two different traps', ()
   for (const p of paths) distinct([p.start, ...p.truth, p.end, p.noise, ...p.traps], 8);
 });
 
-test('mind: every question offers six distinct answers', () => {
-  const rounds = [...deal('mind', 520)];
-  distinct(rounds.map(r => r.question), 520);
+test('mind: 500 open questions without prewritten answers', () => {
+  const rounds = [...deal('mind', 500)];
+  distinct(rounds.map(r => r.question), 500);
+  assert.ok(rounds.every(r=>!r.options));
+});
+test('calls: full accusation deck, linked evidence and six motives',()=>{
+  const rounds=[...deal('hotline',500)];
+  distinct(rounds.map(r=>r.charge),500);
+  distinct(rounds.flatMap(r=>r.proof),1000);
+  distinct(rounds.slice(0,100).map(r=>r.motive),100);
+  assert.ok(rounds.every(r=>r.options.includes(r.motive)&&r.proof.length===2));
   for (const r of rounds) distinct(r.options, 6);
 });
 

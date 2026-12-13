@@ -1,95 +1,86 @@
+import { mind as classic } from './legacy-mind.js';
 export const mind = {
-  name: 'Чужа голова',
-  color: '#c5acff',
-  tag: 'Психологія · кожен за себе',
-  size: '3+',
-  min: 3,
-  meta: '120 запитань · 400 ситуаційних комбінацій',
+  ...classic,
+  classic,
+  tag: 'Напиши як я · блеф',
+  meta: '500 запитань',
   description:
-    'Вгадай вибір друга. А коли черга дійде до тебе — передбач, що про тебе думають інші.',
-  art: `<path d="M30 114V90C-24 9 94 -17 97 56L115 79H94V98H69V114Z"/><path fill="var(--accent)" d="M18 31Q51 6 84 31L57 73 30 62Z"/><path d="M51 48C-2 25 36 4 51 25C68 -4 104 27 51 48"/><circle cx="80" cy="61" r="5" fill="white"/>`,
+    'Напиши так, ніби ти — твій друг. Чи знайде компанія його справжню відповідь серед підробок?',
   rules: [
-    'За незмінного складу в кожному колі всі по черзі стають головним гравцем. Ведучий обирає від одного до трьох кіл.',
-    'Головний гравець таємно прогнозує найпопулярнішу відповідь друзів і обирає власну. Інші вгадують його справжній вибір. До розкриття не підказуйте.',
-    'Вгадали вибір друга — отримали 2 бали. Головний гравець отримує 2 бали за прогноз одноосібного лідера або 1 бал, якщо вгадав одного з лідерів за нічиєї. Його власний голос у прогнозі не рахується.',
-    'Ведучий відкриває результати. Без голосів друзів бали не нараховуються. Якщо головний гравець від’єднався без відповіді, ведучий може завершити раунд без балів. Наприкінці порівняйте статистику.',
+    'Усі відповідають від імені однієї людини. Вона пише правду, решта імітує її стиль. Не підписуйте відповіді. За коло кожен один раз опиниться в центрі уваги.',
+    'Ведучий відкриває перемішані відповіді. Знайдіть справжню! За себе голосувати не можна. Той, кого імітують, не голосує. Однакові відповіді мають різні номери.',
+    'Вгадали оригінал — +2. За кожен голос за вашу відповідь — +1, незалежно від того, справжня вона чи ні. Для голосування потрібні оригінал і хоча б дві підробки.',
   ],
-  screen({
-    g,
-    host,
-    mine,
-    players,
-    nick,
-    next,
-    esc,
-    panel,
-    form,
-    waiting,
-    timer,
-  }) {
+  screen(ctx) {
+    const {
+      g,
+      host,
+      mine,
+      nick,
+      esc,
+      timer,
+      panel,
+      form,
+      next,
+      waiting,
+      players,
+    } = ctx;
+    if (g.legacy) return classic.screen(ctx);
     const focus = mine === g.focus;
     const question = `<span class="kicker">У центрі уваги · ${nick(g.focus)}</span><h2>${esc(g.question)}</h2>`;
-    const choices = (key, title) =>
-      `<fieldset class="picks"><legend>${title}</legend>${g.optionsList.map((x, i) => `<label><input type="radio" name="${key}" value="${i}" required><span>${esc(x)}</span></label>`).join('')}</fieldset>`;
-    if (!g.answers)
+    const progress = `<p>Відповіли: <span data-live-count="total">${g.count}</span> / ${players.length - (g.phase === 'recognize' ? 1 : 0)}</p>`;
+    if (g.phase === 'compose')
       return panel(
         question +
           timer +
+          progress +
           (host
-            ? `<div class="grid">${g.optionsList.map((x) => `<div class="line">${esc(x)}</div>`).join('')}</div><p>Відповіли: ${g.count} / ${players.length}</p>` +
-              next('Розкрити вибір')
+            ? '<p>Усі пишуть від першої особи. Не підказуйте вголос.</p>' +
+              next('Перемішати відповіді')
             : g.sent
               ? waiting
               : form(
-                  'predict',
-                  focus
-                    ? choices('forecast', 'Що про тебе подумають друзі?') +
-                        choices('pick', 'А що справді обереш ти?')
-                    : choices('pick', `Що обере ${nick(g.focus)}?`),
+                  'imitate',
+                  `<label>${focus ? 'Це про тебе. Напиши чесно.' : `Як відповість ${nick(g.focus)}?`}<input name="text" required maxlength="140" autocomplete="off" placeholder="Без підпису"></label>`,
+                  'Надіслати',
                 )),
       );
-    const actual = g.answers[g.focus];
-    const stats = players.map((p) => {
-      const info = g.stats[p.number],
-        readers = Object.entries(info.readers);
-      const hits = readers.reduce((n, [, v]) => n + v.hits, 0),
-        total = readers.reduce((n, [, v]) => n + v.total, 0);
-      return {
-        id: p.number,
-        hits,
-        total,
-        misses: info.misses,
-        readers: readers.sort(
-          ([, a], [, b]) => b.hits - a.hits || a.total - b.total,
-        ),
-      };
-    });
-    const eligible = stats.filter((x) => x.total);
-    const surprise = Math.min(...eligible.map((x) => x.hits / x.total));
-    const misses = Math.max(...eligible.map((x) => x.misses));
-    const labels = (xs) => xs.map((x) => nick(x.id)).join(', ');
-    const summary = eligible.length
-      ? panel(`<h2>Як добре ви знаєте друзів?</h2>
-    <p>Найменше вгадували: <b>${labels(eligible.filter((x) => x.hits / x.total === surprise))}</b>.</p>
-    ${misses > 0 ? `<p>Найбільше промахів у прогнозі думки друзів: ${labels(eligible.filter((x) => x.misses === misses))} · ${misses}</p>` : ''}
-    ${eligible.map((x) => `<details id="reader${x.id}"><summary>${nick(x.id)} · вгадали ${x.hits} з ${x.total}</summary>${x.readers.map(([id, v]) => `<div class="line spread">${v.nick ? esc(v.nick) : nick(+id)} <b>${v.hits} / ${v.total}</b></div>`).join('')}</details>`).join('')}`)
-      : '';
-    if (!actual)
-      return (
-        panel(question + '<p>Немає відповіді — раунд без балів.</p>') + summary
-      );
-    return (
-      panel(
+    if (g.phase === 'recognize') {
+      const list = g.ballot
+        .map(
+          (text, i) => `<div class="line"><b>${i + 1}.</b> ${esc(text)}</div>`,
+        )
+        .join('');
+      return panel(
         question +
-          `<div class="paper"><small>СПРАВЖНЯ ВІДПОВІДЬ</small>${esc(g.optionsList[actual.pick])}</div>
-    <p>Прогноз щодо друзів: ${esc(g.optionsList[actual.forecast])} ${g.predicted ? (g.forecastPoints === 1 ? '✓ +1 · нічия' : '✓ +2') : ''}</p>` +
-          g.optionsList
-            .map(
-              (x, i) =>
-                `<div class="line"><div class="spread"><b>${esc(x)}</b><strong>${g.counts[i]}</strong></div><meter min="0" max="${players.length - 1}" value="${g.counts[i]}"></meter><small>${labels(stats.filter((p) => p.id !== g.focus && g.answers[p.id]?.pick === i))}${g.counts[i] && i === actual.pick ? ' · +2' : ''}</small></div>`,
-            )
-            .join(''),
-      ) + summary
+          timer +
+          progress +
+          (host
+            ? list + next('Відкрити авторів')
+            : focus
+              ? '<p>Не видавай себе. Друзі шукають твою відповідь.</p>' + list
+              : g.sent
+                ? waiting
+                : form(
+                    'recognize',
+                    `<fieldset class="picks"><legend>Де справжня відповідь?</legend>${g.ballot.map((text, i) => `<label><input type="radio" name="pick" value="${i}" ${i === g.own ? 'disabled' : 'required'}><span>${i + 1}. ${esc(text)}${i === g.own ? ' · твоя' : ''}</span></label>`).join('')}</fieldset>`,
+                    'Це оригінал',
+                  )),
+      );
+    }
+    return panel(
+      question +
+        (g.skipped
+          ? '<p>Бракує оригіналу або двох підробок. Раунд без балів.</p>'
+          : '<h3>Хто кого обдурив?</h3>') +
+        g.authors
+          .map((n, i) => {
+            const voters = players
+              .filter((p) => g.votes[p.number] === n)
+              .map((p) => nick(p.number));
+            return `<div class="${n === g.focus ? 'paper' : 'line'}"><small>${n === g.focus ? 'ОРИГІНАЛ' : 'ПІДРОБКА'} · ${nick(n)} · +${g.earned[n]} за раунд</small>${i + 1}. ${esc(g.ballot[i])}<br><small>Обрали: ${voters.join(', ') || '—'}</small></div>`;
+          })
+          .join(''),
     );
   },
 };

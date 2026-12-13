@@ -121,11 +121,12 @@ export function partyScreen(g, me, button, esc) {
       )
     );
   const warning =
-    g.missing?.length && g.mode !== 'hotline'
+    g.missing?.length && !(g.mode === 'hotline' && g.legacy)
       ? `<div class="notice">Поза мережею: ${g.missing.map(nick).join(', ')}. Дочекайтеся повернення. ${host ? button('redial', 'Переграти раунд без них', 'quiet', !g.canRedial) : ''}</div>`
       : '';
   const body = standby ? '' : warning + game.screen(ctx);
-  if (!standby && (g.mode === 'exchange' || g.mode === 'hotline')) return body;
+  if (!standby && (g.mode === 'exchange' || (g.mode === 'hotline' && g.legacy)))
+    return body;
   if (g.phase !== 'result') return title + body;
   const board = game.teams
     ? g.names.map((name, i) => [esc(name), g.scores[i]])
