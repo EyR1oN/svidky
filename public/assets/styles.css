@@ -148,6 +148,61 @@ main {
 .score:has(+ section) {
   margin-bottom: 16px;
 }
+.chatSeed,
+.chatIdentity,
+.bubble {
+  background: #112235;
+  border-radius: 14px;
+  padding: 12px 16px;
+  margin-bottom: 10px;
+}
+.chatSeed b,
+.bubble b {
+  display: block;
+  font-size: 0.85rem;
+  color: #92ceff;
+}
+.chatIdentity {
+  border-left: 4px solid var(--gold);
+  font-size: 0.94rem;
+}
+.chatIdentity b {
+  color: var(--gold);
+}
+.bubble {
+  width: fit-content;
+  max-width: 90%;
+  border-bottom-left-radius: 2px;
+}
+.bubble.mine {
+  margin-left: auto;
+  background: #264b5a;
+  border-radius: 14px 14px 2px 14px;
+}
+.chatLog {
+  height: clamp(190px, 38dvh, 440px);
+  overflow: auto;
+  margin: 10px 0;
+  overscroll-behavior: contain;
+}
+.chatLog:empty:before {
+  content: 'Тут з’являться ваші повідомлення';
+  color: var(--muted);
+}
+.say {
+  display: flex;
+  gap: 8px;
+  position: sticky;
+  bottom: 0;
+  background: var(--card);
+  padding: 8px 0;
+}
+.say input {
+  margin: 0;
+}
+.say button {
+  flex-shrink: 0;
+}
 .callPanel {
   background:
     radial-gradient(ellipse at top left, #214859, transparent 60%),
@@ -229,6 +284,48 @@ main {
   .phoneSecret {
     font-size: 1rem;
   }
+}
+.stars {
+  padding: 0;
+  border: 0;
+  margin: 0 0 14px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+.stars legend {
+  font-weight: 650;
+  margin-bottom: 8px;
+}
+.stars label {
+  position: relative;
+  margin: 0;
+}
+.stars input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+  height: 100%;
+}
+.stars span {
+  display: grid;
+  place-content: center;
+  background: var(--ink);
+  border: 1px solid #62809a;
+  min-height: 48px;
+  border-radius: 10px;
+}
+.stars input:checked + span {
+  background: var(--gold);
+  color: var(--ink);
+}
+.stars input:focus-visible + span {
+  outline: 3px solid var(--a);
+}
+[data-cmd^='choose:'] {
+  margin-bottom: 10px;
 }
 .picks {
   padding: 0;

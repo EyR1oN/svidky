@@ -1,5 +1,6 @@
 import { games, gallery, partyScreen, rules as gameRules } from './party.js';
 import { callLength } from './hotline.js';
+import { refreshChat } from './chat.js';
 import {
   exchangeSetup,
   configureExchange,
@@ -153,8 +154,8 @@ function setup() {
       mode === 'witness'
         ? `<label>Складність · час на запам’ятовування<select name="level">${select(levels, 'M')}</select></label>
     <label>До скількох балів граємо?<select name="target">${select({ 12: '12 балів', 18: '18 балів', 24: '24 бали', 0: 'Без обмеження' }, 12)}</select></label>`
-        : mode === 'hotline'
-          ? `<label>Кількість кіл<select name="cycles">${select({ 1: '1 коло', 2: '2 кола', 3: '3 кола' }, 1)}</select></label><p>Одне коло — по одному дзвінку на гравця. Кожен встигне і зателефонувати, і відповісти.</p>`
+        : mode === 'hotline' || mode === 'debate'
+          ? `<label>Кількість кіл<select name="cycles">${select({ 1: '1 коло', 2: '2 кола', 3: '3 кола' }, 1)}</select></label><p>${mode === 'debate' ? 'У кожному колі всі виступлять двічі: раз першими й раз другими.' : 'Одне коло — по одному дзвінку на гравця. Кожен встигне і зателефонувати, і відповісти.'}</p>`
           : `<label>Раундів у партії<select name="rounds">${select({ 3: '3 · швидка гра', 5: '5 · стандарт', 10: '10 · довга гра', 15: '15 · марафон' }, 5)}</select></label>`
     }
     <button class="primary full">Створити лобі →</button></form>`);
@@ -209,6 +210,14 @@ function openSocket() {
     }
     attempts = 0;
     const changed = g?.turn !== data.turn;
+    const sameChat =
+      !changed &&
+      data.phase === 'chatting' &&
+      $('chatLog') &&
+      data.hostOnline === g.hostOnline &&
+      data.timer.end === g.timer.end &&
+      data.timer.left === g.timer.left;
+    const ack = sameChat && data.myLast !== g.myLast;
     // Do not close an open native select when someone else votes.
     const keepBallot =
       !changed &&
@@ -236,7 +245,8 @@ function openSocket() {
     }
     if (Number.isInteger(g.package))
       save('history', [...new Set([...seen(), g.package])]);
-    if (!keepBallot) render();
+    if (sameChat) refreshChat(g, esc, ack);
+    else if (!keepBallot) render();
     if (changed) window.scrollTo(0, 0);
   };
   socket.onclose = (e) => {
@@ -310,7 +320,7 @@ function lobby() {
     <div>${button('copy', 'Копіювати посилання', 'primary')} ${button('qr', 'QR-код', 'quiet')}</div></section>`
     : '';
   if (!isTeam())
-    return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн · ${mode === 'hotline' ? callLength(g.cycles, online) : g.rounds + ' раундів'}</p></div>${invite}
+    return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн · ${mode === 'hotline' ? callLength(g.cycles, online) : mode === 'debate' ? `Раундів: ${g.cycles * online}` : g.rounds + ' раундів'}</p></div>${invite}
     <section class="panel">${g.players.map((p) => `<div class="line">${playerName(p)}${p === me ? ' (ти)' : ''}</div>`).join('') || '<p>Поділися кодом із друзями в Discord.</p>'}
     ${hosting ? `<div class="spread"><small>Для гри: ${game().size} гравців онлайн</small>${button('next', 'Почати гру →', 'primary', !canPlay())}</div>` : `<details id="profile"><summary>Змінити нік</summary><label>Нік<input id="nick" value="${esc(nick)}" maxlength="24"></label></details>Чекаємо на ведучого.`}</section>
     <details><summary>Як грати</summary>${gameRules(game())}</details>`;
@@ -533,6 +543,16 @@ function tick() {
     ),
   );
   $('clock').textContent = `${g.timer.end ? '' : 'Ⅱ '}${fmt(left)}`;
+  if (g.phase === 'chatting' && $('sayText')) {
+    const input = $('sayText');
+    input.disabled = input.form.querySelector('button').disabled =
+      !g.timer.end || !left;
+    input.placeholder = !g.timer.end
+      ? 'Пауза'
+      : !left
+        ? 'Час минув'
+        : 'Напиши в образі…';
+  }
   if (g.phase === 'study') {
     if (hosting)
       for (const el of app.querySelectorAll(
@@ -559,7 +579,13 @@ function render() {
   );
   const focus = document.activeElement;
   const editing = focus?.id === 'nick';
-  const cursor = editing ? focus.selectionStart : null;
+  const activeForm = focus?.form?.dataset.action;
+  const typing =
+    focus?.tagName === 'INPUT' &&
+    focus.type === 'text' &&
+    activeForm &&
+    saved.has(activeForm);
+  const cursor = editing || typing ? focus.selectionStart : null;
   const expanded = [...app.querySelectorAll('details[open]')].map(
     (el) => el.id,
   );
@@ -591,6 +617,15 @@ function render() {
     $('nick').focus({ preventScroll: true });
     $('nick').setSelectionRange(cursor, cursor);
   }
+  if (typing) {
+    const input = app.querySelector(
+      `form[data-action="${activeForm}"] input[name="${focus.name}"]`,
+    );
+    if (input) {
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(cursor, cursor);
+    }
+  }
   if (mode === 'exchange') {
     updateOrders(g);
     if (focus?.dataset.asset !== undefined)
@@ -598,6 +633,8 @@ function render() {
         .querySelector(`[data-asset="${focus.dataset.asset}"]`)
         ?.focus({ preventScroll: true });
   }
+  if (g.phase === 'chatting' && $('chatLog'))
+    $('chatLog').scrollTop = $('chatLog').scrollHeight;
   tick();
 }
 app.oninput = (e) => {
@@ -622,6 +659,10 @@ app.onsubmit = async (e) => {
   const form = e.target;
   if (form.dataset.action) {
     const data = Object.fromEntries(new FormData(form));
+    if (form.dataset.action === 'say') {
+      $('sayText').dataset.pending = data.text;
+      $('sayText').focus();
+    }
     if (form.dataset.action === 'order') {
       const orders = Object.fromEntries(
         Object.entries(data).map(([k, v]) => [k, Number(v)]),
@@ -646,7 +687,9 @@ app.onsubmit = async (e) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mode,
-          ...(mode === 'hotline' ? { cycles: +data.get('cycles') } : {}),
+          ...(mode === 'hotline' || mode === 'debate'
+            ? { cycles: +data.get('cycles') }
+            : {}),
           ...(mode === 'exchange'
             ? { variant: data.get('variant'), modifier: data.get('modifier') }
             : {}),
@@ -686,7 +729,10 @@ app.onclick = async (e) => {
       return send(cmd, { number: +n });
     case 'borrow':
     case 'redial':
+    case 'reroll':
       return send(cmd);
+    case 'choose':
+      return send(cmd, { pick: n });
     case 'plus':
     case 'minus':
       return stepOrder(g, +n, cmd === 'plus' ? 1 : -1);
@@ -767,6 +813,20 @@ app.onclick = async (e) => {
       return send('talk', { team: +n });
     case 'skip':
     case 'next':
+      if (
+        mode === 'twin' &&
+        g.phase === 'bonus' &&
+        !g.sent &&
+        !confirm('Двійник ще не відповів. Завершити без бонусної спроби?')
+      )
+        return;
+      if (
+        ['chat', 'twin', 'debate'].includes(mode) &&
+        ['respond', 'suspect', 'rate', 'unmask'].includes(g.phase) &&
+        g.count < g.people.length - (g.phase === 'rate' ? 2 : 0) &&
+        !confirm('Ще не всі відповіли. Врахувати лише надіслані відповіді?')
+      )
+        return;
       if (
         mode === 'hotline' &&
         g.phase === 'identify' &&

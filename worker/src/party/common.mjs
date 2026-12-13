@@ -4,6 +4,25 @@ export function check(ok, message = 'Ця дія зараз недоступна
   if (!ok) throw Error(message);
 }
 export const one = (list) => list[Math.floor(Math.random() * list.length)];
+// A shuffled ring gives everyone both parts, including groups of odd size.
+export function pickSpeakers(g, people) {
+  const ids = people.map((p) => p.number);
+  const previous = g.stats?.members;
+  if (
+    !previous ||
+    previous.length !== ids.length ||
+    ids.some((id, i) => id !== previous[i])
+  ) {
+    g.stats = { members: ids, queue: [] };
+  }
+  if (!g.stats.queue.length) {
+    const ring = shuffle(ids);
+    g.stats.queue = shuffle(
+      ring.map((id, i) => [id, ring[(i + 1) % ring.length]]),
+    );
+  }
+  return g.stats.queue.pop();
+}
 // A separate bag per room and content type. Persist only indexes for future draws.
 export function draw(g, key, list) {
   if (!g.bags[key]?.length) g.bags[key] = shuffle([...list.keys()]);
@@ -19,4 +38,16 @@ export function result(g) {
 }
 export function award(g, number, value) {
   g.points[number] = (g.points[number] || 0) + value;
+}
+export function writing(value, max) {
+  check(typeof value === 'string', 'Введи текст.');
+  const text = value
+    .normalize()
+    .replace(
+      /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\s]+/gu,
+      ' ',
+    )
+    .trim();
+  check(text && text.length <= max, `Введи від 1 до ${max} символів.`);
+  return text;
 }

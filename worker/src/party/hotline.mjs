@@ -1,4 +1,11 @@
-import { shuffle, check, phase, result, award } from './common.mjs';
+import {
+  shuffle,
+  check,
+  phase,
+  result,
+  award,
+  pickSpeakers,
+} from './common.mjs';
 import { themes } from './hotline-cards.mjs';
 
 const sides = ['caller', 'operator'];
@@ -35,26 +42,6 @@ function ballot(side, [group, index]) {
       .slice(0, 3)
       .map((card) => card[side].text),
   ]);
-}
-
-// A shuffled ring gives everyone both parts, including groups of odd size.
-function pickSpeakers(g, people) {
-  const ids = people.map((p) => p.number);
-  const previous = g.stats?.members;
-  if (
-    !previous ||
-    previous.length !== ids.length ||
-    ids.some((id, i) => id !== previous[i])
-  ) {
-    g.stats = { members: ids, queue: [] };
-  }
-  if (!g.stats.queue.length) {
-    const ring = shuffle(ids);
-    g.stats.queue = shuffle(
-      ring.map((id, i) => [id, ring[(i + 1) % ring.length]]),
-    );
-  }
-  return g.stats.queue.pop();
 }
 
 function score(g, r) {

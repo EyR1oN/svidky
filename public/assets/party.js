@@ -3,6 +3,9 @@ import { mind } from './mind.js';
 import { auction } from './auction.js';
 import { exchange } from './exchange.js';
 import { hotline } from './hotline.js';
+import { chat } from './chat.js';
+import { twin } from './twin.js';
+import { debate } from './debate.js';
 export const games = {
   witness: {
     name: 'Свідки',
@@ -39,6 +42,9 @@ export const games = {
   auction,
   exchange,
   hotline,
+  chat,
+  twin,
+  debate,
 };
 export function poster(key) {
   return `<svg class="poster" viewBox="0 0 130 130" aria-hidden="true"><circle cx="65" cy="65" r="57" fill="none" stroke="currentColor" opacity=".3" stroke-dasharray="3 6" stroke-width="3"/><g fill="#122337">${games[key].art}</g></svg>`;

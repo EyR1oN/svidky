@@ -6,7 +6,20 @@ import { mind } from './mind.mjs';
 import { auction } from './auction.mjs';
 import { exchange } from './exchange.mjs';
 import { hotline } from './hotline.mjs';
-export const modes = { parasite, butterfly, mind, auction, exchange, hotline };
+import { chat } from './chat.mjs';
+import { twin } from './twin.mjs';
+import { debate } from './debate.mjs';
+export const modes = {
+  parasite,
+  butterfly,
+  mind,
+  auction,
+  exchange,
+  hotline,
+  chat,
+  twin,
+  debate,
+};
 export const teamMode = (g) => modes[g.mode]?.teams || g.variant === 'teams';
 export function partyAction(g, p, m, now) {
   const game = modes[g.mode];

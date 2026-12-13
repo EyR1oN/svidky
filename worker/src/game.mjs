@@ -24,7 +24,7 @@ export function create(config, host, now) {
   const { level = 'M', target = 0, mode = 'witness', rounds = 5 } = config;
   const party = mode !== 'witness';
   const cycles = config.cycles ?? 1;
-  if (mode === 'hotline')
+  if (mode === 'hotline' || mode === 'debate')
     valid([1, 2, 3].includes(cycles), 'Обери від одного до трьох кіл.');
   valid(
     !party ||
@@ -45,7 +45,7 @@ export function create(config, host, now) {
   return {
     mode,
     rounds,
-    ...(mode === 'hotline' ? { cycles } : {}),
+    ...(mode === 'hotline' || mode === 'debate' ? { cycles } : {}),
     ...(mode === 'exchange' ? settings(config) : {}),
     points: {},
     bags: {},
@@ -219,8 +219,11 @@ export function action(g, id, m, now) {
       valid(!host && (m.type === 'join' ? !p : p?.online), 'Перевір сесію.');
       const nick = clean(m.nick),
         team = modes[g.mode] && !teamMode(g) ? 0 : m.team;
-      if (!p && g.mode === 'exchange')
-        valid(g.players.length < 20, 'У кімнаті вже 20 трейдерів.');
+      if (!p && (g.mode === 'exchange' || g.mode === 'chat'))
+        valid(
+          g.players.length < modes[g.mode].max,
+          `У кімнаті вже ${modes[g.mode].max} гравців.`,
+        );
       valid(nick.length >= 2, 'Нік має містити щонайменше два символи.');
       valid(
         !g.players.some(

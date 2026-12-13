@@ -3,6 +3,93 @@ const assert = require('node:assert/strict');
 const url = process.argv[2] || 'http://127.0.0.1:8794/';
 const click = (p, key) => p.click(`[data-cmd="${key}"]`);
 const scenarios = {
+  async debate(h, ps) {
+    const theme = 'Чи всі <чайники> мають право голосу?';
+    await ps[0].fill('[name=text]', theme);
+    await ps[0].click('[data-action=propose] button');
+    await click(h, 'choose:0');
+    await h.getByText(theme, { exact: true }).waitFor();
+    await click(h, 'next');
+    await h.getByText('До оцінювання', { exact: false }).waitFor();
+    await click(h, 'next');
+    const jury = [];
+    for (const p of ps) {
+      await p.getByRole('heading', { name: 'Оцінювання' }).waitFor();
+      if (await p.locator('[data-action=rate]').count()) jury.push(p);
+    }
+    assert.equal(jury.length, 2);
+    for (const p of jury) {
+      for (const key of ['idea0', 'case0', 'idea1', 'case1'])
+        await p.check(`[name=${key}][value="5"]`);
+      if (process.env.SHOTS)
+        await p.screenshot({
+          path: `${process.env.SHOTS}/rating.png`,
+          fullPage: true,
+        });
+      await p.click('[data-action=rate] button');
+      await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+    }
+    await click(h, 'next');
+    await h.getByText('+10 за виступ').first().waitFor();
+    assert.equal(await h.getByText('+10 за виступ').count(), 2);
+  },
+  async twin(h, ps) {
+    const questions = await Promise.all(ps.map((p) => p.innerText('.paper')));
+    assert.equal(new Set(questions).size, 2);
+    assert.equal(await h.locator('.paper').count(), 0);
+    for (const [i, p] of ps.entries()) {
+      await p.fill('[name=text]', `Моя відповідь ${i}`);
+      await p.click('[data-action=respond] button');
+      await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+    }
+    await click(h, 'next');
+    await h.getByText('Моя відповідь 3').waitFor();
+    await click(h, 'next');
+    for (const p of ps) {
+      await p.locator('[name=pick]').first().check();
+      await p.click('[data-action=suspect] button');
+      await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+    }
+    await click(h, 'next');
+    const odd =
+      ps[
+        questions.findIndex(
+          (q) => questions.filter((x) => x === q).length === 1,
+        )
+      ];
+    await odd.locator('[data-action=bonus] input').first().check();
+    await odd.click('[data-action=bonus] button');
+    await h.getByText('✓ Вибір зафіксовано').waitFor();
+    await click(h, 'next');
+  },
+  async chat(h, ps) {
+    const [a, b] = ps;
+    const draft = 'Та я тут уперше!';
+    await b.fill('#sayText', draft);
+    await a.fill('#sayText', '<img src=x> Це точно наш чат?');
+    await a.press('#sayText', 'Enter');
+    await b
+      .locator('#chatLog')
+      .getByText('<img src=x>', { exact: false })
+      .waitFor();
+    assert.equal(await b.inputValue('#sayText'), draft);
+    assert.equal(await h.locator('.chatIdentity,#chatLog img').count(), 0);
+    await b.press('#sayText', 'Enter');
+    await h.getByText(draft).waitFor();
+    const alias = await a.innerText('.chatIdentity');
+    await a.reload();
+    assert.equal(await a.innerText('.chatIdentity'), alias);
+    await click(h, 'next');
+    for (const p of ps) {
+      await p.waitForSelector('[data-action=unmask]');
+      for (const [i, s] of (await p.locator('select').all()).entries())
+        await s.selectOption({ index: i + 1 });
+      await p.click('[data-action=unmask] button');
+      await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+    }
+    await click(h, 'next');
+    await h.getByText('впізнали:', { exact: false }).first().waitFor();
+  },
   async hotline(h, ps) {
     const callers = new Set(),
       operators = new Set();
@@ -244,7 +331,9 @@ async function run(browser, mode) {
     for (const p of [h, ...ps])
       await p.getByRole('heading', { name: 'Рахунок', exact: true }).waitFor();
     await click(h, 'next');
-    await ps[0].getByText('Раунд 2 / 5').waitFor();
+    await ps[0]
+      .getByText(mode === 'debate' ? 'Раунд 2 / 4' : 'Раунд 2 / 5')
+      .waitFor();
     assert.deepEqual(errors, []);
     console.log('OK', mode);
   } finally {
