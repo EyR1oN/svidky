@@ -14,6 +14,34 @@ function room(mode, count = 4) {
   next();
   return { g, play, see, next };
 }
+test('butterfly: private cards, rival trap, distinct picks and scoring', () => {
+  const { g, see, next, play } = room('butterfly');
+  assert.equal(see(1).traps.length, 2);
+  assert.ok(!see('host').traps && !see(1).deck);
+  const trap = see(1).traps[1];
+  play(1, 'trap', { pick: '1' });
+  assert.throws(() => play(1, 'trap', { pick: '0' }));
+  next();
+  assert.ok(!see('host').hand && !see(1).deck);
+  assert.ok([...see(2).hand, ...see(4).hand].includes(trap));
+  next();
+  const [a, b] = g.session.paths;
+  assert.ok(see(2).deck.includes(trap));
+  assert.throws(() => play(2, 'chain', { a: '1', b: '1', c: '2' }));
+  const vote = (id, items) =>
+    play(
+      id,
+      'chain',
+      Object.fromEntries(
+        items.map((x, i) => ['abc'[i], String(see(id).deck.indexOf(x))]),
+      ),
+    );
+  vote(1, a.truth);
+  vote(2, [trap, ...b.truth.slice(1)]);
+  next();
+  assert.deepEqual(g.scores, [7, 4]);
+  assert.equal(see('host').solutions[1].trap, trap);
+});
 test('parasite: single private ring, submissions, review and replay', () => {
   const { play, see, next, g } = room('parasite');
   const ids = [1, 2, 3, 4];

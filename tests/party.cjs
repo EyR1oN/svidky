@@ -3,6 +3,23 @@ const assert = require('node:assert/strict');
 const url = process.argv[2] || 'http://127.0.0.1:8794/';
 const click = (p, key) => p.click(`[data-cmd="${key}"]`);
 const scenarios = {
+  async butterfly(h, ps) {
+    for (const p of ps) {
+      await p.selectOption('[name=pick]', '1');
+      await p.click('[data-action=trap] button');
+      await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+    }
+    await click(h, 'next');
+    for (const p of ps) await p.waitForSelector('.paper');
+    await click(h, 'next');
+    for (const p of ps) {
+      for (const [i, k] of ['a', 'b', 'c'].entries())
+        await p.selectOption(`select[name=${k}]`, String(i));
+      await p.click('[data-action=chain] button');
+      await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+    }
+    await click(h, 'next');
+  },
   async parasite(h, ps) {
     for (const p of ps) await p.waitForSelector('.paper');
     assert.equal(await h.locator('.paper').count(), 0);

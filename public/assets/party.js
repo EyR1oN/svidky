@@ -1,3 +1,4 @@
+import { butterfly } from './butterfly.js';
 export const games = {
   witness: {
     name: 'Свідки',
@@ -12,6 +13,7 @@ export const games = {
     art: '<path d="M12 65Q65 -5 118 65Q65 135 12 65Z"/><circle cx="65" cy="65" r="25" fill="var(--accent)"/><circle cx="65" cy="65" r="15"/><circle cx="72" cy="58" r="6" fill="white"/>',
   },
   parasite: {
+    screen: parasite,
     name: 'Паразит',
     color: '#aff279',
     tag: 'Блеф · кожен за себе',
@@ -28,6 +30,7 @@ export const games = {
       'Ведучий відкриває ланцюг, вислуховує свідків і позначає виконані місії. За успіх — 2 бали, навіть якщо тебе викрили. Перемагає найбільша сума за всі раунди.',
     ],
   },
+  butterfly,
 };
 export function poster(key) {
   return `<svg class="poster" viewBox="0 0 130 130" aria-hidden="true"><circle cx="65" cy="65" r="57" fill="none" stroke="currentColor" opacity=".3" stroke-dasharray="3 6" stroke-width="3"/><g fill="#122337">${games[key].art}</g></svg>`;
@@ -77,10 +80,10 @@ export function partyScreen(g, me, button, esc) {
     button,
   };
   const game = games[g.mode];
-  const title = `<div class="spread"><span class="kicker">Раунд ${g.round} / ${g.rounds}</span><small>${host ? 'Табло ведучого' : esc(me.nick)}</small></div>`;
+  const title = `<div class="spread"><span class="kicker">Раунд ${g.round} / ${g.rounds}</span><small>${host ? 'Табло ведучого' : game.teams ? 'Командна гра' : esc(me.nick)}</small></div>`;
   if (!host && !players.some((x) => x.number === mine))
     return title + panel('Ти приєднаєшся з наступного раунду.');
-  const body = game.screen ? game.screen(ctx) : parasite(ctx);
+  const body = game.screen(ctx);
   if (g.phase !== 'result') return title + body;
   const final = g.round >= g.rounds;
   const board = game.teams
