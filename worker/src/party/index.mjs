@@ -9,6 +9,7 @@ import { hotline } from './hotline.mjs';
 import { chat } from './chat.mjs';
 import { twin } from './twin.mjs';
 import { debate } from './debate.mjs';
+import { wordtrap } from './wordtrap.mjs';
 export const modes = {
   parasite,
   butterfly,
@@ -19,15 +20,18 @@ export const modes = {
   chat,
   twin,
   debate,
+  wordtrap,
 };
 export const teamMode = (g) => modes[g.mode]?.teams || g.variant === 'teams';
 function unavailable(g) {
   const r = g.session;
   if (!r) return [];
   const actors =
-    g.mode === 'parasite' && g.phase === 'hunt'
+    (g.mode === 'parasite' && g.phase === 'hunt') || g.phase === 'planting'
       ? r.people.map((p) => p.number)
-      : ['ring', 'phone', 'pitch', 'speech1', 'speech2'].includes(g.phase)
+      : ['ring', 'phone', 'pitch', 'speech1', 'speech2', 'explaining'].includes(
+            g.phase,
+          )
         ? r.speakers
         : [];
   return actors.filter(

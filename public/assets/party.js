@@ -6,6 +6,7 @@ import { hotline } from './hotline.js';
 import { chat } from './chat.js';
 import { twin } from './twin.js';
 import { debate } from './debate.js';
+import { wordtrap } from './wordtrap.js';
 export const games = {
   witness: {
     name: 'Свідки',
@@ -45,6 +46,7 @@ export const games = {
   chat,
   twin,
   debate,
+  wordtrap,
 };
 export function poster(key) {
   return `<svg class="poster" viewBox="0 0 130 130" aria-hidden="true"><circle cx="65" cy="65" r="57" fill="none" stroke="currentColor" opacity=".3" stroke-dasharray="3 6" stroke-width="3"/><g fill="#122337">${games[key].art}</g></svg>`;

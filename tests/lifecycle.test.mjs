@@ -36,6 +36,16 @@ function session(mode) {
 }
 
 const rounds = {
+  wordtrap({ advance, send, see }) {
+    for (const n of players)
+      if (!see().speakers.includes(n))
+        send(n, 'plant', { text: `Пасточка ${n}` });
+    advance();
+    const id = players.find((n) => !see().speakers.includes(n));
+    send(id, 'heard', { hit: true });
+    advance();
+    send('host', 'rule', { guessed: false });
+  },
   parasite({ advance, see, send }) {
     advance();
     for (const id of players)

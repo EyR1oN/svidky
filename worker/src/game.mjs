@@ -31,7 +31,9 @@ export function create(config, host, now) {
   const { level = 'M', target = 0, mode = 'witness', rounds = 5 } = config;
   const party = mode !== 'witness';
   const cycles = config.cycles ?? 1;
-  if (mode === 'hotline' || mode === 'debate')
+  const byCycles =
+    mode === 'hotline' || mode === 'debate' || mode === 'wordtrap';
+  if (byCycles)
     valid([1, 2, 3].includes(cycles), 'Обери від одного до трьох кіл.');
   valid(
     !party ||
@@ -54,7 +56,7 @@ export function create(config, host, now) {
   return {
     mode,
     rounds,
-    ...(mode === 'hotline' || mode === 'debate' ? { cycles } : {}),
+    ...(byCycles ? { cycles } : {}),
     ...(mode === 'exchange' ? settings(config) : {}),
     points: {},
     bags: {},

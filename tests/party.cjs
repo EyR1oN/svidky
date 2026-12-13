@@ -3,6 +3,71 @@ const assert = require('node:assert/strict');
 const url = process.argv[2] || 'http://127.0.0.1:8794/';
 const click = (p, key) => p.click(`[data-cmd="${key}"]`);
 const scenarios = {
+  async wordtrap(h, ps) {
+    const explainers = new Set(),
+      guessers = new Set();
+    for (let i = 1; i <= ps.length; i++) {
+      await h.getByText(`Раунд ${i} / ${ps.length}`).waitFor();
+      await h.getByRole('heading', { name: 'Ставимо пастки' }).waitFor();
+      assert.equal(await h.locator('.trapSecret').count(), 0);
+      const traps = [];
+      for (const p of ps) {
+        await p.getByRole('heading', { name: 'Ставимо пастки' }).waitFor();
+        if (await p.locator('[data-action=plant]').count()) traps.push(p);
+        else if (await p.locator('.trapSecret').count()) explainers.add(p);
+        else guessers.add(p);
+      }
+      assert.equal(traps.length, 2);
+      assert.equal(
+        await traps[0]
+          .locator('.trapSecret strong')
+          .evaluate((el) => getComputedStyle(el).color),
+        'rgb(18, 35, 55)',
+      );
+      if (i === 1 && process.env.SHOTS)
+        await traps[0].screenshot({
+          path: `${process.env.SHOTS}/trap-entry.png`,
+          fullPage: true,
+        });
+      for (const [n, p] of traps.entries()) {
+        await p.fill('[name=text]', `Засідочка ${n}`);
+        await p.click('[data-action=plant] button');
+        await p.getByText('✓ Збережено:', { exact: false }).waitFor();
+      }
+      await h.getByText('Пасток: 2 з 2').waitFor();
+      await click(h, 'next');
+      const [miner] = traps;
+      await click(miner, 'heard');
+      await h.getByText('Сигналів від слухачів: 1').waitFor();
+      assert.ok(!(await h.innerText('main')).includes('Засідочка'));
+      if (i === 1) {
+        await miner.reload();
+        await miner.getByText('✓ Позначено', { exact: false }).waitFor();
+        if (process.env.SHOTS)
+          await miner.screenshot({
+            path: `${process.env.SHOTS}/trap-live.png`,
+            fullPage: true,
+          });
+      }
+      await click(h, 'next');
+      await h.getByText('Засідочка 0', { exact: true }).waitFor();
+      if (i === 1) {
+        await h.getByRole('button', { name: '✓ Прозвучало' }).click();
+        await click(h, 'rule:yes');
+      } else await click(h, 'rule:no');
+      await h
+        .getByRole('heading', {
+          name: i === 1 ? 'Слово відгадано без пасток' : 'Пастка спрацювала!',
+        })
+        .waitFor();
+      if (i < ps.length) await click(h, 'next');
+    }
+    assert.equal(explainers.size, ps.length);
+    assert.equal(guessers.size, ps.length);
+    await h.getByRole('heading', { name: 'Фінал' }).waitFor();
+    await click(h, 'lobby');
+    await h.waitForSelector('.code');
+  },
   async debate(h, ps) {
     const theme = 'Чи всі <чайники> мають право голосу?';
     await ps[0].fill('[name=text]', theme);
@@ -309,12 +374,12 @@ const scenarios = {
   async parasite(h, ps) {
     for (const p of ps) await p.waitForSelector('.paper');
     assert.equal(await h.locator('.paper').count(), 0);
-    const invite=ps[0].url();
+    const invite = ps[0].url();
     await ps[0].goto('about:blank');
     await h.waitForSelector('[data-cmd="redial"]:disabled');
     await ps[0].goto(invite);
     await ps[0].waitForSelector('.paper');
-    await h.waitForSelector('[data-cmd="redial"]',{state:'detached'});
+    await h.waitForSelector('[data-cmd="redial"]', { state: 'detached' });
     await click(h, 'next');
     for (const p of ps) {
       for (const name of ['mission', 'hunter'])
@@ -388,7 +453,7 @@ async function run(browser, mode) {
         });
     }
     await scenarios[mode](h, ps);
-    if (mode === 'funds' || mode === 'hotline') {
+    if (mode === 'funds' || mode === 'hotline' || mode === 'wordtrap') {
       assert.deepEqual(errors, []);
       console.log('OK', mode);
       return;

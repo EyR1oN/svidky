@@ -1,0 +1,134 @@
+import {
+  award,
+  check,
+  draw,
+  phase,
+  pickSpeakers,
+  result,
+  writing,
+} from './common.mjs';
+import { words } from './wordtrap-words.mjs';
+
+function key(text) {
+  return text
+    .toLowerCase()
+    .replace(/['’ʼ`]/gu, '')
+    .replace(/[^\p{L}\d]+/gu, ' ')
+    .trim();
+}
+
+function review(g, r, now) {
+  // Group identical entries only after the dialogue. Nobody can infer
+  // another player's trap by trying to submit the same one.
+  const groups = new Map();
+  for (const [id, text] of Object.entries(r.traps)) {
+    const normalized = key(text);
+    const group = groups.get(normalized) ?? { text, authors: [], hit: false };
+    group.authors.push(Number(id));
+    group.hit ||= !!r.reports[id];
+    groups.set(normalized, group);
+  }
+  r.groups = [...groups.values()];
+  phase(g, 'checkWords', now);
+}
+
+function settle(g, r, guessed) {
+  const hit = new Set(
+    r.groups.filter((group) => group.hit).flatMap((group) => group.authors),
+  );
+  r.outcome = hit.size ? 'trap' : guessed ? 'pair' : 'pass';
+  r.earned = {};
+  for (const { number } of r.people) {
+    let points = 0;
+    if (r.outcome === 'pair' && r.speakers.includes(number)) points = 2;
+    if (r.outcome === 'trap' && r.traps[number])
+      points = hit.has(number) ? 2 : 1;
+    r.earned[number] = points;
+    award(g, number, points);
+  }
+  result(g);
+}
+
+export const wordtrap = {
+  min: 3,
+  start(g, r, now) {
+    if (!g.stats) g.rounds = r.people.length * g.cycles;
+    r.speakers = pickSpeakers(g, r.people);
+    r.word = draw(g, 'trapWords', words);
+    r.traps = {};
+    r.reports = {};
+    phase(g, 'planting', now, 40);
+  },
+  act(g, r, id, m, now) {
+    if (id) {
+      check(!r.speakers.includes(id), 'Пастки готують лише слухачі.');
+      if (g.phase === 'planting' && m.type === 'plant') {
+        const text = writing(m.text, 60);
+        const normalized = key(text);
+        check(
+          /\p{L}/u.test(normalized) &&
+            normalized.replaceAll(' ', '').length >= 2,
+          'Введи слово або коротку фразу.',
+        );
+        check(
+          !` ${normalized} `.includes(` ${key(r.word)} `),
+          'Не можна використовувати саму відповідь.',
+        );
+        r.traps[id] = text;
+        return;
+      }
+      check(
+        g.phase === 'explaining' &&
+          m.type === 'heard' &&
+          r.traps[id] &&
+          typeof m.hit === 'boolean',
+      );
+      r.reports[id] = m.hit;
+      return;
+    }
+    if (g.phase === 'planting' && m.type === 'next') {
+      check(Object.keys(r.traps).length, 'Потрібна хоча б одна пастка.');
+      check(
+        r.speakers.every((n) =>
+          g.players.some((p) => p.number === n && p.online),
+        ),
+        'Дочекайся обох співрозмовників або переграй раунд.',
+      );
+      return phase(g, 'explaining', now, 60);
+    }
+    if (g.phase === 'explaining' && m.type === 'next') return review(g, r, now);
+    check(g.phase === 'checkWords');
+    if (m.type === 'mark') {
+      const group = r.groups.find((x) => x.authors.includes(m.number));
+      check(group && typeof m.hit === 'boolean');
+      group.hit = m.hit;
+      return;
+    }
+    check(m.type === 'rule' && typeof m.guessed === 'boolean');
+    settle(g, r, m.guessed);
+  },
+  view(g, r, id) {
+    const data = { speakers: r.speakers };
+    if (g.phase === 'checkWords' || g.phase === 'result') {
+      return {
+        ...data,
+        word: r.word,
+        groups: r.groups,
+        outcome: r.outcome,
+        earned: r.earned,
+      };
+    }
+    data.count = Object.keys(r.traps).length;
+    if (id && id !== r.speakers[1]) {
+      data.word = r.word;
+      if (r.traps[id]) {
+        data.mine = r.traps[id];
+        data.hit = !!r.reports[id];
+      }
+    }
+    // Only the shared screen gets the alert count, never the text or author.
+    if (!id && g.phase === 'explaining')
+      data.alerts = Object.values(r.reports).filter(Boolean).length;
+    return data;
+  },
+};
