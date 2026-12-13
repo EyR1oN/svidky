@@ -5,7 +5,7 @@ export const butterfly = {
   min: 4,
   teams: true,
   color: '#87ddff',
-  meta: '32 історії',
+  meta: '64 історії',
   description:
     'Відновіть три ланки між причиною та наслідком. Підкиньте суперникам свою пастку.',
   art: `<path d="M62 60C15 -15 -9 36 32 73C-1 101 45 126 62 84ZM68 60C115 -15 139 36 98 73C131 101 85 126 68 84Z"/><path d="M65 91V49L51 29M65 49L79 29" fill="none" stroke="#122337" stroke-width="5"/><g fill="var(--accent)"><circle cx="34" cy="49" r="10"/><circle cx="96" cy="49" r="10"/><circle cx="41" cy="89" r="6"/><circle cx="89" cy="89" r="6"/></g>`,
