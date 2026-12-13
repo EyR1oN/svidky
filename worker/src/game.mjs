@@ -1,5 +1,6 @@
 import { catalog, draw, rules, shuffle } from './cases.mjs';
-import { modes, partyAction, partyView } from './party/index.mjs';
+import { modes, partyAction, partyView, teamMode } from './party/index.mjs';
+import { settings } from './party/exchange-rules.mjs';
 
 const teams = [0, 1];
 const grace = 300000;
@@ -41,6 +42,7 @@ export function create(config, host, now) {
   return {
     mode,
     rounds,
+    ...(mode === 'exchange' ? settings(config) : {}),
     points: {},
     bags: {},
     level,
@@ -212,7 +214,9 @@ export function action(g, id, m, now) {
     if (['join', 'edit'].includes(m.type)) {
       valid(!host && (m.type === 'join' ? !p : p?.online), 'Перевір сесію.');
       const nick = clean(m.nick),
-        team = modes[g.mode] && !modes[g.mode].teams ? 0 : m.team;
+        team = modes[g.mode] && !teamMode(g) ? 0 : m.team;
+      if (!p && g.mode === 'exchange')
+        valid(g.players.length < 20, 'У кімнаті вже 20 трейдерів.');
       valid(nick.length >= 2, 'Нік має містити щонайменше два символи.');
       valid(
         !g.players.some(
@@ -234,7 +238,7 @@ export function action(g, id, m, now) {
         });
       return;
     }
-    if (modes[g.mode] && !modes[g.mode].teams)
+    if (modes[g.mode] && !teamMode(g))
       valid(m.type === 'next', 'У цій грі немає команд.');
     if (host && m.type === 'shuffle') {
       const online = shuffle(g.players.filter((x) => x.online));
@@ -353,6 +357,8 @@ export function view(g, id, now) {
   const { names, level, target, phase, turn, round, scores, timer } = g;
   const state = {
     mode: g.mode || 'witness',
+    variant: g.variant,
+    modifier: g.modifier,
     rounds: g.rounds,
     names,
     level,

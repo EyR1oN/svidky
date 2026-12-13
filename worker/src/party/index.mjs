@@ -4,7 +4,9 @@ import { check, phase } from './common.mjs';
 import { butterfly } from './butterfly.mjs';
 import { mind } from './mind.mjs';
 import { auction } from './auction.mjs';
-export const modes = { parasite, butterfly, mind, auction };
+import { exchange } from './exchange.mjs';
+export const modes = { parasite, butterfly, mind, auction, exchange };
+export const teamMode = (g) => modes[g.mode]?.teams || g.variant === 'teams';
 export function partyAction(g, p, m, now) {
   const game = modes[g.mode];
   if (m.type === 'lobby' && !p) {
@@ -13,6 +15,7 @@ export function partyAction(g, p, m, now) {
     g.scores = [0, 0];
     g.session = null;
     delete g.stats;
+    delete g.market;
     return phase(g, 'lobby', now);
   }
   if (g.phase === 'lobby' || g.phase === 'result') {
@@ -24,7 +27,7 @@ export function partyAction(g, p, m, now) {
       people.length >= game.min && people.length <= (game.max || Infinity),
       'Перевір кількість гравців онлайн.',
     );
-    if (game.teams)
+    if (teamMode(g))
       check(
         [0, 1].every((t) => people.filter((x) => x.team === t).length >= 2),
         'Потрібно двоє онлайн у кожній команді.',

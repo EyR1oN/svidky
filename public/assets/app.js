@@ -1,7 +1,15 @@
 import { games, gallery, partyScreen, rules as gameRules } from './party.js';
+import {
+  exchangeSetup,
+  configureExchange,
+  updateOrders,
+  stepOrder,
+  exchangeLobby,
+} from './exchange.js';
 const $ = (id) => document.getElementById(id);
 let mode = 'witness';
 const game = () => games[mode];
+const isTeam = () => game().teams || g?.variant === 'teams';
 const app = $('app');
 const esc = (value) =>
   String(value ?? '').replace(
@@ -81,7 +89,7 @@ const name = (t) => esc(g.names[t]);
 const teamClass = (t) => (t ? 'b' : 'a');
 const roster = (t) => g.players.filter((p) => p.team === t);
 const canPlay = () =>
-  game().teams
+  isTeam()
     ? teams.every((t) => roster(t).filter((p) => p.online).length >= 2)
     : g.players.filter((p) => p.online).length >= game().min &&
       g.players.filter((p) => p.online).length <= (game().max || Infinity);
@@ -133,6 +141,7 @@ function setup() {
     wrap(`${button('home', '← Усі ігри', 'quiet')}<p></p><span class="kicker">${game().size} гравців + ведучий</span><h1>${game().name}</h1>
     <p>${game().description}</p>${game().rules ? `<details><summary>Як грати</summary>${gameRules(game())}</details>` : ''}
     <form id="setup" class="panel stack">
+    ${mode === 'exchange' ? exchangeSetup(select) : ''}
     ${
       game().teams
         ? `<div class="row"><label>Команда А<input name="a" value="Сови" maxlength="24" required></label>
@@ -146,6 +155,7 @@ function setup() {
         : `<label>Раундів у партії<select name="rounds">${select({ 3: '3 · швидка гра', 5: '5 · стандарт', 10: '10 · довга гра', 15: '15 · марафон' }, 5)}</select></label>`
     }
     <button class="primary full">Створити лобі →</button></form>`);
+  if (mode === 'exchange') configureExchange();
 }
 function entry(message = '') {
   reset();
@@ -265,13 +275,13 @@ function join() {
   const locked = g.phase !== 'lobby';
   if (preferred === null)
     preferred = roster(0).length > roster(1).length ? 1 : 0;
-  return wrap(`<span class="kicker">${game().name} · Кімната ${room}</span><h1>${locked ? 'Гра вже триває' : game().teams ? 'Обери команду' : 'Приєднатися'}</h1>
+  return wrap(`<span class="kicker">${game().name} · Кімната ${room}</span><h1>${locked ? 'Гра вже триває' : isTeam() ? 'Обери команду' : 'Приєднатися'}</h1>
   ${
     locked
       ? '<p>Склад зафіксовано. Дочекайся повернення в лобі або відкрий гру в браузері, з якого ти приєднався.</p>'
       : `<form id="join" class="panel"><label>Твій нік<input id="nick" value="${esc(nick)}" placeholder="Від 2 символів" minlength="2" maxlength="24" autocomplete="nickname" required></label>
     ${
-      game().teams
+      isTeam()
         ? `<div class="grid">${teams
             .map((t) =>
               button(
@@ -296,7 +306,7 @@ function lobby() {
     ? `<section class="panel spread"><div><small>Код кімнати</small><div class="code">${room}</div></div>
     <div>${button('copy', 'Копіювати посилання', 'primary')} ${button('qr', 'QR-код', 'quiet')}</div></section>`
     : '';
-  if (!game().teams)
+  if (!isTeam())
     return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн · ${g.rounds} раундів</p></div>${invite}
     <section class="panel">${g.players.map((p) => `<div class="line">${playerName(p)}${p === me ? ' (ти)' : ''}</div>`).join('') || '<p>Поділися кодом із друзями в Discord.</p>'}
     ${hosting ? `<div class="spread"><small>Для гри: ${game().size} гравців онлайн</small>${button('next', 'Почати гру →', 'primary', !canPlay())}</div>` : `<details id="profile"><summary>Змінити нік</summary><label>Нік<input id="nick" value="${esc(nick)}" maxlength="24"></label></details>Чекаємо на ведучого.`}</section>
@@ -557,11 +567,11 @@ function render() {
     (!hosting && !me
       ? join()
       : `<div class="gameLabel" style="color:${game().color}">${game().name}</div>` +
-        (hosting || !game().teams
+        (hosting || !isTeam()
           ? ''
           : `<p>${esc(me.nick)}　·　${name(me.team)}</p>`) +
         (g.phase === 'lobby'
-          ? lobby()
+          ? (mode === 'exchange' ? exchangeLobby(g) : '') + lobby()
           : mode === 'witness'
             ? playing()
             : partyScreen(g, me, button, esc)) +
@@ -578,9 +588,17 @@ function render() {
     $('nick').focus({ preventScroll: true });
     $('nick').setSelectionRange(cursor, cursor);
   }
+  if (mode === 'exchange') {
+    updateOrders(g);
+    if (focus?.dataset.asset !== undefined)
+      app
+        .querySelector(`[data-asset="${focus.dataset.asset}"]`)
+        ?.focus({ preventScroll: true });
+  }
   tick();
 }
 app.oninput = (e) => {
+  if (e.target.dataset.asset !== undefined) updateOrders(g);
   if (e.target.id === 'nick') {
     nick = e.target.value;
     dirty = true;
@@ -588,6 +606,7 @@ app.oninput = (e) => {
 };
 app.onchange = (e) => {
   const el = e.target;
+  if (el.name === 'variant') configureExchange();
   if (el.dataset.t !== undefined)
     draft[+el.dataset.t][+el.dataset.i] = el.value;
   if (el.id === 'nick' && me && dirty) send('edit', { nick, team: me.team });
@@ -600,6 +619,12 @@ app.onsubmit = async (e) => {
   const form = e.target;
   if (form.dataset.action) {
     const data = Object.fromEntries(new FormData(form));
+    if (form.dataset.action === 'order') {
+      const orders = Object.fromEntries(
+        Object.entries(data).map(([k, v]) => [k, Number(v)]),
+      );
+      return send('order', { orders });
+    }
     if (data.hunter) data.hunter = +data.hunter;
     return send(form.dataset.action, data);
   }
@@ -618,10 +643,16 @@ app.onsubmit = async (e) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mode,
+          ...(mode === 'exchange'
+            ? { variant: data.get('variant'), modifier: data.get('modifier') }
+            : {}),
           rounds: +data.get('rounds') || 5,
           level: data.get('level') || 'M',
           target: +data.get('target'),
-          names: game().teams ? [data.get('a'), data.get('b')] : ['А', 'Б'],
+          names:
+            game().teams || data.get('variant') === 'teams'
+              ? [data.get('a'), data.get('b')]
+              : ['А', 'Б'],
         }),
       });
       const result = await response.json();
@@ -649,6 +680,11 @@ app.onclick = async (e) => {
       return setup();
     case 'credit':
       return send(cmd, { number: +n });
+    case 'borrow':
+      return send(cmd);
+    case 'plus':
+    case 'minus':
+      return stepOrder(g, +n, cmd === 'plus' ? 1 : -1);
     case 'verify':
       return send(cmd, { lot: +n });
     case 'buy':

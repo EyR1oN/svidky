@@ -3,6 +3,61 @@ const assert = require('node:assert/strict');
 const url = process.argv[2] || 'http://127.0.0.1:8794/';
 const click = (p, key) => p.click(`[data-cmd="${key}"]`);
 const scenarios = {
+  async funds(h, ps) {
+    assert.equal(await h.locator('.rankItem').count(), 2);
+    await h.locator('.rankItem').filter({ hasText: 'Бики' }).waitFor();
+    for (let round = 1; round <= 3; round++) {
+      await h.getByText(`Раунд ${round} / 3`, { exact: true }).waitFor();
+      await click(h, 'next');
+      for (const p of ps) {
+        await p.waitForSelector('[data-action=order]');
+        if (round === 1) await click(p, 'plus:0');
+        if (round === 2) await click(p, 'minus:0');
+        await p.click('[data-action=order] .primary');
+      }
+      await h.getByText('Заявок: 4 / 4', { exact: false }).waitFor();
+      await click(h, 'next');
+      await h.waitForSelector('.newsFlash');
+      if (round < 3) await click(h, 'next');
+    }
+    for (const p of [h, ...ps])
+      await p.getByRole('heading', { name: 'Фінал' }).waitFor();
+    assert.equal(await h.locator('.rankItem small').count(), 2);
+    if (process.env.SHOTS)
+      await h.screenshot({
+        path: `${process.env.SHOTS}/final.png`,
+        fullPage: true,
+      });
+    await h.click('.exchange [data-cmd=lobby]');
+    await h.waitForSelector('.code');
+  },
+  async exchange(h, ps) {
+    await h.waitForSelector('.quotes');
+    assert.equal(await h.locator('.signal').count(), 0);
+    for (const p of ps) assert.equal(await p.locator('.signal').count(), 2);
+    await click(h, 'next');
+    await click(ps[0], 'plus:0');
+    await click(ps[0], 'plus:0');
+    await click(ps[0], 'minus:0');
+    await ps[1].click('[data-action=order] .primary');
+    await ps[0].getByText('Заявок: 1 / 4', { exact: false }).waitFor();
+    assert.equal(await ps[0].inputValue('[data-asset="0"]'), '1');
+    if (process.env.SHOTS)
+      await ps[0].screenshot({ path: `${process.env.SHOTS}/order.png` });
+    for (const p of [ps[0], ps[2], ps[3]])
+      await p.click('[data-action=order] .primary');
+    await h.getByText('Заявок: 4 / 4', { exact: false }).waitFor();
+    await click(h, 'next');
+    await ps[0].waitForSelector('.newsFlash');
+    assert.equal(await h.locator('.candles').count(), 10);
+    await ps[0].click('#quote0 summary');
+    await ps[0].waitForSelector('#quote0 .breakdown');
+    if (process.env.SHOTS)
+      await h.screenshot({
+        path: `${process.env.SHOTS}/report.png`,
+        fullPage: true,
+      });
+  },
   async auction(h, ps) {
     assert.ok(
       await ps[0].locator('caption').evaluate((el) => el.offsetHeight < 65),
@@ -87,7 +142,11 @@ async function run(browser, mode) {
     return p;
   }
   const h = await open(1220);
-  await click(h, 'setup:' + mode);
+  await click(h, 'setup:' + (mode === 'funds' ? 'exchange' : mode));
+  if (mode === 'funds') {
+    await h.selectOption('[name=variant]', 'teams');
+    await h.selectOption('[name=rounds]', '3');
+  }
   await h.click('#setup button');
   const code = await h.innerText('.code');
   const ps = [];
@@ -117,6 +176,11 @@ async function run(browser, mode) {
         });
     }
     await scenarios[mode](h, ps);
+    if (mode === 'funds') {
+      assert.deepEqual(errors, []);
+      console.log('OK', mode);
+      return;
+    }
     for (const p of [h, ...ps])
       await p.getByRole('heading', { name: 'Рахунок', exact: true }).waitFor();
     await click(h, 'next');
