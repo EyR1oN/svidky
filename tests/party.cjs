@@ -3,6 +3,66 @@ const assert = require('node:assert/strict');
 const url = process.argv[2] || 'http://127.0.0.1:8794/';
 const click = (p, key) => p.click(`[data-cmd="${key}"]`);
 const scenarios = {
+  async hotline(h, ps) {
+    const callers = new Set(),
+      operators = new Set();
+    for (let i = 1; i <= ps.length; i++) {
+      await h
+        .getByText(`Дзвінок ${i} / ${ps.length}`, { exact: true })
+        .waitFor();
+      for (const p of ps) await p.waitForSelector('.callPanel.ring');
+      assert.equal(await h.locator('.phoneSecret').count(), 0);
+      const actors = [];
+      for (const p of ps)
+        if (await p.locator('.phoneSecret').count()) actors.push(p);
+      assert.equal(actors.length, 2);
+      if (i === 1) {
+        const before = await actors[0].innerText('.phoneSecret');
+        await actors[0].reload();
+        assert.equal(await actors[0].innerText('.phoneSecret'), before);
+        if (process.env.SHOTS)
+          await actors[0].screenshot({
+            path: `${process.env.SHOTS}/secret.png`,
+            fullPage: true,
+          });
+      }
+      callers.add(await h.innerText('.lineUser:not(.answering) strong'));
+      operators.add(await h.innerText('.answering strong'));
+      await click(h, 'next');
+      await h.waitForSelector('.callPanel.phone #clock');
+      await click(h, 'next');
+      for (const p of ps) {
+        await p.waitForSelector('[data-action=identify]');
+        assert.equal(
+          await p.locator('.picks').count(),
+          actors.includes(p) ? 1 : 2,
+        );
+        if (i === 1 && !actors.includes(p) && process.env.SHOTS)
+          await p.screenshot({
+            path: `${process.env.SHOTS}/listen.png`,
+            fullPage: true,
+          });
+        for (const f of await p.locator('.picks').all())
+          await f.locator('input').first().check();
+        await p.click('[data-action=identify] button');
+        await p.getByText('✓ Вибір прийнято').waitFor();
+      }
+      await h.getByText('Відповіли: 4 з 4').waitFor();
+      await click(h, 'next');
+      await h.getByText('Хто кому додзвонився?').waitFor();
+      if (i < ps.length) await click(h, 'next');
+    }
+    assert.equal(callers.size, ps.length);
+    assert.equal(operators.size, ps.length);
+    await h.getByRole('heading', { name: 'Фінал' }).waitFor();
+    if (process.env.SHOTS)
+      await h.screenshot({
+        path: `${process.env.SHOTS}/reveal.png`,
+        fullPage: true,
+      });
+    await click(h, 'lobby');
+    await h.waitForSelector('.code');
+  },
   async funds(h, ps) {
     assert.equal(await h.locator('.rankItem').count(), 2);
     await h.locator('.rankItem').filter({ hasText: 'Бики' }).waitFor();
@@ -176,7 +236,7 @@ async function run(browser, mode) {
         });
     }
     await scenarios[mode](h, ps);
-    if (mode === 'funds') {
+    if (mode === 'funds' || mode === 'hotline') {
       assert.deepEqual(errors, []);
       console.log('OK', mode);
       return;

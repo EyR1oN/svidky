@@ -1,4 +1,5 @@
 import { games, gallery, partyScreen, rules as gameRules } from './party.js';
+import { callLength } from './hotline.js';
 import {
   exchangeSetup,
   configureExchange,
@@ -152,7 +153,9 @@ function setup() {
       mode === 'witness'
         ? `<label>Складність · час на запам’ятовування<select name="level">${select(levels, 'M')}</select></label>
     <label>До скількох балів граємо?<select name="target">${select({ 12: '12 балів', 18: '18 балів', 24: '24 бали', 0: 'Без обмеження' }, 12)}</select></label>`
-        : `<label>Раундів у партії<select name="rounds">${select({ 3: '3 · швидка гра', 5: '5 · стандарт', 10: '10 · довга гра', 15: '15 · марафон' }, 5)}</select></label>`
+        : mode === 'hotline'
+          ? `<label>Кількість кіл<select name="cycles">${select({ 1: '1 коло', 2: '2 кола', 3: '3 кола' }, 1)}</select></label><p>Одне коло — по одному дзвінку на гравця. Кожен встигне і зателефонувати, і відповісти.</p>`
+          : `<label>Раундів у партії<select name="rounds">${select({ 3: '3 · швидка гра', 5: '5 · стандарт', 10: '10 · довга гра', 15: '15 · марафон' }, 5)}</select></label>`
     }
     <button class="primary full">Створити лобі →</button></form>`);
   if (mode === 'exchange') configureExchange();
@@ -307,7 +310,7 @@ function lobby() {
     <div>${button('copy', 'Копіювати посилання', 'primary')} ${button('qr', 'QR-код', 'quiet')}</div></section>`
     : '';
   if (!isTeam())
-    return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн · ${g.rounds} раундів</p></div>${invite}
+    return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн · ${mode === 'hotline' ? callLength(g.cycles, online) : g.rounds + ' раундів'}</p></div>${invite}
     <section class="panel">${g.players.map((p) => `<div class="line">${playerName(p)}${p === me ? ' (ти)' : ''}</div>`).join('') || '<p>Поділися кодом із друзями в Discord.</p>'}
     ${hosting ? `<div class="spread"><small>Для гри: ${game().size} гравців онлайн</small>${button('next', 'Почати гру →', 'primary', !canPlay())}</div>` : `<details id="profile"><summary>Змінити нік</summary><label>Нік<input id="nick" value="${esc(nick)}" maxlength="24"></label></details>Чекаємо на ведучого.`}</section>
     <details><summary>Як грати</summary>${gameRules(game())}</details>`;
@@ -643,6 +646,7 @@ app.onsubmit = async (e) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mode,
+          ...(mode === 'hotline' ? { cycles: +data.get('cycles') } : {}),
           ...(mode === 'exchange'
             ? { variant: data.get('variant'), modifier: data.get('modifier') }
             : {}),
@@ -681,6 +685,7 @@ app.onclick = async (e) => {
     case 'credit':
       return send(cmd, { number: +n });
     case 'borrow':
+    case 'redial':
       return send(cmd);
     case 'plus':
     case 'minus':
@@ -762,6 +767,16 @@ app.onclick = async (e) => {
       return send('talk', { team: +n });
     case 'skip':
     case 'next':
+      if (
+        mode === 'hotline' &&
+        g.phase === 'identify' &&
+        g.count < g.people.length &&
+        !confirm(
+          'Ще не всі відповіли. Розкрити картки й зарахувати лише подані відповіді?',
+        )
+      )
+        return;
+      return send(cmd);
     case 'pause':
     case 'extend':
       return send(cmd);

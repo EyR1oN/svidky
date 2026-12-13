@@ -5,7 +5,8 @@ import { butterfly } from './butterfly.mjs';
 import { mind } from './mind.mjs';
 import { auction } from './auction.mjs';
 import { exchange } from './exchange.mjs';
-export const modes = { parasite, butterfly, mind, auction, exchange };
+import { hotline } from './hotline.mjs';
+export const modes = { parasite, butterfly, mind, auction, exchange, hotline };
 export const teamMode = (g) => modes[g.mode]?.teams || g.variant === 'teams';
 export function partyAction(g, p, m, now) {
   const game = modes[g.mode];

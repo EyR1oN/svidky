@@ -148,6 +148,88 @@ main {
 .score:has(+ section) {
   margin-bottom: 16px;
 }
+.callPanel {
+  background:
+    radial-gradient(ellipse at top left, #214859, transparent 60%),
+    linear-gradient(135deg, #112234, #3b2942);
+  margin: 14px 0;
+}
+.callPair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  text-align: center;
+  gap: clamp(6px, 2vw, 26px);
+}
+.lineUser {
+  margin-bottom: 12px;
+  color: var(--a);
+}
+.lineUser.answering {
+  color: #ffadd4;
+}
+.lineUser small,
+.lineUser strong {
+  display: block;
+}
+.lineUser strong {
+  font-size: clamp(19px, 3vw, 36px);
+  line-height: 1.15;
+}
+.callPanel > .spread {
+  justify-content: center;
+  border-top: 1px solid #ffffff30;
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.callWave {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.callWave i {
+  background: #ffadd4;
+  border-radius: 6px;
+  width: 5px;
+}
+.callWave i:nth-child(-n + 4) {
+  background: var(--a);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .phone .callWave i {
+    animation: pulse 0.8s infinite alternate ease-in-out;
+  }
+  @keyframes pulse {
+    from {
+      transform: scaleY(0.35);
+    }
+    to {
+      transform: scaleY(1.25);
+    }
+  }
+}
+.phoneSecret h2 {
+  margin: 6px 0 12px;
+}
+.panel progress {
+  width: 100%;
+  margin-bottom: 18px;
+  accent-color: #ffadd4;
+}
+@media (max-width: 520px) {
+  .callWave {
+    gap: 2px;
+  }
+  .callWave i {
+    width: 3px;
+  }
+  .lineUser small {
+    font-size: 12px;
+  }
+  .phoneSecret {
+    font-size: 1rem;
+  }
+}
 .picks {
   padding: 0;
   border: 0;

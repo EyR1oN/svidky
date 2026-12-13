@@ -23,6 +23,9 @@ const clampHistory = (list) => [
 export function create(config, host, now) {
   const { level = 'M', target = 0, mode = 'witness', rounds = 5 } = config;
   const party = mode !== 'witness';
+  const cycles = config.cycles ?? 1;
+  if (mode === 'hotline')
+    valid([1, 2, 3].includes(cycles), 'Обери від одного до трьох кіл.');
   valid(
     !party ||
       (typeof mode === 'string' &&
@@ -42,6 +45,7 @@ export function create(config, host, now) {
   return {
     mode,
     rounds,
+    ...(mode === 'hotline' ? { cycles } : {}),
     ...(mode === 'exchange' ? settings(config) : {}),
     points: {},
     bags: {},
@@ -360,6 +364,7 @@ export function view(g, id, now) {
     variant: g.variant,
     modifier: g.modifier,
     rounds: g.rounds,
+    cycles: g.cycles,
     names,
     level,
     target,

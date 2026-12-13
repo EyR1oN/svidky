@@ -199,6 +199,8 @@ test('exchange: menus, news coverage, honesty and varied eligible contracts', ()
 });
 test('exchange: demand is priced before the news, no riskless round trip from self-impact', () => {
   const { g, act, see } = setup('classic', 3, 3, 'free');
+  // At 20–24 coins a 2% move rounds to zero in both directions.
+  Object.assign(g.market.assets[0], { price: 60, base: 60 });
   const a = g.market.accounts[0],
     initial = a.cash;
   for (const q of [5, -5]) {
