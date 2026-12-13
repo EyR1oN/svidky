@@ -158,7 +158,7 @@ test('role boundaries, private deals, timer, simultaneous scoring and no duplica
   assert.equal(new Set(g.used).size, 2);
   assert.ok(!view(g, 'p0', 0).rows);
 });
-test('each slot uses its own leading vote, even on early finish', () => {
+test('only offline players may be missing at early finish', () => {
   const { g, act } = fixture();
   act('p4', 'join', { nick: 'user4', team: 0 });
   act('host', 'next');
@@ -172,9 +172,12 @@ test('each slot uses its own leading vote, even on early finish', () => {
     act(id, 'submit', { picks: [own, i === 0 ? b.key : []] });
   }
   act('p4', 'leave');
+  assert.throws(()=>act('host','next'));
+  for(const id of ['p1','p3'])disconnect(g,id,0);
   act('host', 'next');
   assert.deepEqual(g.scores, [9, 0]);
   assert.deepEqual(g.rows[0].map((row) => row.own), a.key);
+  for(const id of ['p1','p3'])act(id,'resume');
   act('host', 'next');
   assert.deepEqual(view(g, 'host', 0).submitted, [0, 0]);
 });
@@ -192,7 +195,7 @@ test('history union across devices, last unseen case and expiry', () => {
   act('host', 'next', {}, 61000);
   act('host', 'talk', { team: 0 }, 61000);
   act('host', 'next', {}, 61000);
-  act('host', 'next', {}, 61000);
+  for(const p of g.players)act(p.id,'submit',{picks:g.case.sides.map(s=>s.key)},61000);
   assert.throws(() => act('host', 'next'), /нових немає/);
   assert.equal(g.phase, 'result');
   disconnect(g, 'p0', 1);
@@ -257,7 +260,8 @@ test('large lobby, duplicate nick retry, shuffle and private clues', () => {
   act('host', 'next', {}, 26000);
   act('host', 'talk', { team: 0 }, 26000);
   act('host', 'next', {}, 26000);
-  act('host', 'next', {}, 26000);
+  const wrong=g.case.sides.map(s=>s.options.map((opts,i)=>opts.find(x=>x!==s.key[i])));
+  for(const p of g.players)act(p.id,'submit',{picks:wrong},26000);
   assert.deepEqual(g.scores, [0, 0]);
   assert.equal(g.phase, 'result');
 });

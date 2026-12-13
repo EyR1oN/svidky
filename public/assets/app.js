@@ -427,6 +427,7 @@ function lobby() {
     )
     .join('');
   return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн</p></div>
+    ${g.replay ? `<div class="notice">Переграємо раунд ${g.round} з новими підказками. Рахунок збережено: ${name(0)} ${g.scores[0]} : ${g.scores[1]} ${name(1)}. Потрібно по двоє онлайн у кожній команді.</div>` : ''}
     ${
       hosting
         ? `${invite}
@@ -460,7 +461,7 @@ function answers() {
     .join('');
   if (!g.options)
     return `<section class="panel"><h2>${hosting ? 'Відповіді' : '✓ Твої відповіді прийнято'}</h2><div role="status">${statuses}</div>
-    ${hosting ? button('force', 'Завершити достроково', 'quiet') : ''}</section>`;
+    ${hosting ? (g.pendingOnline ? '<p>Чекаємо на обов’язкові відповіді всіх, хто онлайн.</p>' : button('force', 'Завершити без гравців офлайн', 'quiet')) : ''}</section>`;
   const group = (t) =>
     g.options[t]
       .map(
@@ -538,6 +539,11 @@ function results() {
     }`;
 }
 function playing() {
+  const warning =
+    hosting && g.interrupted?.length
+      ? `<div class="notice">Під час раунду втратили зв’язок або вийшли: ${g.interrupted.map(esc).join(', ')}. Команді могло забракнути підказок.
+    ${button('redial', canPlay() ? 'Переграти раунд' : 'Запросити заміну в лобі', 'quiet')}</div>`
+      : '';
   const heading = `<div class="spread"><span class="kicker">Раунд ${g.round}　/　${esc(g.theme)}</span><small>${g.target ? 'Ціль: ' + g.target : 'Без ліміту'}</small></div>
     <div class="grid score">${teams
       .map(
@@ -547,7 +553,7 @@ function playing() {
       <small>${roster(t).map(playerName).join(', ')}</small></div>`,
       )
       .join('')}</div>
-    <div class="steps">${Object.entries(phases)
+    ${warning}<div class="steps">${Object.entries(phases)
       .map(([k, v]) => (k === g.phase ? `<b>${v}</b>` : `<span>${v}</span>`))
       .join('')}</div>`;
   if (g.standby)
@@ -737,7 +743,7 @@ function render() {
             ? playing()
             : partyScreen(g, me, button, esc)) +
         `<div class="spread line"><small>Кімната ${room}</small>
-    ${hosting ? `<details id="menu"><summary>Керування кімнатою</summary>${g.phase !== 'lobby' ? button('lobby', 'Повернути всіх у лобі', 'quiet') : ''} ${button('close', 'Закрити кімнату', 'quiet danger')}</details>` : button('leave', 'Вийти з кімнати', 'quiet')}</div>`);
+    ${hosting ? `<details id="menu"><summary>Керування кімнатою</summary>${g.replay ? button('lobby', 'Обнулити рахунок', 'quiet') : g.phase !== 'lobby' ? button('lobby', 'Повернути всіх у лобі', 'quiet') : ''} ${button('close', 'Закрити кімнату', 'quiet danger')}</details>` : button('leave', 'Вийти з кімнати', 'quiet')}</div>`);
   for (const id of expanded) if ($(id)) $(id).open = true;
   for (const newForm of app.querySelectorAll('form[data-action]')) {
     newForm.dataset.turn = g.turn;
@@ -898,7 +904,9 @@ app.onclick = async (e) => {
     case 'redial':
       if (
         confirm(
-          'Розпочати цей раунд заново з гравцями онлайн? Поточні картки й введені дані буде втрачено.',
+          mode === 'witness'
+            ? `${canPlay() ? 'Роздати нову справу?' : 'Відкрити лобі для заміни гравців?'} Поточну справу й голоси скасуємо. Рахунок і номер раунду збережемо.`
+            : 'Розпочати цей раунд заново з гравцями онлайн? Поточні картки й введені дані буде втрачено.',
         )
       )
         send(cmd);

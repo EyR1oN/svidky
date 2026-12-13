@@ -93,6 +93,30 @@ test('hotline: actors, listeners and shared screen see only their side until rev
   assert.deepEqual(g.points, { [a]: 3, [b]: 2, [c]: 2, [d]: 1 });
 });
 
+test('hotline: a missing ballot does not cancel a majority or prevent correction', () => {
+  const { g, play, see, next } = room(4);
+  const [a, b] = see('host').speakers;
+  const [c, d] = [1, 2, 3, 4].filter((n) => n !== a && n !== b);
+  next();
+  next();
+  disconnect(g, String(d), 100);
+  play(
+    c,
+    'identify',
+    Object.fromEntries(
+      Object.entries(see(c).choices).map(([key, list]) => [
+        key,
+        String(list.indexOf(g.session.cards[key].text)),
+      ]),
+    ),
+  );
+  next();
+  assert.equal(see('host').listenerVotes, 1);
+  assert.equal(g.points[a], 1);
+  play('host', 'adjust', { side: 0, value: false });
+  assert.equal(g.points[a], 0);
+  assert.equal(g.points[b], 1);
+});
 test('hotline: a dropped speaker can be replaced without consuming a round', () => {
   const { g, play, see, next } = room(4);
   const [a, b] = see('host').speakers;

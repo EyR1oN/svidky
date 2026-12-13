@@ -94,6 +94,8 @@ export function partyAction(g, p, m, now) {
         ? 'Потрібно двоє онлайн у кожній команді.'
         : 'Перевір кількість гравців онлайн.',
     );
+    if (redial && g.session?.speakers && g.stats?.queue && !g.stats.balancing)
+      g.stats.queue.unshift(g.session.speakers);
     g.session = { people };
     if (!redial) g.round++;
     return game.start(g, g.session, now);

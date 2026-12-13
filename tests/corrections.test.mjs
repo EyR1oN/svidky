@@ -41,7 +41,8 @@ test('Witness: host replaces a steal with an accepted answer, restores and recal
   );
   send(1, 'submit', { picks: [wrong[0], []] });
   send(2, 'submit', { picks: [[g.case.sides[0].key[0]], wrong[1]] });
-  next();
+  send(3, 'submit', { picks: [wrong[0], []] });
+  send(4, 'submit', { picks: [[], wrong[1]] });
   assert.deepEqual(see().scores, [10, 12]);
   assert.equal(see().winner, 1);
   assert.throws(() => send(1, 'adjust', { side: 0, slot: 0, value: 2 }));

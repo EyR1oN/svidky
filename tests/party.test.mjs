@@ -147,7 +147,8 @@ test('mind: hidden choices, tied forecasts, rotating focus and mutual stats', ()
   assert.throws(() => play(a, 'predict', { pick: '1' }));
   const first = see(1).question;
   next();
-  assert.equal(g.points[focus], 2);
+  assert.equal(g.points[focus], 1);
+  assert.equal(see(a).forecastPoints, 1);
   assert.equal(g.points[a], 2);
   assert.equal(see(a).stats[focus].readers[a].hits, 1);
   assert.equal(see(b).stats[focus].readers[b].hits, 0);

@@ -106,7 +106,8 @@ async function run(browser) {
     );
   }
   await click(host, 'next');
-  await host.waitForSelector('[data-cmd=force]');
+  await host.getByText('Чекаємо на обов’язкові відповіді',{exact:false}).waitFor();
+  assert.equal(await host.locator('[data-cmd=force]').count(),0);
   for (const i of [0, 1, 2, 3]) {
     const p = pages[i];
     await p.waitForSelector('[data-cmd=submit]');
@@ -140,6 +141,11 @@ async function run(browser) {
   assert.equal(await pages[0].innerText('.score'),original);
   await click(host, 'next');
   await pages[3].waitForSelector('.paper');
+  await pages[2].goto('about:blank');
+  await host.getByRole('button',{name:'Запросити заміну в лобі'}).click();
+  await host.getByText('Переграємо раунд 2',{exact:false}).waitFor();
+  await pages[2].goto(invite);
+  await host.waitForSelector('[data-cmd=next]:enabled');
   await host.click('#menu summary');
   await click(host, 'close');
   await pages[3].waitForSelector('#code');

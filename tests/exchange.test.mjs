@@ -168,6 +168,11 @@ test('exchange: full-length session, unique feeds and abilities for every role',
     see('h').ranking.every((x, i, list) => !i || x.value <= list[i - 1].value),
   );
 });
+test('exchange: borrowed cash cannot meet savings targets', () => {
+  const a = { contract: 3, cash: 943, debt: 315, trades: 2 };
+  assert.equal(goal(a, {}).met, false);
+  assert.equal(goal({ ...a, cash: 1215 }, {}).met, true);
+});
 test('exchange: menus, news coverage, honesty and varied eligible contracts', () => {
   assert.equal(categories.length, 12);
   assert.equal(new Set(universe.map((x) => x.name)).size, 100);

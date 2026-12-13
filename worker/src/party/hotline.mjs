@@ -6,6 +6,7 @@ import {
   award,
   pickSpeakers,
   record,
+  freshDeck,
 } from './common.mjs';
 import { themes } from './hotline-cards.mjs';
 
@@ -16,13 +17,12 @@ const keys = (list) => [...list.keys()];
 // Store indices in the room, not hundreds of cards in every snapshot.
 function refill(g) {
   const decks = sides.map((side) => {
-    const seen = new Map(g.recent?.[side]?.map((id, i) => [id, i + 1]));
-    if (g.recent) delete g.recent[side];
+    const history = g.recent?.[side] ?? [];
     return themes.map((group, k) =>
-      shuffle(keys(group)).sort(
-        (a, b) =>
-          (seen.get(k * group.length + b) || 0) -
-          (seen.get(k * group.length + a) || 0),
+      freshDeck(
+        group,
+        history.filter((i) => Math.floor(i / group.length) === k),
+        (i) => k * group.length + i,
       ),
     );
   });
@@ -53,7 +53,9 @@ function ballot(side, [group, index]) {
 }
 
 function score(g, r) {
-  const listeners = r.people.filter((p) => !r.speakers.includes(p.number));
+  r.listenerVotes = r.people.filter(
+    (p) => !r.speakers.includes(p.number) && r.answers[p.number],
+  ).length;
   r.earned = {};
   r.hits = [0, 0];
   for (const p of r.people) {
@@ -68,7 +70,7 @@ function score(g, r) {
     r.earned[p.number] = earned;
   }
   r.speakers.forEach((id, i) => {
-    if (r.hits[i] * 2 > listeners.length) r.earned[id]++;
+    if (r.hits[i] * 2 > r.listenerVotes) r.earned[id]++;
   });
   for (const p of r.people) award(g, p.number, r.earned[p.number]);
   result(g);
@@ -77,7 +79,10 @@ function score(g, r) {
 export const hotline = {
   min: 3,
   adjust(g, r, { side, value }) {
-    check(r.hits[side] * 2 > r.people.length - 2, 'За цю роль немає бонусу.');
+    check(
+      r.hits[side] * 2 > (r.listenerVotes ?? r.people.length - 2),
+      'За цю роль немає бонусу.',
+    );
     r.revoked ??= [false, false];
     if (r.revoked[side] === !value) return;
     const id = r.speakers[side],
@@ -133,6 +138,7 @@ export const hotline = {
         ...data,
         reveal: r.cards,
         hits: r.hits,
+        listenerVotes: r.listenerVotes,
         revoked: r.revoked ?? [false, false],
         earned: r.earned,
         ownGuess: r.answers[id],

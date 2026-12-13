@@ -104,7 +104,7 @@ test('debate: equal turns, custom topic, two independent audience scores only', 
   }
   assert.equal(first.size, 4);
   assert.equal(last.size, 4);
-  assert.deepEqual(g.points, { 1: 16, 2: 16, 3: 16, 4: 16 });
+  assert.deepEqual(g.points, { 1: 4, 2: 4, 3: 4, 4: 4 });
 });
 test('twin: blind questions, delayed reveal, vote tie and bonus', () => {
   const { play, see, next, g } = room('twin');
@@ -153,8 +153,12 @@ test('debate: low marks preserve relative preference without suppressing both sp
   play(juror, 'rate', { idea0: '1', idea1: '1', case0: '1', case1: '3' });
   next();
   assert.deepEqual(see('host').averages, [
-    [3, 2],
-    [3, 4],
+    [1, 1],
+    [1, 3],
+  ]);
+  assert.deepEqual(see('host').criteria, [
+    [1, 0],
+    [1, 2],
   ]);
 });
 test('chat: anonymous profiles survive reconnect, messages are bounded and scoring excludes self', () => {

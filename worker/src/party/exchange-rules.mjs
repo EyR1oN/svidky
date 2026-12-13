@@ -115,8 +115,8 @@ for (const key of researchRoles)
 // evaluated against the final book, before any secret bonuses are awarded.
 const goals = [
   (n, a) => [
-    `Зберегти від ${[450, 600, 750, 900][n]} ◉ готівкою`,
-    a.cash >= [450, 600, 750, 900][n],
+    `Зберегти від ${[450, 600, 750, 900][n]} ◉ готівкою після вирахування боргів`,
+    a.cash - a.debt >= [450, 600, 750, 900][n],
   ],
   (n, a) => [
     `Залишити не більше ${[40, 80, 120, 160][n]} ◉ готівкою`,

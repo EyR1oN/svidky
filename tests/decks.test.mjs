@@ -1,6 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { modes } from '../worker/src/party/index.mjs';
+import { draw } from '../worker/src/party/common.mjs';
+
+test('full history: shuffle older cards and postpone the latest quarter across refills', (t)=>{
+  t.mock.method(Math,'random',()=>0.25);
+  const list=Array.from({length:80},(_,i)=>i);
+  let previous=list;
+  const g={bags:{},recent:{stories:previous}};
+  for(let cycle=0;cycle<2;cycle++){
+    const next=list.map(()=>draw(g,'stories',list));
+    assert.equal(new Set(next).size,80);
+    assert.notDeepEqual(next,previous);
+    assert.ok(next.slice(0,40).every(i=>!previous.slice(60).includes(i)));
+    previous=next;
+  }
+});
 
 function* deal(mode, rounds, size = 4) {
   const g = { bags: {}, turn: 0 };

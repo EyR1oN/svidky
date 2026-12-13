@@ -31,6 +31,65 @@ function lobby(mode, size = 4) {
   };
 }
 
+test('witness: lost clues allow a fresh deal at the same score and round, even after replacing a player', () => {
+  const { g, next, play, see } = lobby('witness');
+  g.scores = [3, 5];
+  next();
+  const first = g.case.id;
+  assert.throws(() => play('host', 'redial'));
+  play(1, 'leave');
+  assert.deepEqual(see().interrupted, ['Свідок 1']);
+  assert.throws(() => play(2, 'redial'));
+  play('host', 'redial');
+  assert.equal(see().phase, 'lobby');
+  play(5, 'join', { team: 1, nick: 'Заміна' });
+  next();
+  assert.notEqual(g.case.id, first);
+  assert.equal(g.round, 1);
+  assert.deepEqual(g.scores, [3, 5]);
+  assert.equal(see(5).clues.length, 3);
+  disconnect(g, '2', 100);
+  play(2, 'resume');
+  play('host', 'skip');
+  play('host', 'redial');
+  assert.equal(g.phase, 'study');
+  assert.equal(g.round, 1);
+  assert.equal(new Set(g.used).size, 3);
+  assert.deepEqual(g.scores, [3, 5]);
+});
+for (const mode of ['hotline', 'debate', 'wordtrap'])
+  test(`${mode}: replay and return keep pending roles`, () => {
+    const { next, play, see, g } = lobby(mode, 5);
+    next();
+    const lost = see().speakers[0];
+    disconnect(g, String(lost), 100);
+    play('host', 'redial');
+    play(lost, 'resume');
+    const roles = [[], []];
+    for (let i = 0; i < 5; i++) {
+      const pair = see().speakers;
+      pair.forEach((n, j) => roles[j].push(n));
+      const listener = see().people.find(
+        (p) => !pair.includes(p.number),
+      ).number;
+      if (mode === 'wordtrap')
+        play(listener, 'plant', { text: 'рідкісна згадка' });
+      next();
+      next();
+      if (mode !== 'hotline') next();
+      if (mode === 'debate')
+        play(listener, 'rate', {
+          idea0: '5',
+          idea1: '5',
+          case0: '5',
+          case1: '5',
+        });
+      if (mode === 'wordtrap') play('host', 'rule', { guessed: true });
+      else next();
+      if (i < 4) next();
+    }
+    for (const ids of roles) assert.deepEqual(ids.sort(), [1, 2, 3, 4, 5]);
+  });
 test('published scores survive leaving, timeout and reload; next round uses remaining players', () => {
   const { g, play, next, see, reload } = lobby('wordtrap', 5);
   next();

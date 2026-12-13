@@ -90,10 +90,21 @@ function finishIfReady(g, now) {
   )
     finish(g, now);
 }
+function noteInterruption(g, p) {
+  if (
+    !modes[g.mode] &&
+    p.clues?.length &&
+    ['study', 'talk', 'answers'].includes(g.phase)
+  ) {
+    g.interrupted ??= [];
+    if (!g.interrupted.includes(p.nick)) g.interrupted.push(p.nick);
+  }
+}
 export function disconnect(g, id, now) {
   if (id === g.host) g.hostAway = now + grace;
   const p = g.players.find((x) => x.id === id);
   if (p) {
+    noteInterruption(g, p);
     p.online = false;
     p.until = now + grace;
   }
@@ -105,6 +116,7 @@ export function expire(g, now) {
   return g.expires <= now || (!!g.hostAway && g.hostAway <= now);
 }
 function removePlayer(g, p) {
+  noteInterruption(g, p);
   g.players.splice(g.players.indexOf(p), 1);
   if (g.market && !teamMode(g)) {
     const trader = g.market.accounts.find((a) => a.ids.includes(p.number));
@@ -174,7 +186,7 @@ export function migrate(g, now) {
   }
   return g;
 }
-function deal(g, now) {
+function deal(g, now, replay = false) {
   const groups = teams.map((t) => members(g, t).filter((p) => p.online));
   valid(
     groups.every((group) => group.length >= 2),
@@ -191,7 +203,9 @@ function deal(g, now) {
   valid(next, 'Ви пройшли всі доступні справи. Для цього складу нових немає.');
   g.case = next;
   g.used.push(next.id);
-  g.round++;
+  if (!replay) g.round++;
+  delete g.replay;
+  delete g.interrupted;
   resetVotes(g);
   g.talk = null;
   for (const team of teams) {
@@ -354,6 +368,21 @@ export function action(g, id, m, now) {
     return;
   }
   valid(host, 'Керує лише ведучий.');
+  if (m.type === 'redial') {
+    valid(
+      g.interrupted?.length && ['study', 'talk', 'answers'].includes(g.phase),
+      'Немає перерваної роздачі.',
+    );
+    if (teams.every((t) => members(g, t).filter((p) => p.online).length >= 2))
+      return deal(g, now, true);
+    // Allow the host to replace a departed witness without resetting the match.
+    g.replay = true;
+    g.case = null;
+    g.talk = null;
+    delete g.interrupted;
+    resetVotes(g);
+    return begin(g, 'lobby', 0, now);
+  }
   if (m.type === 'adjust') {
     const { side, slot, value } = m;
     valid(
@@ -370,7 +399,9 @@ export function action(g, id, m, now) {
     updateWinner(g);
     return;
   }
-  if (m.type === 'lobby' && g.phase !== 'lobby') {
+  if (m.type === 'lobby' && (g.phase !== 'lobby' || g.replay)) {
+    delete g.replay;
+    delete g.interrupted;
     g.case = null;
     g.rows = null;
     g.winner = null;
@@ -417,7 +448,7 @@ export function action(g, id, m, now) {
   valid(m.type === 'next', 'Недоступна дія.');
   switch (g.phase) {
     case 'lobby':
-      return deal(g, now);
+      return deal(g, now, g.replay);
     case 'study':
       valid(
         g.timer.end && now >= g.timer.end,
@@ -427,11 +458,15 @@ export function action(g, id, m, now) {
     case 'talk':
       return begin(g, 'answers', 0, now);
     case 'answers':
+      valid(!pendingOnline(g), 'Дочекайся відповідей усіх гравців онлайн.');
       return finish(g, now);
     case 'result':
       valid(g.winner === null, 'Партію завершено.');
       return deal(g, now);
   }
+}
+function pendingOnline(g) {
+  return g.players.some((p) => p.online && p.clues?.length && !p.voted);
 }
 export function view(g, id, now) {
   const p = g.players.find((x) => x.id === id);
@@ -465,6 +500,10 @@ export function view(g, id, now) {
   };
   if (!p && !state.host) return state;
   if (modes[g.mode]) return partyView(g, p, state, now);
+  if (g.replay) state.replay = true;
+  if (state.host && phase === 'answers') state.pendingOnline = pendingOnline(g);
+  if (state.host && ['study', 'talk', 'answers'].includes(phase))
+    state.interrupted = g.interrupted;
   if (g.case) {
     state.theme = g.case.theme;
     if (phase === 'study' && p && timer.end > now) state.clues = p.clues;

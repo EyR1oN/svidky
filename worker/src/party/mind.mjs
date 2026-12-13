@@ -229,8 +229,11 @@ export const mind = {
       const high = Math.max(...r.counts);
       if (high > 0) {
         r.predicted = r.counts[actual.forecast] === high;
-        if (r.predicted) award(g, r.focus, 2);
-        else subject.misses++;
+        if (r.predicted) {
+          r.forecastPoints =
+            r.counts.filter((n) => n === high).length === 1 ? 2 : 1;
+          award(g, r.focus, r.forecastPoints);
+        } else subject.misses++;
       }
     }
     subject.turns++;
@@ -251,6 +254,7 @@ export const mind = {
           answers: r.answers,
           counts: r.counts,
           predicted: r.predicted,
+          forecastPoints: r.forecastPoints,
           stats: g.stats,
         }
       : common;

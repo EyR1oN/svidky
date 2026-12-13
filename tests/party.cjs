@@ -148,8 +148,8 @@ const scenarios = {
       await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
     }
     await click(h, 'next');
-    await h.getByText('+10 за виступ').first().waitFor();
-    assert.equal(await h.getByText('+10 за виступ').count(), 2);
+    await h.getByText('+2 за виступ').first().waitFor();
+    assert.equal(await h.getByText('+2 за виступ').count(), 2);
   },
   async twin(h, ps) {
     const questions = await Promise.all(ps.map((p) => p.innerText('.paper')));

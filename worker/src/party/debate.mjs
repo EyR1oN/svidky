@@ -1,5 +1,6 @@
 import {
   check,
+  award,
   phase,
   draw,
   result,
@@ -45,12 +46,6 @@ export const debate = {
         );
         return +m[k];
       });
-      // Preserve the gap but don't let a juror suppress both competitors.
-      for (const j of [0, 1]) {
-        const lift = Math.max(0, (6 - scores[j] - scores[j + 2]) / 2);
-        scores[j] += lift;
-        scores[j + 2] += lift;
-      }
       r.ratings[id] = scores;
       return;
     }
@@ -77,19 +72,21 @@ export const debate = {
         ),
       'Зачекай хоча б на одну оцінку.',
     );
-    r.averages = r.speakers.map((speaker, i) => {
-      const values = [0, 1].map((j) =>
-        jury.length
-          ? Math.round(
-              (10 * jury.reduce((sum, marks) => sum + marks[2 * i + j], 0)) /
-                jury.length,
-            ) / 10
-          : 0,
+    const totals = r.speakers.map((_, i) =>
+      [0, 1].map((j) => jury.reduce((sum, marks) => sum + marks[2 * i + j], 0)),
+    );
+    r.averages = totals.map((values) =>
+      values.map((sum) =>
+        jury.length ? Math.round((10 * sum) / jury.length) / 10 : 0,
+      ),
+    );
+    // Compare exact sums before rounding the averages for display.
+    r.criteria = r.speakers.map((speaker, i) => {
+      const points = totals[i].map((sum, j) =>
+        jury.length ? 1 + Math.sign(sum - totals[1 - i][j]) : 0,
       );
-      g.points[speaker] =
-        Math.round(((g.points[speaker] || 0) + values[0] + values[1]) * 10) /
-        10;
-      return values;
+      award(g, speaker, points[0] + points[1]);
+      return points;
     });
     result(g);
   },
@@ -104,7 +101,8 @@ export const debate = {
     if (g.phase === 'rate' || g.phase === 'result')
       data.count = Object.keys(r.ratings).length;
     if (g.phase === 'rate') data.sent = !!r.ratings[id];
-    if (g.phase === 'result') data.averages = r.averages;
+    if (g.phase === 'result')
+      Object.assign(data, { averages: r.averages, criteria: r.criteria });
     return data;
   },
 };
