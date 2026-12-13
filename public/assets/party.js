@@ -1,4 +1,5 @@
 import { butterfly } from './butterfly.js';
+import { mind } from './mind.js';
 export const games = {
   witness: {
     name: 'Свідки',
@@ -31,6 +32,7 @@ export const games = {
     ],
   },
   butterfly,
+  mind,
 };
 export function poster(key) {
   return `<svg class="poster" viewBox="0 0 130 130" aria-hidden="true"><circle cx="65" cy="65" r="57" fill="none" stroke="currentColor" opacity=".3" stroke-dasharray="3 6" stroke-width="3"/><g fill="#122337">${games[key].art}</g></svg>`;

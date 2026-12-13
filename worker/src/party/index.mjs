@@ -2,7 +2,8 @@ import { parasite } from './parasite.mjs';
 import { check, phase } from './common.mjs';
 
 import { butterfly } from './butterfly.mjs';
-export const modes = { parasite, butterfly };
+import { mind } from './mind.mjs';
+export const modes = { parasite, butterfly, mind };
 export function partyAction(g, p, m, now) {
   const game = modes[g.mode];
   if (m.type === 'lobby' && !p) {

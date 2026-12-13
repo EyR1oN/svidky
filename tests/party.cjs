@@ -3,6 +3,19 @@ const assert = require('node:assert/strict');
 const url = process.argv[2] || 'http://127.0.0.1:8794/';
 const click = (p, key) => p.click(`[data-cmd="${key}"]`);
 const scenarios = {
+  async mind(h, ps) {
+    for (const p of ps) {
+      await p.waitForSelector('[name=pick]');
+      if (await p.locator('[name=forecast]').count())
+        await p.check('[name=forecast][value="0"]');
+      await p.check('[name=pick][value="0"]');
+      await p.click('[data-action=predict] button');
+      await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+    }
+    await click(h, 'next');
+    await h.getByText('Як добре ви знаєте друзів?').waitFor();
+    assert.equal(await h.locator('meter').first().getAttribute('value'), '3');
+  },
   async butterfly(h, ps) {
     for (const p of ps) {
       await p.selectOption('[name=pick]', '1');

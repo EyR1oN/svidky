@@ -14,6 +14,27 @@ function room(mode, count = 4) {
   next();
   return { g, play, see, next };
 }
+test('mind: hidden choices, tied forecasts, rotating focus and mutual stats', () => {
+  const { g, see, play, next } = room('mind', 3);
+  const focus = see(1).focus;
+  const [a, b] = [1, 2, 3].filter((n) => n !== focus);
+  assert.throws(() => play(focus, 'predict', { pick: '0' }));
+  play(focus, 'predict', { pick: '0', forecast: '1' });
+  assert.ok(!see('host').answers && !see(a).stats);
+  play(a, 'predict', { pick: '0' });
+  play(b, 'predict', { pick: '1' });
+  assert.throws(() => play(a, 'predict', { pick: '1' }));
+  const first = see(1).question;
+  next();
+  assert.equal(g.points[focus], 2);
+  assert.equal(g.points[a], 2);
+  assert.equal(see(a).stats[focus].readers[a].hits, 1);
+  assert.equal(see(b).stats[focus].readers[b].hits, 0);
+  next();
+  assert.notEqual(see(b).focus, focus);
+  assert.notEqual(see(b).question, first);
+  assert.throws(next);
+});
 test('butterfly: private cards, rival trap, distinct picks and scoring', () => {
   const { g, see, next, play } = room('butterfly');
   assert.equal(see(1).traps.length, 2);
