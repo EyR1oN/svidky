@@ -3,6 +3,30 @@ const assert = require('node:assert/strict');
 const url = process.argv[2] || 'http://127.0.0.1:8794/';
 const click = (p, key) => p.click(`[data-cmd="${key}"]`);
 const scenarios = {
+  async auction(h, ps) {
+    assert.ok(
+      await ps[0].locator('caption').evaluate((el) => el.offsetHeight < 65),
+    );
+    const [a, b] = ps;
+    for (const [i, p] of ps.entries()) {
+      await p.fill('[name=amount]', i % 2 ? '10' : '30');
+      await p.click('[data-action=bid] button');
+      await p.getByText('Ставку прийнято', { exact: false }).waitFor();
+    }
+    await click(h, 'next');
+    await a.click('#offer summary');
+    await a.selectOption('[name=claim]', '0');
+    await a.click('[data-action=offer] button');
+    await click(b, 'buy');
+    await click(b, 'verify:0');
+    await b.getByText(/Підтверджено|Блеф!/).waitFor();
+    for (const p of ps) {
+      await p.selectOption('[name=pick]', '0');
+      await p.click('[data-action=solve] button');
+      await p.getByText('Голос прийнято', { exact: false }).waitFor();
+    }
+    await click(h, 'next');
+  },
   async mind(h, ps) {
     for (const p of ps) {
       await p.waitForSelector('[name=pick]');

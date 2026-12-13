@@ -2,6 +2,34 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { create, action, view, disconnect } from '../worker/src/game.mjs';
 
+test('five auction lots, no bids, ties, final result and fresh lobby', () => {
+  const { g, play, next, see } = room('auction');
+  const stories = new Set();
+  for (let round = 1; round <= 3; round++) {
+    stories.add(g.session.story);
+    for (let lot = 0; lot < 5; lot++) {
+      const key = g.session.culprit;
+      assert.equal(g.session.lot, lot);
+      assert.ok(g.session.suspects.every((s) => s.traits.length === 5));
+      next();
+      assert.equal(see('host').sales[lot].winner, null);
+      if (lot === 4) {
+        for (let i = 1; i <= 4; i++) play(i, 'solve', { pick: String(key) });
+      }
+      next();
+    }
+    assert.equal(g.phase, 'result');
+    assert.deepEqual(g.scores, [round, round]);
+    if (round < 3) next();
+  }
+  assert.throws(next);
+  assert.equal(stories.size, 3);
+  play('host', 'lobby');
+  assert.deepEqual(g.scores, [0, 0]);
+  next();
+  assert.equal(g.round, 1);
+});
+
 function room(mode, count = 4) {
   const g = create({ mode, names: ['Сови', 'Лисиці'], rounds: 3 }, 'host', 0);
   const play = (id, type = 'next', data = {}) =>
@@ -14,6 +42,46 @@ function room(mode, count = 4) {
   next();
   return { g, play, see, next };
 }
+test('auction: hidden bids, paid bluff, verification, early lock and balance tiebreak', () => {
+  const { g, play, see, next } = room('auction');
+  const key = g.session.culprit;
+  assert.ok(!see(1).culprit && !see('host').lots);
+  assert.throws(() => play(1, 'bid', { amount: '110' }));
+  play(1, 'bid', { amount: '20' });
+  assert.throws(() => play(1, 'bid', { amount: '50' }));
+  assert.ok(!see(2).bids);
+  next();
+  assert.deepEqual(see(1).cash, [80, 100]);
+  assert.equal(see(1).intel.length, 1);
+  assert.deepEqual(see(2).intel, []);
+  assert.ok(!see('host').intel);
+  assert.throws(() => play(2, 'offer', { claim: '1', price: '5' }));
+  const lie = String(
+    see(1).claims.findIndex((x) => x !== see(1).intel[0].text),
+  );
+  play(1, 'offer', { claim: lie, price: '5' });
+  assert.ok(!see(2).offer.claim);
+  play(2, 'buy');
+  assert.throws(() => play(4, 'buy'));
+  assert.notEqual(see(2).intel[0].text, see(1).intel[0].text);
+  play(4, 'verify', { lot: 0 });
+  assert.throws(() => play(2, 'verify', { lot: 0 }));
+  assert.equal(see(2).intel[0].text, see(1).intel[0].text);
+  assert.deepEqual(see(1).cash, [85, 85]);
+  play(1, 'solve', { pick: String(key) });
+  next();
+  assert.equal(g.phase, 'bid');
+  assert.throws(() => play(1, 'bid', { amount: '10' }));
+  play(2, 'bid', { amount: '10' });
+  next();
+  play(2, 'solve', { pick: String(key) });
+  next();
+  assert.equal(g.phase, 'result');
+  assert.deepEqual(g.scores, [1, 0]);
+  assert.equal(see(1).culprit, key);
+  next();
+  assert.deepEqual(see(1).cash, [100, 100]);
+});
 test('mind: hidden choices, tied forecasts, rotating focus and mutual stats', () => {
   const { g, see, play, next } = room('mind', 3);
   const focus = see(1).focus;

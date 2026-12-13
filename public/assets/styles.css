@@ -62,6 +62,92 @@ header {
 main {
   padding: clamp(22px, 4vw, 52px) 0 70px;
 }
+.suspects {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  margin: 18px 0;
+}
+.suspects caption {
+  display: block;
+  width: 100%;
+  text-align: left;
+  color: var(--gold);
+  font-weight: 800;
+  margin-bottom: 10px;
+}
+.suspects tr:nth-child(odd) {
+  background: #1b3045;
+}
+.suspects td,
+.suspects th {
+  padding: 9px 12px;
+}
+.suspects small {
+  display: none;
+}
+@media (min-width: 821px) {
+  .suspects caption {
+    display: table-caption;
+  }
+  main:has(.auctionHost) {
+    padding-top: 16px;
+  }
+  main:has(.auctionHost) .panel {
+    padding: 12px 18px;
+  }
+  .auctionHost {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .auctionHost .spread {
+    flex: 1;
+    justify-content: flex-end;
+  }
+  .auctionHost h2,
+  .auctionHost .kicker {
+    margin: 0;
+  }
+  .auctionHost .clock {
+    font-size: 44px;
+  }
+}
+@media (max-width: 820px) {
+  .suspects,
+  .suspects tbody {
+    display: block;
+  }
+  .suspects thead {
+    display: none;
+  }
+  .suspects tr {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 10px 8px;
+    border-radius: 12px;
+  }
+  .suspects th {
+    width: 100%;
+    color: var(--gold);
+  }
+  .suspects td,
+  .suspects th {
+    padding: 3px 6px;
+    font-size: 15px;
+  }
+  .suspects small {
+    display: block;
+    font-size: 12px;
+  }
+}
+.score:has(+ section) small {
+  display: block;
+}
+.score:has(+ section) {
+  margin-bottom: 16px;
+}
 .picks {
   padding: 0;
   border: 0;

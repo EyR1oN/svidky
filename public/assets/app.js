@@ -539,11 +539,11 @@ function tick() {
 setInterval(tick, 150);
 document.addEventListener('visibilitychange', tick);
 function render() {
-  const oldForm = app.querySelector('form[data-action]');
-  const saved =
-    oldForm && oldForm.dataset.turn === String(g.turn)
-      ? new FormData(oldForm)
-      : null;
+  const saved = new Map(
+    [...app.querySelectorAll('form[data-action]')]
+      .filter((f) => f.dataset.turn === String(g.turn))
+      .map((f) => [f.dataset.action, new FormData(f)]),
+  );
   const focus = document.activeElement;
   const editing = focus?.id === 'nick';
   const cursor = editing ? focus.selectionStart : null;
@@ -568,13 +568,11 @@ function render() {
         `<div class="spread line"><small>Кімната ${room}</small>
     ${hosting ? `<details id="menu"><summary>Керування кімнатою</summary>${g.phase !== 'lobby' ? button('lobby', 'Повернути всіх у лобі', 'quiet') : ''} ${button('close', 'Закрити кімнату', 'quiet danger')}</details>` : button('leave', 'Вийти з кімнати', 'quiet')}</div>`);
   for (const id of expanded) if ($(id)) $(id).open = true;
-  const newForm = app.querySelector('form[data-action]');
-  if (newForm) {
+  for (const newForm of app.querySelectorAll('form[data-action]')) {
     newForm.dataset.turn = g.turn;
-    if (saved && newForm.dataset.action === oldForm.dataset.action)
-      for (const [key, value] of saved)
-        if (newForm.elements.namedItem(key))
-          newForm.elements.namedItem(key).value = value;
+    for (const [key, value] of saved.get(newForm.dataset.action) || [])
+      if (newForm.elements.namedItem(key))
+        newForm.elements.namedItem(key).value = value;
   }
   if (editing && $('nick')) {
     $('nick').focus({ preventScroll: true });
@@ -651,6 +649,10 @@ app.onclick = async (e) => {
       return setup();
     case 'credit':
       return send(cmd, { number: +n });
+    case 'verify':
+      return send(cmd, { lot: +n });
+    case 'buy':
+      return send(cmd);
     case 'entry':
       return entry();
     case 'resume':
