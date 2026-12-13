@@ -1,4 +1,4 @@
-import { check, shuffle, one, phase, result, draw } from './common.mjs';
+import { check, shuffle, one, phase, result, draw, record } from './common.mjs';
 import {
   universe,
   categories,
@@ -10,6 +10,7 @@ import {
   variants,
   modifiers,
   roles,
+  researchRoles,
   goal,
   contracts,
   leader,
@@ -43,10 +44,20 @@ function open(g, r) {
     feeds: {},
   });
   const pairs = g.variant === 'blitz' ? 4 : g.variant === 'chaos' ? 6 : 5;
-  for (const category of shuffle(categories).slice(0, pairs)) {
-    for (const key of shuffle(
+  const old = new Set(g.recent?.assets);
+  const sectors = shuffle(categories).map((category) => {
+    const keys = shuffle(
       universe.flatMap((x, i) => (x.category === category ? [i] : [])),
-    ).slice(0, 2)) {
+    )
+      .sort((a, b) => Number(old.has(a)) - Number(old.has(b)))
+      .slice(0, 2);
+    return { category, keys, repeats: keys.filter((k) => old.has(k)).length };
+  });
+  for (const { category, keys } of sectors
+    .sort((a, b) => a.repeats - b.repeats)
+    .slice(0, pairs)) {
+    for (const key of keys) {
+      record(g, 'assets', key);
       const price = 20 + Math.floor(Math.random() * 71);
       m.assets.push({
         key,
@@ -75,7 +86,7 @@ function open(g, r) {
       role,
       uses: roles[role][3] ?? 1,
       contract: tasks.pop(),
-      cash: cash + (role === 'rich' ? 100 : 0),
+      cash: cash + (role === 'rich' ? 50 : 0),
       debt: 0,
       stock: zeros(m).fill(m.modifier === 'gifts' ? 1 : 0),
       line: [],
@@ -271,8 +282,8 @@ function power(g, r, id, msg) {
       effect.note = 'Повідомлення опубліковане анонімно.';
       break;
     case 'sponsor':
-      a.cash += 80;
-      effect.note = 'Зараховано 80 ◉.';
+      a.cash += 50;
+      effect.note = 'Зараховано 50 ◉.';
       break;
     case 'banker':
       a.cash += 400;
@@ -395,7 +406,8 @@ function settle(g, r) {
         (a.role === 'bear' && changes[i].change < 0) ||
         (a.role === 'bull' && changes[i].change > 0)
       )
-        b.bonus = 100;
+        b.bonus = 50;
+      if (researchRoles.has(a.role) && (b.spent || b.received)) b.bonus = 15;
     }
     a.cash += b.bonus;
     if (a.loan) a.debt += 15;

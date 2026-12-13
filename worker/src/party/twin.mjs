@@ -13,7 +13,8 @@ import { pairs } from './twin-cards.mjs';
 export const twin = {
   min: 3,
   start(g, r, now) {
-    const { questions, pool } = draw(g, 'questionPairs', pairs);
+    const { questions, pool, numeric } = draw(g, 'questionPairs', pairs);
+    r.numeric = numeric;
     const [main, other] = shuffle(questions);
     const ids = r.people.map((p) => p.number);
     // Excluding the last double would tell them their own role this round.
@@ -29,7 +30,14 @@ export const twin = {
     if (id) {
       if (g.phase === 'respond' && m.type === 'respond') {
         check(!r.texts[id]);
-        r.texts[id] = writing(m.text, 100);
+        const text = writing(m.text, 100);
+        check(
+          !r.numeric || /^\d{1,12}([,.]\d{1,2})?$/.test(text),
+          'Введи лише число без пояснень.',
+        );
+        r.texts[id] = r.numeric
+          ? String(Number(text.replace(',', '.'))).replace('.', ',')
+          : text;
       } else if (g.phase === 'suspect' && m.type === 'suspect') {
         check(
           !r.votes[id] &&
@@ -86,6 +94,7 @@ export const twin = {
   view(g, r, id) {
     const active = r.people.some((p) => p.number === id);
     const data = {};
+    if (active) data.numeric = r.numeric;
     if (active && ['respond', 'discuss', 'suspect'].includes(g.phase))
       data.question = id === r.odd ? r.other : r.main;
     if (g.phase !== 'respond') data.texts = r.texts;

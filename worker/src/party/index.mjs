@@ -120,6 +120,7 @@ export function partyView(g, p, state, now) {
   const r = g.session;
   if (!r) return state;
   if (g.phase === 'result') {
+    state.drawn = r.drawn;
     state.canContinue = ready(g, participants(g));
     state.standings = r.standings ?? standings(g);
   }

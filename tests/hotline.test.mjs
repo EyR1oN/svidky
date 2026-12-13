@@ -2,6 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { action, create, view, disconnect } from '../worker/src/game.mjs';
 import { themes } from '../worker/src/party/hotline-cards.mjs';
+import { hotline } from '../worker/src/party/hotline.mjs';
+
+test('hotline: a fresh room deals unseen cards first on both ends', () => {
+  const old = themes.flatMap((group, k) =>
+    group.slice(1).map((_, i) => k * group.length + i + 1),
+  );
+  const g = {
+    recent: { caller: old, operator: old },
+    bags: {},
+    cycles: 1,
+    turn: 0,
+  };
+  const people = [1, 2, 3].map((number) => ({ number }));
+  for (let i = 0; i < themes.length; i++) {
+    g.session = { people };
+    hotline.start(g, g.session, 0);
+    for (const side of ['caller', 'operator'])
+      assert.ok(
+        themes.some(
+          (group) => group[0][side].text === g.session.cards[side].text,
+        ),
+      );
+  }
+});
 
 function room(size = 4, cycles = 1) {
   const g = create({ mode: 'hotline', names: ['А', 'Б'], cycles }, 'host', 0);
@@ -112,6 +136,7 @@ test('hotline: fair turns, full decks, distinct decoys, no repeats across replay
   const callers = new Set(),
     operators = new Set();
   for (let game = 0; game < 30; game++) {
+    const met = new Set();
     assert.equal(g.rounds, 10);
     for (let cycle = 0; cycle < 2; cycle++) {
       const a = new Set(),
@@ -122,6 +147,7 @@ test('hotline: fair turns, full decks, distinct decoys, no repeats across replay
         a.add(caller);
         b.add(operator);
         pairs.add([caller, operator].sort().join(':'));
+        met.add([caller, operator].sort().join(':'));
         callers.add(see(caller).secret.text);
         operators.add(see(operator).secret.text);
         assert.notEqual(
@@ -135,6 +161,7 @@ test('hotline: fair turns, full decks, distinct decoys, no repeats across replay
         );
         for (const list of Object.values(see(listener.number).choices)) {
           assert.equal(new Set(list).size, 6);
+          assert.equal(new Set(list.map((x) => categories.get(x))).size, 1);
           assert.ok(list.every(Boolean));
         }
         next();
@@ -143,6 +170,7 @@ test('hotline: fair turns, full decks, distinct decoys, no repeats across replay
       }
       for (const set of [a, b, pairs]) assert.equal(set.size, 5);
     }
+    assert.equal(met.size, 10);
     assert.throws(next);
     play('host', 'lobby');
     next();

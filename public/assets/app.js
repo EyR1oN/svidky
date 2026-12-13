@@ -11,7 +11,8 @@ import {
 const $ = (id) => document.getElementById(id);
 let mode = 'witness';
 const game = () => games[mode];
-const usesCycles = () => ['hotline', 'debate', 'wordtrap'].includes(mode);
+const usesCycles = () =>
+  ['hotline', 'debate', 'wordtrap', 'mind'].includes(mode);
 const isTeam = () => game().teams || g?.variant === 'teams';
 const app = $('app');
 const esc = (value) =>
@@ -127,6 +128,22 @@ const seen = () => {
     : [];
 };
 const codeRE = /^[A-HJ-NP-Z2-9]{6}$/;
+function deckHistory(gameMode) {
+  return gameMode && gameMode !== 'witness'
+    ? read('decks:' + gameMode, {})
+    : seen();
+}
+function saveDraws(draws) {
+  const decks = deckHistory(mode);
+  for (const [key, indices] of Object.entries(draws)) {
+    const fresh = new Set(indices);
+    decks[key] = [
+      ...(decks[key] || []).filter((i) => !fresh.has(i)),
+      ...fresh,
+    ].slice(-2000);
+  }
+  save('decks:' + mode, decks);
+}
 function incoming(raw) {
   let text = raw.trim();
   if (text.includes('?')) {
@@ -180,7 +197,7 @@ function setup() {
         ? `<label>Складність · час на запам’ятовування<select name="level">${select(levels, 'M')}</select></label>
     <label>До скількох балів граємо?<select name="target">${select({ 12: '12 балів', 18: '18 балів', 24: '24 бали', 0: 'Без обмеження' }, 12)}</select></label>`
         : usesCycles()
-          ? `<label>Кількість кіл<select name="cycles">${select({ 1: '1 коло', 2: '2 кола', 3: '3 кола' }, 1)}</select></label><p>${mode === 'wordtrap' ? 'За коло кожен раз пояснює, раз відгадує, а решту раундів ставить пастки.' : mode === 'debate' ? 'У кожному колі всі виступлять двічі: раз першими й раз другими.' : 'Одне коло — по одному дзвінку на гравця. Кожен встигне і зателефонувати, і відповісти.'}</p>`
+          ? `<label>Кількість кіл<select name="cycles">${select({ 1: '1 коло', 2: '2 кола', 3: '3 кола' }, 1)}</select></label><p>${mode === 'mind' ? 'За коло кожен один раз стане головним гравцем.' : mode === 'wordtrap' ? 'За коло кожен раз пояснює, раз відгадує, а решту раундів ставить пастки.' : mode === 'debate' ? 'У кожному колі всі виступлять двічі: раз першими й раз другими.' : 'Одне коло — по одному дзвінку на гравця. Кожен встигне і зателефонувати, і відповісти.'}</p>`
           : `<label>Раундів у партії<select name="rounds">${select({ 3: '3 · швидка гра', 5: '5 · стандарт', 10: '10 · довга гра', 15: '15 · марафон' }, 5)}</select></label>`
     }
     <button class="primary full">Створити лобі →</button></form>`);
@@ -223,7 +240,12 @@ function openSocket() {
   const deadline = setTimeout(() => socket.close(), 10000);
   socket.onopen = () =>
     socket.send(
-      JSON.stringify({ type: 'auth', host: hosting, id: token, seen: seen() }),
+      JSON.stringify({
+        type: 'auth',
+        host: hosting,
+        id: token,
+        seen: deckHistory(read('mode:' + room, null)),
+      }),
     );
   socket.onmessage = (e) => {
     if (ws !== socket) return;
@@ -276,6 +298,8 @@ function openSocket() {
     }
     g = data;
     mode = g.mode || 'witness';
+    if (changed) save('mode:' + room, mode);
+    if (changed && g.drawn) saveDraws(g.drawn);
     offset = g.now - Date.now();
     me = g.players.find((p) => p.number === g.me);
     if (me) {
@@ -825,6 +849,7 @@ app.onsubmit = async (e) => {
       if (!response.ok)
         return notify(result.error || 'Не вдалося створити кімнату.');
       save('host', result);
+      save('mode:' + result.code, mode);
       connect(result.code, result.token);
     } catch {
       notify('Не вдалося створити кімнату. Перевір підключення.');
@@ -835,7 +860,7 @@ app.onsubmit = async (e) => {
     send('join', {
       team: preferred,
       nick,
-      seen: mode === 'witness' ? seen() : [],
+      seen: deckHistory(mode),
     });
 };
 app.onclick = async (e) => {

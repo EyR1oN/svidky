@@ -21,6 +21,16 @@ function scenario(g) {
 export const chat = {
   min: 3,
   max: 16,
+  adjust(g, r, { side, slot, value }) {
+    const owner = r.owners[slot];
+    check(
+      side === 0 && Number.isInteger(slot) && owner?.hidden,
+      'Бонусу за маскування немає.',
+    );
+    if (!!owner.revoked === !value) return;
+    owner.revoked = !value;
+    award(g, owner.number, value ? 2 : -2);
+  },
   start(g, r, now) {
     const first = shuffle(adjectives),
       second = shuffle(nouns);
@@ -54,6 +64,9 @@ export const chat = {
         'Зачекай секунду.',
       );
       const text = writing(m.text, 240);
+      const owner = r.owners[alias];
+      owner.posts = (owner.posts || 0) + 1;
+      owner.chars = (owner.chars || 0) + [...text.replace(/\s/gu, '')].length;
       r.messages.push({ alias, text });
       if (r.messages.length > 120) r.messages.shift();
       r.last[id] = now;
@@ -86,7 +99,8 @@ export const chat = {
       owner.hidden =
         owner.total > 0 &&
         owner.hits * 2 < owner.total &&
-        Object.hasOwn(r.last, owner.number);
+        (owner.posts || 0) >= 3 &&
+        owner.chars >= 40;
       owner.correct =
         r.answers[owner.number]?.filter(
           (n, j) => i !== j && n === r.owners[j].number,
@@ -103,6 +117,8 @@ export const chat = {
       Object.assign(data, {
         alias,
         persona: r.owners[alias].persona,
+        posts: r.owners[alias].posts || 0,
+        chars: r.owners[alias].chars || 0,
         sent: !!r.answers[id],
         myLast: r.last[id],
       });

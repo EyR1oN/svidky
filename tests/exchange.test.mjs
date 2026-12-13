@@ -192,6 +192,11 @@ test('exchange: menus, news coverage, honesty and varied eligible contracts', ()
   );
   assert.equal(new Set(tasks.map((x) => x.text)).size, 80);
   assert.ok(tasks.every((x) => typeof x.met === 'boolean'));
+  assert.ok(tasks.every((x) => !x.met));
+  assert.deepEqual(
+    [...new Set(tasks.map((x) => x.bonus))].sort(),
+    [100, 150, 200],
+  );
   assert.throws(() => setup('classic', 2));
   assert.throws(() => setup('classic', 21));
   assert.throws(() => setup('teams', 3));

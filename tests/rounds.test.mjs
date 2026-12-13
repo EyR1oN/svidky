@@ -49,7 +49,8 @@ test('new themes deal all 15 clues and close expert choices for both teams', () 
         const related = pair.pools[i].filter(item => item.group === scene[i].group);
         assert.equal(new Set(opts).size, 6);
         assert.ok(opts.includes(scene[i].label));
-        assert.ok(opts.every(label => related.some(item => item.label === label)));
+        assert.ok(opts.filter(label=>related.some(item=>item.label===label)).length>=Math.min(related.length,5));
+        assert.ok(opts.every(label=>pair.pools[i].some(item=>item.label===label)));
       });
     }
   }
@@ -213,13 +214,12 @@ test('deals balance the three questions and exhaust distinct clues before repeat
         const players = g.players.filter(p => p.team === team);
         const dealt = players.flatMap(p => view(g, p.id, 0).clues);
         const distinct = new Set(dealt);
-        assert.equal(dealt.length, Math.max(6, players.length));
+        assert.equal(dealt.length, Math.max(6, players.length, Math.min(15,size)));
         assert.equal(distinct.size, Math.min(15, dealt.length));
         const counts = g.case.sides[team].key.map(label => {
           const clues = items.get(label).clues;
-          const base = level === 'L' ? [0, 1] : level === 'M' ? [0, 2] : [1, 2];
-          assert.ok(base.every(i => distinct.has(clues[i])));
-          if (players.length <= 12 && ['S', 'X'].includes(level))
+          if (level==='L') assert.ok(distinct.has(clues[0]));
+          if (size <= 12 && ['S', 'X'].includes(level))
             assert.ok(!distinct.has(clues[0]));
           return clues.filter(c => distinct.has(c)).length;
         });
@@ -250,9 +250,9 @@ test('large lobby, duplicate nick retry, shuffle and private clues', () => {
   act('host', 'next');
   assert.throws(() => act('host', 'shuffle'));
   assert.equal(g.players.length, 17);
-  assert.ok(g.players.every((p) => p.clues.length === 1));
+  assert.equal(g.players.filter((p) => p.clues.length === 2).length,1);
   for (const p of g.players) assert.ok(g.case.sides[p.team].clues.includes(p.clues[0]));
-  assert.equal(new Set(g.players.flatMap((p) => p.clues)).size, 17);
+  assert.equal(new Set(g.players.flatMap((p) => p.clues)).size, 18);
   assert.throws(() => act('new', 'edit', { team: 0, nick: 'other' }));
   act('host', 'next', {}, 26000);
   act('host', 'talk', { team: 0 }, 26000);

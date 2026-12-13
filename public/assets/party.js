@@ -35,7 +35,7 @@ export const games = {
     rules: [
       'На телефоні побачиш ціль і завдання. Під час спільної розмови підведи цю людину до потрібних слів або дії. Не показуй картку й не проси виконати завдання прямо.',
       'Після розмови вкажи, хто полював на тебе і якою була місія. За кожну правильну здогадку — 1 бал.',
-      'Ведучий відкриває ланцюг, вислуховує свідків і позначає виконані місії. За успіх — 2 бали, навіть якщо тебе викрили. Перемагає найбільша сума за всі раунди.',
+      'За місію — від 1 до 3 балів залежно від складності, навіть якщо тебе викрили. Ведучий зараховує дію, лише якщо її спровокував мисливець. Випадковий збіг не рахується.',
     ],
   },
   butterfly,
@@ -164,7 +164,7 @@ function parasite({
     `<span class="kicker">Тема розмови</span><h2>${esc(g.topic)}</h2>${timer}`,
   );
   const secret = g.secret
-    ? `<div class="paper"><small>ТІЛЬКИ ДЛЯ ТЕБЕ · ЦІЛЬ</small><h2>${nick(g.secret.target)}</h2>Підведи ціль до дії: ${esc(g.secret.mission)}</div>`
+    ? `<div class="paper"><small>ТІЛЬКИ ДЛЯ ТЕБЕ · ЦІЛЬ · +${g.secret.reward ?? 2}</small><h2>${nick(g.secret.target)}</h2>Підведи ціль до дії: ${esc(g.secret.mission)}</div>`
     : '';
   if (g.phase === 'hunt')
     return (
@@ -201,12 +201,12 @@ function parasite({
     );
   const review = g.phase === 'review';
   return panel(
-    `<h2>Ланцюг місій</h2><p>${review ? 'Ведучий, познач виконані місії після обговорення.' : 'Місія +2 · викриття +1 за кожну здогадку'}</p>` +
+    `<h2>Ланцюг місій</h2><p>${review ? 'Запитайте, як мисливець спровокував дію. Випадкові збіги не зараховуйте.' : 'Місія +1–3 · викриття +1 за кожну здогадку'}</p>` +
       players
         .map((p) => {
           const x = g.links[p.number],
             guess = g.links[x.target].guess;
-          return `<div class="line"><div class="spread"><b>${nick(p.number)} → ${nick(x.target)}</b>${host && review ? button('credit:' + p.number, x.done ? '✓ Виконано' : 'Зарахувати', x.done ? 'primary' : 'quiet') : x.done ? '✓ +2' : '—'}</div><p>${esc(x.mission)}</p><small>Підозра цілі: ${guess ? nick(guess.hunter) + ' · ' + esc(guess.mission) : '—'} ${review ? '' : ' · +' + x.caught}</small></div>`;
+          return `<div class="line"><div class="spread"><b>${nick(p.number)} → ${nick(x.target)}</b>${host && review ? button('credit:' + p.number, x.done ? '✓ Виконано' : 'Зарахувати', x.done ? 'primary' : 'quiet') : x.done ? '✓ +' + (x.reward ?? 2) : '—'}</div><p>${esc(x.mission)} ${review ? '· +' + (x.reward ?? 2) : ''}</p><small>Підозра цілі: ${guess ? nick(guess.hunter) + ' · ' + esc(guess.mission) : '—'} ${review ? '' : ' · +' + x.caught}</small></div>`;
         })
         .join('') +
       (review ? next('Зарахувати бали') : ''),

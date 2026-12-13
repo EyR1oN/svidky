@@ -42,6 +42,58 @@ function room(mode, count = 4) {
   next();
   return { g, play, see, next };
 }
+
+test('mind: eight people each take the lead exactly once per circle', () => {
+  const { g, see, play, next } = room('mind', 8);
+  const focus = new Set();
+  assert.equal(g.rounds, 8);
+  for (let i = 0; i < 8; i++) {
+    const id = see('host').focus;
+    focus.add(id);
+    play(id, 'predict', { pick: '1', forecast: '2' });
+    next();
+    if (i < 7) next();
+  }
+  assert.equal(focus.size, 8);
+  assert.throws(next);
+});
+test('butterfly: two pluralities for the same card cannot form an impossible chain', () => {
+  const { g, next, play, see } = room('butterfly', 10);
+  next();
+  next();
+  const [a] = g.session.paths[0].deck;
+  // Each ballot is legal; the first card leads twice with two votes apiece.
+  ['012', '023', '104', '203', '341'].forEach(([a, b, c], i) =>
+    play(2 * i + 1, 'chain', { a, b, c }),
+  );
+  next();
+  const picks = see('host').solutions[0].picks;
+  assert.deepEqual(picks.slice(0, 2), [null, null]);
+  assert.ok(!picks.includes(a));
+  assert.equal(picks[2], g.session.paths[0].deck[3]);
+});
+test('history: host and player deck indices combine without revealing the deal early', () => {
+  const g = create({ mode: 'wordtrap', names: ['AA', 'BB'] }, 'host', 0);
+  const play = (id, type, data = {}) =>
+    action(g, id, { type, turn: g.turn, ...data }, 100);
+  const ids = Array.from({ length: 1999 }, (_, i) => i);
+  play('host', 'resume', { seen: { trapWords: ids.slice(0, 1000) } });
+  for (const id of ['aa', 'bb', 'cc'])
+    play(id, 'join', {
+      nick: id,
+      seen: id === 'bb' ? { trapWords: ids.slice(1000) } : {},
+    });
+  play('host', 'next');
+  for (const id of ['host', 'aa', 'bb', 'cc'])
+    assert.equal(view(g, id, 100).drawn, undefined);
+  const miner = g.players.find((p) => !g.session.speakers.includes(p.number));
+  play(miner.id, 'plant', { text: 'довга перевірочна фраза' });
+  for (let i = 0; i < 3; i++) play('host', 'next');
+  play('host', 'rule', { guessed: false });
+  assert.deepEqual(view(g, 'host', 100).drawn.trapWords, [1999]);
+  assert.deepEqual(view(g, 'bb', 100).drawn.trapWords, [1999]);
+  assert.equal(view(g, 'outsider', 100).drawn, undefined);
+});
 test('auction: hidden bids, paid bluff, verification, early lock and balance tiebreak', () => {
   const { g, play, see, next } = room('auction');
   const key = g.session.culprit;
@@ -72,7 +124,8 @@ test('auction: hidden bids, paid bluff, verification, early lock and balance tie
   next();
   assert.equal(g.phase, 'bid');
   assert.throws(() => play(1, 'bid', { amount: '10' }));
-  play(2, 'bid', { amount: '10' });
+  assert.throws(() => play(2, 'bid', { amount: '14' }));
+  play(2, 'bid', { amount: '15' });
   next();
   play(2, 'solve', { pick: String(key) });
   next();
@@ -159,7 +212,7 @@ test('parasite: single private ring, submissions, review and replay', () => {
   play('host', 'credit', { number: hunter });
   next();
   assert.equal(see(1).points[1], 2);
-  assert.equal(see(1).points[hunter], 2);
+  assert.equal(see(1).points[hunter], g.session.links[hunter].reward);
   next();
   assert.notEqual(see(1).topic, topic);
   play('host', 'lobby');

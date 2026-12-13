@@ -56,7 +56,9 @@ export const twin = {
                 ? waiting
                 : form(
                     'respond',
-                    '<label>Коротка відповідь<input name="text" maxlength="100" required autocomplete="off"></label>',
+                    g.numeric
+                      ? `<label>Лише число, без пояснення<input name="text" inputmode="decimal" pattern="[0-9]{1,12}([,.][0-9]{1,2})?" maxlength="15" required autocomplete="off"></label>`
+                      : '<label>Коротка відповідь<input name="text" maxlength="100" required autocomplete="off"></label>',
                     'Надіслати',
                   ))),
       );

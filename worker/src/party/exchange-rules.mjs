@@ -14,7 +14,7 @@ export const roles = {
     'Банкір',
     'Позичити 400 ◉ без відсотків. Борг віднімається від капіталу.',
   ],
-  rich: ['Олігарх', 'На старті отримуєш додаткові 100 ◉.', null, 0],
+  rich: ['Олігарх', 'На старті отримуєш додаткові 50 ◉.', null, 0],
   bluff: [
     'Шахрай',
     'Запустити публічну чутку з обраним напрямом. Вона впливає лише на рішення людей.',
@@ -57,7 +57,7 @@ export const roles = {
     null,
     2,
   ],
-  sponsor: ['Спонсор', 'Отримати 80 ◉ для торгів.'],
+  sponsor: ['Спонсор', 'Отримати 50 ◉ для торгів.'],
   scout: [
     'Розвідник',
     'Побачити напрям новин для обох товарів категорії.',
@@ -77,11 +77,11 @@ export const roles = {
   ],
   bear: [
     'Ведмідь',
-    '+100 ◉, якщо обраний товар подешевшає. Володіти ним не обов’язково.',
+    '+50 ◉, якщо обраний товар подешевшає. Володіти ним не обов’язково.',
     'asset',
     2,
   ],
-  bull: ['Бик', '+100 ◉, якщо обраний товар подорожчає.', 'asset', 2],
+  bull: ['Бик', '+50 ◉, якщо обраний товар подорожчає.', 'asset', 2],
   mirror: [
     'Копіювальник',
     'Отримати копію приватних чуток суперника.',
@@ -95,6 +95,21 @@ export const roles = {
     2,
   ],
 };
+
+export const researchRoles = new Set([
+  'insider',
+  'press',
+  'bluff',
+  'analyst',
+  'spy',
+  'economist',
+  'oracle',
+  'skeptic',
+  'scout',
+  'mirror',
+]);
+for (const key of researchRoles)
+  roles[key][1] += ' Ще +15 ◉ за угоду в раунді застосування.';
 
 // Twenty goal families, each with four different contracts. Conditions are
 // evaluated against the final book, before any secret bonuses are awarded.
@@ -195,8 +210,17 @@ export const contracts = goals.flatMap((_, i) =>
   [0, 1, 2, 3].map((n) => 4 * i + n),
 );
 export function goal(a, m) {
-  const [text, met] = goals[Math.floor(a.contract / 4)](a.contract % 4, a, m);
-  return { text, met, bonus: m.modifier === 'prize' ? 400 : 200 };
+  const family = Math.floor(a.contract / 4),
+    level = a.contract % 4;
+  const [text, met] = goals[family](level, a, m);
+  const easy = [0, 4, 6, 7, 17, 18].includes(family);
+  const hard = [1, 3, 11, 16, 19].includes(family);
+  const bonus = easy ? 100 : hard ? 200 : 150;
+  return {
+    text: `${text} · Необхідно угод за гру: 2 або більше`,
+    met: met && a.trades >= 2,
+    bonus: bonus * (m.modifier === 'prize' ? 2 : 1),
+  };
 }
 export function settings(config) {
   const { variant = 'classic', modifier = 'plain' } = config;

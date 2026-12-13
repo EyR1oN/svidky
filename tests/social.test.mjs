@@ -117,10 +117,13 @@ test('twin: blind questions, delayed reveal, vote tie and bonus', () => {
   const [a, b, c] = ids.filter((i) => i !== odd);
   assert.ok(main && odd && !see('host').question && !see(odd).odd);
   assert.throws(() => play(odd, 'respond', { text: '  ' }));
-  for (const n of ids) play(n, 'respond', { text: `слово ${n}` });
+  if (see(odd).numeric)
+    assert.throws(() => play(odd, 'respond', { text: '15 хв' }));
+  for (const n of ids)
+    play(n, 'respond', { text: see(n).numeric ? String(n) : `слово ${n}` });
   assert.ok(!see('host').texts);
   next();
-  assert.equal(see(odd).texts[a], `слово ${a}`);
+  assert.equal(see(odd).texts[a], see(a).numeric ? String(a) : `слово ${a}`);
   assert.ok(!JSON.stringify(see(odd)).includes(main));
   next();
   assert.throws(() => play(a, 'suspect', { pick: String(a) }));
@@ -140,6 +143,19 @@ test('twin: blind questions, delayed reveal, vote tie and bonus', () => {
   next();
   assert.equal(see(a).caught, false);
   assert.deepEqual(g.points, { [odd]: 4, [a]: 2, [b]: 2, [c]: 0 });
+});
+test('debate: low marks preserve relative preference without suppressing both speakers', () => {
+  const { play, next, see } = room('debate', 3);
+  const juror = [1, 2, 3].find((n) => !see('host').speakers.includes(n));
+  next();
+  next();
+  next();
+  play(juror, 'rate', { idea0: '1', idea1: '1', case0: '1', case1: '3' });
+  next();
+  assert.deepEqual(see('host').averages, [
+    [3, 2],
+    [3, 4],
+  ]);
 });
 test('chat: anonymous profiles survive reconnect, messages are bounded and scoring excludes self', () => {
   const { play, see, next, g } = room('chat');
@@ -162,6 +178,9 @@ test('chat: anonymous profiles survive reconnect, messages are bounded and scori
   play('host', 'pause', {}, 1000);
   assert.throws(() => play(2, 'say', { text: 'hi' }, 2000));
   play('host', 'pause', {}, 3000);
+  play(1, 'say', { text: 'Пропоную влаштувати вечірку.' }, 4000);
+  play(1, 'say', { text: 'Хто принесе домашній сир?' }, 5000);
+  play(3, 'say', { text: 'ок' }, 5000);
   assert.throws(() => play(2, 'say', { text: 'late' }, 190000));
   next();
   assert.throws(() => play(1, 'say', { text: 'late' }));
@@ -180,6 +199,14 @@ test('chat: anonymous profiles survive reconnect, messages are bounded and scori
   assert.ok(!see('host').owners);
   next();
   assert.deepEqual(g.points, { 1: 5, 2: 0, 3: 0, 4: 0 });
+  const revoke = { side: 0, slot: map[0], value: false };
+  assert.throws(() => play(2, 'adjust', revoke));
+  assert.throws(() => play('host', 'adjust', { ...revoke, slot: map[2] }));
+  play('host', 'adjust', revoke);
+  play('host', 'adjust', revoke);
+  assert.equal(see(1).points[1], 3);
+  play('host', 'adjust', { ...revoke, value: true });
+  assert.equal(see(1).points[1], 5);
   assert.equal(see(1).owners[map[0]].number, 1);
   const topic = see(1).topic;
   next();

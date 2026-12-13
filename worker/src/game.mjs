@@ -1,6 +1,7 @@
 import { catalog, draw, rules, shuffle } from './cases.mjs';
 import { modes, partyAction, partyView, teamMode } from './party/index.mjs';
 import { settings } from './party/exchange-rules.mjs';
+import { remember } from './party/common.mjs';
 
 const teams = [0, 1];
 const grace = 300000;
@@ -31,8 +32,7 @@ export function create(config, host, now) {
   const { level = 'M', target = 0, mode = 'witness', rounds = 5 } = config;
   const party = mode !== 'witness';
   const cycles = config.cycles ?? 1;
-  const byCycles =
-    mode === 'hotline' || mode === 'debate' || mode === 'wordtrap';
+  const byCycles = ['hotline', 'debate', 'wordtrap', 'mind'].includes(mode);
   if (byCycles)
     valid([1, 2, 3].includes(cycles), 'Обери від одного до трьох кіл.');
   valid(
@@ -244,6 +244,7 @@ export function action(g, id, m, now) {
   const p = g.players.find((x) => x.id === id);
   if (m.type === 'resume') {
     valid(host || p, 'Сесію завершено. Увійди знову.');
+    if (modes[g.mode] && g.phase === 'lobby') remember(g, m.seen);
     if (host) {
       g.hostAway = null;
       if (!modes[g.mode])
@@ -299,6 +300,7 @@ export function action(g, id, m, now) {
           number: ++g.serial,
           ...(!modes[g.mode] ? { seen: clampHistory(m.seen) } : {}),
         });
+      if (!p && modes[g.mode]) remember(g, m.seen);
       return;
     }
     if (modes[g.mode] && !teamMode(g))

@@ -1,3 +1,5 @@
+const progress = (g) =>
+  `Для бонусу: повідомлень ${Math.min(3, g.posts || 0)}/3 · символів без пробілів ${Math.min(40, g.chars || 0)}/40`;
 const messageList = (g, esc) =>
   g.messages
     .map(
@@ -11,6 +13,8 @@ export function refreshChat(g, esc, ack = false) {
   const bottom =
     ack || log.scrollHeight - log.scrollTop - log.clientHeight < 50;
   log.innerHTML = messageList(g, esc);
+  const counter = document.getElementById('chatProgress');
+  if (counter) counter.textContent = progress(g);
   const input = document.getElementById('sayText');
   if (ack && input && input.value === input.dataset.pending) input.value = '';
   if (bottom) log.scrollTop = log.scrollHeight;
@@ -29,7 +33,8 @@ export const chat = {
   rules: [
     'На три хвилини вимкніть мікрофони в Discord. Кожен отримує псевдонім і таємну роль на телефоні. Пишіть у чат гри від імені персонажа. Ведучий показує переписку без справжніх ніків.',
     'Після розмови визнач, хто за яким профілем писав. Одне ім’я можна обрати лише раз. Переписку можна перечитати.',
-    'За кожного вгаданого друга — 1 бал. Ще 2 за маскування, якщо ти писав і тебе впізнало менше половини тих, хто вгадував. Без чужих відповідей бонусу немає. Виграє найбільша сума.',
+    'За кожного вгаданого друга — 1 бал. Ще 2 за маскування, якщо ти надіслав щонайменше 3 повідомлення на 40 символів без пробілів сумарно й тебе впізнало менше половини тих, хто вгадував. Без чужих відповідей бонусу немає.',
+    'Якщо гравець ігнорував свою роль, ведучий може зняти бонус за маскування після розкриття профілів.',
   ],
   screen({
     g,
@@ -44,6 +49,7 @@ export const chat = {
     field,
     players,
     waiting,
+    button,
   }) {
     const live = g.phase === 'chatting';
     const heading = `<h2>${esc(g.title)}</h2><div class="chatSeed"><b>Адміністратор</b>${esc(g.topic)}</div>`;
@@ -54,7 +60,7 @@ export const chat = {
         heading +
           timer +
           (!host
-            ? `<div class="chatIdentity"><b>Ти · ${esc(g.profiles[g.alias])}</b><div>${esc(g.persona)}</div></div>`
+            ? `<div class="chatIdentity"><b>Ти · ${esc(g.profiles[g.alias])}</b><div>${esc(g.persona)}</div><small id="chatProgress">${progress(g)}</small></div>`
             : '') +
           log +
           (host
@@ -66,8 +72,9 @@ export const chat = {
         heading +
           g.owners
             .map(
-              ({ number, persona, hits, total, hidden, correct }, i) =>
-                `<div class="line"><b>${esc(g.profiles[i])} → ${nick(number)} ${number === mine ? '(ти)' : g.myMap ? (g.myMap[i] === number ? '✓' : '✕') : ''}</b><p>${esc(persona)}</p><small>Вгадано: ${correct} · впізнали: ${hits}/${total} ${hidden ? '· +2 за маскування' : ''}</small></div>`,
+              ({ number, persona, hits, total, hidden, correct, revoked }, i) =>
+                `<div class="line"><b>${esc(g.profiles[i])} → ${nick(number)} ${number === mine ? '(ти)' : g.myMap ? (g.myMap[i] === number ? '✓' : '✕') : ''}</b><p>${esc(persona)}</p><small>Вгадано: ${correct} · впізнали: ${hits}/${total} ${revoked ? '· бонус знято ведучим' : hidden ? '· +2 за маскування' : ''}</small>
+                ${host && hidden ? `<details class="ruling" id="review-${i}"><summary>Скоригувати результат</summary><p>Гравець ігнорував роль? Бали за здогадки збережуться.</p>${button(`adjust:0:${i}:${!!revoked}`, revoked ? 'Повернути бонус +2' : 'Зняти бонус −2', 'quiet')}</details>` : ''}</div>`,
             )
             .join('') +
           history,

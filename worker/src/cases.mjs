@@ -495,10 +495,41 @@ export function lexicalSimilarity(a, b) {
   const lenSim = 1 - Math.abs(na.length - nb.length) / Math.max(na.length, nb.length, 1);
   return 0.55 * triJ + 0.35 * wordJ + 0.1 * lenSim;
 }
+const facets=[
+  /поверх|сход|ліфт|кабін|підйом|спуск/,
+  /двигун|мотор|механізм|шестер|трос|кноп|важіл/,
+  /ворот|двер|прохід|вхід|коридор|ключ/,
+  /транспорт|колес|квит|вагон|рейс|авто|керм/,
+  /вода|води|водою|хвил|мокр|дощ|струм|плив/,
+  /рослин|квіт|листя|гілк|дерев|садж|насін/,
+  /звук|музик|мелод|слух|пісн|оркестр|нот[аиу]|спів/,
+  /фарб|малю|колір|полотн|ескіз|пензл|візерун/,
+  /сцена|сцені|глядач|оплеск|виступ|репетиц/,
+  /камера|камери|об’єктив|знім|фото|кадр|плівк/,
+  /каса|грош|решт|монет|купюр|плат|цін[аиу]|прода/,
+  /страва|кух|їж|смак|таріл|обід|рецепт|тіст/,
+  /напій|склян|чаш|пити|кав[аиу]|пляш/,
+  /папір|аркуш|книг|листок|запис|текст|читач|пиш/,
+  /одяг|ткан|шв[аиі]|нитк|кишен|рукав/,
+  /тепл|вог|полум|гаряч|нагрі|дим|піч/,
+  /світл|вогн|ламп|ліхтар|промін|тінь/,
+  /метал|сталев|заліз|молот|лезо|гвинт/,
+  /втрат|загуб|зник|шука|пошук|знайш/,
+  /злам|тріс|розби|улам|ремонт|лагод/,
+  /час|годин|хвилин|запіз|розклад|секунд/,
+  /змаг|перем|медал|фініш|старт|судд/,
+  /висот|верхів|даху|веж|драбин|згори/,
+  /запах|аромат|пахн|нюха/,
+];
+function features(item){
+  const text=[item.label,...(item.clues||[])].join(' ').toLowerCase();
+  return facets.flatMap((pattern,i)=>pattern.test(text)?[i]:[]);
+}
 export function semanticSimilarity(a, b) {
   if (!a || !b) return 0;
   const sameGroup = a.group && b.group && a.group === b.group && !a.group.startsWith('self:') ? 1 : 0;
-  return 0.8 * sameGroup + 0.2 * lexicalSimilarity(a.label, b.label);
+  const overlap=a.tags?.filter(t=>b.tags?.includes(t)).length||0;
+  return 0.65*sameGroup+0.25*Math.min(1,overlap/2)+0.1*lexicalSimilarity(a.label,b.label);
 }
 function pickDecoys(level, item, pool) {
   const need = rules[level].choices - 1;
@@ -512,7 +543,15 @@ function pickDecoys(level, item, pool) {
     const start = Math.floor(ranked.length / 3);
     band = ranked.slice(start, start + 4);
   } else if (level === 'S') band = ranked.slice(0, 8);
-  else band = ranked.slice(0, 5);
+  else {
+    const related=ranked.filter(({x})=>x.group===item.group);
+    band=related.length>need?related.slice(0,9):ranked.slice(0,9);
+    // Weighted sampling without replacement. Even the strongest match can rotate out.
+    const order=band.map(({x,score},i)=>({x,rank:-Math.log(1-Math.random())*(i+1)/(1+score)}))
+      .sort((a,b)=>a.rank-b.rank).map(({x})=>x);
+    const core=order.filter(x=>x.group===item.group).slice(0,need-1);
+    return [...core,...order.filter(x=>!core.includes(x))].slice(0,need).map(x=>x.label);
+  }
   const picked = shuffle(band).slice(0, need);
   if (picked.length < need) {
     const rest = ranked.filter((r) => !picked.includes(r));
@@ -631,6 +670,8 @@ for (const pack of [sea, castle, science, sports, farm]) {
   appendPairs(pools, 600);
 }
 
+for(const item of new Set(catalog.flat(2)))item.tags=features(item);
+
 export function shuffle(list) {
   const a = list.slice();
   for (let i = a.length - 1; i > 0; i--) {
@@ -640,14 +681,16 @@ export function shuffle(list) {
   return a;
 }
 function dealClues(scene, level, size) {
-  // First two per question preserve the difficulty. Use the skipped original
-  // observation last, so hard games keep the most direct hint out up to 12.
-  const order = level === 'L' ? [0, 1, 2] : level === 'M' ? [0, 2, 1] : [1, 2, 0];
-  const decks = scene.map(({ clues }) => [
-    clues[order[0]], clues[order[1]],
-    ...shuffle(clues.slice(3)),
-    clues[order[2]],
-  ]);
+  const decks = scene.map(({ clues }) => {
+    const [direct,detail,indirect,...extras]=clues;
+    if(level==='L')return [direct,...shuffle([detail,...extras]),indirect];
+    if(level==='M'){
+      const [first,last]=shuffle([direct,detail]);
+      return [first,...shuffle([indirect,...extras]),last];
+    }
+    const rest=shuffle([indirect,...extras]);
+    return level==='S'?[detail,...rest,direct]:[...rest,detail,direct];
+  });
   const selected = [];
   for (let i = 0; i < decks[0].length; i++) {
     selected.push(...shuffle(decks.map(deck => deck[i])));
@@ -667,9 +710,9 @@ export function draw(level, excluded, teamSizes = [6, 6]) {
       catalog[i].every((scene) => scene.every((item) => !recent.has(item))),
     ) ?? shuffle(free)[0];
   const pair = catalog[id];
-  const sides = shuffle(pair).map((scene, team) => ({
+  const sides = shuffle(pair).map((scene) => ({
     key: scene.map((x) => x.label),
-    clues: dealClues(scene, level, teamSizes[team]),
+    clues: dealClues(scene, level, Math.max(...teamSizes)),
     options: scene.map((item, i) =>
       shuffle([item.label, ...pickDecoys(level, item, pair.pools[i])]),
     ),

@@ -45,6 +45,12 @@ export const debate = {
         );
         return +m[k];
       });
+      // Preserve the gap but don't let a juror suppress both competitors.
+      for (const j of [0, 1]) {
+        const lift = Math.max(0, (6 - scores[j] - scores[j + 2]) / 2);
+        scores[j] += lift;
+        scores[j + 2] += lift;
+      }
       r.ratings[id] = scores;
       return;
     }

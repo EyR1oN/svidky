@@ -10,6 +10,14 @@ const scenarios = {
       await h.getByText(`Раунд ${i} / ${ps.length}`).waitFor();
       await h.getByRole('heading', { name: 'Ставимо пастки' }).waitFor();
       assert.equal(await h.locator('.trapSecret').count(), 0);
+      assert.equal(
+        await h.evaluate(
+          () =>
+            JSON.parse(localStorage.getItem('sv2:decks:wordtrap'))?.trapWords
+              .length || 0,
+        ),
+        i - 1,
+      );
       const traps = [];
       for (const p of ps) {
         await p.getByRole('heading', { name: 'Ставимо пастки' }).waitFor();
@@ -97,6 +105,14 @@ const scenarios = {
           name: i === 1 ? 'Слово відгадано без пасток' : 'Пастка спрацювала!',
         })
         .waitFor();
+      assert.equal(
+        await h.evaluate(
+          () =>
+            JSON.parse(localStorage.getItem('sv2:decks:wordtrap')).trapWords
+              .length,
+        ),
+        i,
+      );
       if (i < ps.length) await click(h, 'next');
     }
     assert.equal(explainers.size, ps.length);
@@ -139,30 +155,36 @@ const scenarios = {
     const questions = await Promise.all(ps.map((p) => p.innerText('.paper')));
     assert.equal(new Set(questions).size, 2);
     assert.equal(await h.locator('.paper').count(), 0);
-    await ps[1].fill('[name=text]', 'Ще пишу');
+    const numeric =
+      (await ps[1].getAttribute('[name=text]', 'inputmode')) === 'decimal';
+    const draft = numeric ? '42' : 'Ще пишу';
+    await ps[1].fill('[name=text]', draft);
     await Promise.all([
       ps[1].waitForEvent('websocket'),
       ps[1].evaluate(() => window.dropTestConnection()),
     ]);
     await ps[1].waitForSelector('[name=text]');
-    assert.equal(await ps[1].inputValue('[name=text]'), 'Ще пишу');
+    assert.equal(await ps[1].inputValue('[name=text]'), draft);
     await ps[1].focus('[name=text]');
     for (const [i, p] of ps.entries()) {
       if (i === 1) {
         await p.getByText('Відповіли: 1 / 4').waitFor();
-        assert.equal(await p.inputValue('[name=text]'), 'Ще пишу');
+        assert.equal(await p.inputValue('[name=text]'), draft);
         assert.ok(
           await p
             .locator('[name=text]')
             .evaluate((el) => el === document.activeElement),
         );
       }
-      await p.fill('[name=text]', `Моя відповідь ${i}`);
+      await p.fill(
+        '[name=text]',
+        numeric ? String(100 + i) : `Моя відповідь ${i}`,
+      );
       await p.click('[data-action=respond] button');
       await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
     }
     await click(h, 'next');
-    await h.getByText('Моя відповідь 3').waitFor();
+    await h.getByText(numeric ? '103' : 'Моя відповідь 3').waitFor();
     await click(h, 'next');
     for (const p of ps) {
       await p.locator('[name=pick]').first().check();
@@ -380,6 +402,9 @@ const scenarios = {
     await click(h, 'next');
   },
   async mind(h, ps) {
+    await h
+      .getByText('На добу я стаю невидимкою. Куди піду?', { exact: false })
+      .waitFor();
     for (const p of ps) {
       await p.waitForSelector('[name=pick]');
       if (await p.locator('[name=forecast]').count())
@@ -481,6 +506,15 @@ async function run(browser, mode) {
     return p;
   }
   const h = await open(1220);
+  if (mode === 'mind')
+    await h.evaluate(() =>
+      localStorage.setItem(
+        'sv2:decks:mind',
+        JSON.stringify({
+          prompts: Array.from({ length: 519 }, (_, i) => i + 1),
+        }),
+      ),
+    );
   await click(h, 'setup:' + (mode === 'funds' ? 'exchange' : mode));
   if (mode === 'funds') {
     await h.selectOption('[name=variant]', 'teams');
@@ -524,7 +558,9 @@ async function run(browser, mode) {
       await p.getByRole('heading', { name: 'Рахунок', exact: true }).waitFor();
     await click(h, 'next');
     await ps[0]
-      .getByText(mode === 'debate' ? 'Раунд 2 / 4' : 'Раунд 2 / 5')
+      .getByText(
+        ['debate', 'mind'].includes(mode) ? 'Раунд 2 / 4' : 'Раунд 2 / 5',
+      )
       .waitFor();
     assert.deepEqual(errors, []);
     console.log('OK', mode);

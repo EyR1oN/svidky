@@ -89,6 +89,7 @@ test('exchange: a departed trader cannot win or prevent an active trader from le
   g.market.accounts[0].stock[0] = 100;
   g.market.accounts[1].stock[0] = 2;
   g.market.accounts[1].contract = 76;
+  g.market.accounts[1].trades = 2;
   play(1, 'leave');
   next();
   next();
@@ -109,6 +110,7 @@ test('exchange: equal prices qualify equally for highest and lowest price contra
   const a = g.market.accounts[0];
   g.market.assets.forEach((x) => (x.price = 50));
   a.stock[6] = 1;
+  a.trades = 2;
   for (const contract of [48, 52]) {
     a.contract = contract;
     assert.equal(goal(a, g.market).met, true);
@@ -258,7 +260,7 @@ test('parasite: retrying the same credit command does not undo a reviewed missio
   next();
   for (let i = 0; i < 2; i++) play('host', 'credit', { number: 1, done: true });
   next();
-  assert.equal(g.points[1], 2);
+  assert.equal(g.points[1], g.session.links[1].reward);
 });
 test('room: reject invisible nicknames and store game history only for Witness', () => {
   const { g, play } = lobby('mind');

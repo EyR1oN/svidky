@@ -161,8 +161,12 @@ const groups = {
 Що скажеш, отримавши посилку з минулого?|Що скажеш, побачивши суму за комунальні послуги?
 Як називатиметься твоя автобіографія?|Що написати на табличці біля твого робочого місця?`,
 };
-export const pairs = Object.values(groups).flatMap((group) => {
+export const pairs = Object.entries(groups).flatMap(([kind, group]) => {
   const rows = group.split('\n').map((s) => s.trim().split('|'));
   const pool = rows.flat();
-  return rows.map((questions) => ({ questions, pool }));
+  return rows.map((questions) => ({
+    questions,
+    pool,
+    numeric: ['хвилини', 'гроші', 'число'].includes(kind),
+  }));
 });

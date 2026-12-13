@@ -5,6 +5,7 @@ import {
   result,
   award,
   pickSpeakers,
+  record,
 } from './common.mjs';
 import { themes } from './hotline-cards.mjs';
 
@@ -13,8 +14,18 @@ const keys = (list) => [...list.keys()];
 
 // Each block covers every theme on both ends, with no self-matches.
 // Store indices in the room, not hundreds of cards in every snapshot.
-function refill() {
-  const decks = sides.map(() => themes.map((group) => shuffle(keys(group))));
+function refill(g) {
+  const decks = sides.map((side) => {
+    const seen = new Map(g.recent?.[side]?.map((id, i) => [id, i + 1]));
+    if (g.recent) delete g.recent[side];
+    return themes.map((group, k) =>
+      shuffle(keys(group)).sort(
+        (a, b) =>
+          (seen.get(k * group.length + b) || 0) -
+          (seen.get(k * group.length + a) || 0),
+      ),
+    );
+  });
   const calls = [];
   for (let row = 0; row < themes[0].length; row++) {
     const groups = shuffle(keys(themes));
@@ -26,21 +37,18 @@ function refill() {
       ]);
     }
   }
-  return calls;
+  // The room pops from the end; play the freshest block first.
+  return calls.reverse();
 }
 
 function ballot(side, [group, index]) {
   const near = shuffle(keys(themes[group]).filter((i) => i !== index)).slice(
     0,
-    2,
+    5,
   );
-  const [other] = shuffle(keys(themes).filter((i) => i !== group));
   return shuffle([
     themes[group][index][side].text,
     ...near.map((i) => themes[group][i][side].text),
-    ...shuffle(themes[other])
-      .slice(0, 3)
-      .map((card) => card[side].text),
   ]);
 }
 
@@ -81,13 +89,14 @@ export const hotline = {
   start(g, r, now) {
     if (!g.stats) g.rounds = r.people.length * g.cycles;
     r.speakers = pickSpeakers(g, r.people);
-    if (!g.bags.calls?.length) g.bags.calls = refill();
+    if (!g.bags.calls?.length) g.bags.calls = refill(g);
     const pair = g.bags.calls.pop();
     r.cards = {};
     r.options = {};
     r.answers = {};
     sides.forEach((key, i) => {
       const [group, index] = pair[i];
+      record(g, key, group * themes[group].length + index);
       r.cards[key] = themes[group][index][key];
       r.options[key] = ballot(key, pair[i]);
     });
