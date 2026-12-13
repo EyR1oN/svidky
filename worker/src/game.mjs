@@ -6,7 +6,14 @@ const teams = [0, 1];
 const grace = 300000;
 const clean = (x) =>
   typeof x === 'string'
-    ? x.normalize().replace(/\s+/g, ' ').trim().slice(0, 24)
+    ? x
+        .normalize()
+        .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 24)
+        .toWellFormed()
+        .trim()
     : '';
 const valid = (ok, error) => {
   if (!ok) throw Error(error);
@@ -35,7 +42,9 @@ export function create(config, host, now) {
   );
   const names = [clean(config.names?.[0]), clean(config.names?.[1])];
   valid(
-    Object.hasOwn(rules, level) && [12, 18, 24, 0].includes(target),
+    typeof level === 'string' &&
+      Object.hasOwn(rules, level) &&
+      [12, 18, 24, 0].includes(target),
     'Перевір налаштування кімнати.',
   );
   valid(
@@ -73,7 +82,11 @@ function resetVotes(g) {
   }
 }
 function finishIfReady(g, now) {
-  if (g.phase === 'answers' && g.players.every((p) => p.voted)) finish(g, now);
+  if (
+    g.phase === 'answers' &&
+    g.players.every((p) => !p.clues?.length || p.voted)
+  )
+    finish(g, now);
 }
 export function disconnect(g, id, now) {
   if (id === g.host) g.hostAway = now + grace;
@@ -84,9 +97,17 @@ export function disconnect(g, id, now) {
   }
 }
 export function expire(g, now) {
-  g.players = g.players.filter((p) => p.online || p.until > now);
+  for (const p of g.players.filter((p) => !p.online && p.until <= now))
+    removePlayer(g, p);
   finishIfReady(g, now);
   return g.expires <= now || (!!g.hostAway && g.hostAway <= now);
+}
+function removePlayer(g, p) {
+  g.players.splice(g.players.indexOf(p), 1);
+  if (g.market && !teamMode(g)) {
+    const trader = g.market.accounts.find((a) => a.ids.includes(p.number));
+    if (trader) trader.departed = true;
+  }
 }
 function begin(g, phase, seconds, now) {
   g.phase = phase;
@@ -102,19 +123,28 @@ function startTalk(g, now) {
   };
   begin(g, 'talk', 0, now);
 }
+function remaining(talk, team, now) {
+  return talk.active === team && talk.deadline !== null
+    ? Math.max(0, talk.deadline - now)
+    : Math.round(talk.seconds[team] * 1000);
+}
 function switchTalk(g, team, now) {
   const talk = g.talk;
-  if (talk.active !== null && talk.active !== team && talk.deadline)
-    talk.seconds[talk.active] = Math.max(
-      0,
-      Math.ceil((talk.deadline - now) / 1000),
-    );
+  const left = remaining(talk, team, now);
+  valid(left > 0, 'Час цієї команди вийшов.');
+  if (talk.active === team) return;
+  if (talk.active !== null)
+    talk.seconds[talk.active] = remaining(talk, talk.active, now) / 1000;
   if (talk.first === null) talk.first = team;
   talk.active = team;
-  talk.deadline = now + talk.seconds[team] * 1000;
+  talk.deadline = now + left;
 }
 export function migrate(g, now) {
   if (!g) return g;
+  if (modes[g.mode]) {
+    delete g.hostSeen;
+    for (const p of g.players) delete p.seen;
+  }
   // Preserve accepted answers in rooms created before individual voting.
   if (!g.votes) {
     g.votes = (g.sub || [null, null]).map((picks) => (picks ? [picks] : []));
@@ -129,12 +159,12 @@ export function migrate(g, now) {
       ? Math.max(0, g.timer.end - now)
       : (g.timer?.left ?? total * 1000);
     g.talk = {
-      first: active,
-      active,
-      seconds: [total, total],
-      deadline: now + leftMs,
+      first: 0,
+      active: g.timer?.end ? active : null,
+      seconds: [active === 1 ? 0 : total, total],
+      deadline: g.timer?.end ? now + leftMs : null,
     };
-    g.talk.seconds[active] = Math.ceil(leftMs / 1000);
+    g.talk.seconds[active] = leftMs / 1000;
     g.timer = null;
     g.phase = 'talk';
   }
@@ -200,16 +230,21 @@ export function action(g, id, m, now) {
     valid(host || p, 'Сесію завершено. Увійди знову.');
     if (host) {
       g.hostAway = null;
-      g.hostSeen = clampHistory(m.seen);
+      if (!modes[g.mode])
+        g.hostSeen = clampHistory([
+          ...(g.hostSeen || []),
+          ...clampHistory(m.seen),
+        ]);
     } else {
       p.online = true;
       p.until = null;
-      p.seen = clampHistory(p.seen.concat(clampHistory(m.seen)));
+      if (!modes[g.mode])
+        p.seen = clampHistory((p.seen || []).concat(clampHistory(m.seen)));
     }
     return;
   }
   if (m.type === 'leave' && p) {
-    g.players.splice(g.players.indexOf(p), 1);
+    removePlayer(g, p);
     finishIfReady(g, now);
     return;
   }
@@ -219,7 +254,7 @@ export function action(g, id, m, now) {
       valid(!host && (m.type === 'join' ? !p : p?.online), 'Перевір сесію.');
       const nick = clean(m.nick),
         team = modes[g.mode] && !teamMode(g) ? 0 : m.team;
-      if (!p && (g.mode === 'exchange' || g.mode === 'chat'))
+      if (!p && modes[g.mode]?.max)
         valid(
           g.players.length < modes[g.mode].max,
           `У кімнаті вже ${modes[g.mode].max} гравців.`,
@@ -241,7 +276,7 @@ export function action(g, id, m, now) {
           team,
           online: true,
           number: ++g.serial,
-          seen: clampHistory(m.seen),
+          ...(!modes[g.mode] ? { seen: clampHistory(m.seen) } : {}),
         });
       return;
     }
@@ -279,7 +314,7 @@ export function action(g, id, m, now) {
   }
   if (m.type === 'submit') {
     valid(
-      g.phase === 'answers' && p?.online && !p.voted,
+      g.phase === 'answers' && p?.online && p.clues?.length && !p.voted,
       'Відповіді вже прийнято або етап завершено.',
     );
     const picks = g.case.sides.map((side, t) =>
@@ -394,7 +429,14 @@ export function view(g, id, now) {
   if (g.case) {
     state.theme = g.case.theme;
     if (phase === 'study' && p && timer.end > now) state.clues = p.clues;
-    if (phase === 'answers' && p && !p.voted)
+    if (p && !p.clues?.length && phase !== 'result') state.standby = true;
+    if (phase === 'answers')
+      state.expected = teams.map(
+        (t) =>
+          state.submitted[t] +
+          members(g, t).filter((x) => x.clues?.length && !x.voted).length,
+      );
+    if (phase === 'answers' && p?.clues?.length && !p.voted)
       state.options = g.case.sides.map((s) => s.options);
     if (phase === 'result')
       Object.assign(state, {
@@ -404,17 +446,13 @@ export function view(g, id, now) {
       });
   }
   if (phase === 'talk' && g.talk) {
-    const left = [...g.talk.seconds];
-    if (g.talk.active !== null && g.talk.deadline)
-      left[g.talk.active] = Math.max(
-        0,
-        Math.ceil((g.talk.deadline - now) / 1000),
-      );
+    const left = teams.map((t) => Math.ceil(remaining(g.talk, t, now) / 1000));
+    const active = left[g.talk.active] > 0 ? g.talk.active : null;
     state.talk = {
-      active: g.talk.active,
+      active,
       first: g.talk.first,
       left,
-      deadline: g.talk.active === null ? null : g.talk.deadline,
+      deadline: active === null ? null : g.talk.deadline,
     };
   }
   return state;

@@ -120,12 +120,19 @@ export class GameRoom {
       now = Date.now();
     if (!g || expire(g, now)) return this.close();
     // Auth and join may include all 6,000 played IDs (28,891 characters).
-    if (typeof raw !== 'string' || raw.length > 32768) return end(s, 'invalid');
+    const invalid = () => {
+      if (a?.id) {
+        disconnect(g, a.id, now);
+        end(s, 'invalid');
+        this.broadcast();
+      } else end(s, 'invalid');
+    };
+    if (typeof raw !== 'string' || raw.length > 32768) return invalid();
     let m;
     try {
       m = JSON.parse(raw);
     } catch {
-      return end(s, 'invalid');
+      return invalid();
     }
     if (!m || typeof m.type !== 'string') return;
     if (!a) {
@@ -154,7 +161,16 @@ export class GameRoom {
     if (m.type === 'leave') end(s, 'left');
     this.broadcast();
   }
-  webSocketClose(s) {
+  webSocketClose(s, code, reason) {
+    // Complete the peer's closing handshake even on runtimes that do not
+    // echo it automatically. Otherwise the browser stays in CLOSING.
+    try {
+      if (code === 1000 || (code >= 3000 && code <= 4999))
+        s.close(code, reason);
+      else s.close();
+    } catch {
+      // The network may already be gone.
+    }
     const id = s.deserializeAttachment()?.id;
     if (!this.game || !id) return;
     s.serializeAttachment({ closed: true });

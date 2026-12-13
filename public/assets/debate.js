@@ -67,7 +67,7 @@ export const debate = {
       return (
         panel(
           timer +
-            `<h2>Оцінювання</h2><p>Відповіли: ${g.count} / ${players.length - 2}</p>` +
+            `<h2>Оцінювання</h2><p>Відповіли: <span data-live-count="total">${g.count}</span> / ${players.length - 2}</p>` +
             (host
               ? next('Показати бали')
               : g.speakers.includes(mine)

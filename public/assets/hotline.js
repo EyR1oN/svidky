@@ -56,7 +56,7 @@ function screen({
   );
   if (g.phase === 'result') {
     const final = g.round === g.rounds;
-    const board = players
+    const board = (g.standings ?? players)
       .slice()
       .sort((p, q) => (g.points[q.number] || 0) - (g.points[p.number] || 0));
     return (
@@ -73,7 +73,7 @@ function screen({
         ${guess ? `<div class="line">Твій вибір: ${esc(guess)} ${guess === card.text ? '✓ +' + (listener ? 1 : 2) : '✕'}</div>` : ''}</section>`;
       })
       .join('')}</div>
-    <section class="panel"><h2>${final ? 'Фінал' : 'Рахунок'}</h2>${board.map(({ number: id }) => `<div class="spread line"><b>${g.points[id] === g.points[board[0].number] ? '★ ' : ''}${nick(id)}</b><span><small>+${g.earned[id]} за дзвінок</small>　<strong class="gold">${g.points[id]}</strong></span></div>`).join('')}</section>`
+    <section class="panel"><h2>${final ? 'Фінал' : 'Рахунок'}</h2>${board.map(({ number: id }) => `<div class="spread line"><b>${g.points[id] === g.points[board[0].number] ? '★ ' : ''}${nick(id)}</b><span><small>+${g.earned[id] ?? 0} за дзвінок</small>　<strong class="gold">${g.points[id]}</strong></span></div>`).join('')}</section>`
     );
   }
   const ring = g.phase === 'ring',
@@ -81,7 +81,7 @@ function screen({
   const wave = `<div class="callWave" aria-hidden="true">${[7, 15, 26, 12, 37, 24, 15, 28, 9].map((height, i) => `<i style="height:${height}px;animation-delay:-${i * 0.16}s"></i>`).join('')}</div>`;
   const header = `<section class="panel callPanel ${g.phase}"><div class="callPair">${speakers[0]}${wave}${speakers[1]}</div>${timer}</section>`;
   if (voting) {
-    const votes = `<p role="status">Відповіли: ${g.count} з ${players.length}</p>`;
+    const votes = `<p role="status">Відповіли: <span data-live-count="total">${g.count}</span> з ${players.length}</p>`;
     if (host)
       return (
         intro +

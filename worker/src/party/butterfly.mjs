@@ -112,7 +112,7 @@ export const butterfly = {
     }
     check(m.type === 'next');
     if (g.phase === 'trap') {
-      for (const path of r.paths) {
+      for (const [team, path] of r.paths.entries()) {
         const votes = Object.values(path.votes);
         const count = votes.filter((v) => v === path.traps[0]).length;
         path.trap =
@@ -120,6 +120,13 @@ export const butterfly = {
             ? one(path.traps)
             : path.traps[Number(count * 2 < votes.length)];
         path.deck = shuffle([...path.truth, path.trap, path.noise]);
+        const members = r.people
+          .filter((p) => p.team === team)
+          .map((p) => p.number);
+        const online = members.filter((id) =>
+          g.players.some((p) => p.number === id && p.online),
+        );
+        path.recipients = shuffle(online.length ? online : members);
       }
       return phase(g, 'cards', now, 90);
     }
@@ -171,7 +178,10 @@ export const butterfly = {
         sent: Object.hasOwn(other.votes, id),
       };
     if (g.phase === 'cards') {
-      const ids = r.people.filter((p) => p.team === t).map((p) => p.number);
+      const ids =
+        path.recipients ??
+        r.people.filter((p) => p.team === t).map((p) => p.number);
+      if (!ids.includes(id)) return { ...data, hand: [] };
       const hand = path.deck.filter((_, i) => ids[i % ids.length] === id);
       return {
         ...data,

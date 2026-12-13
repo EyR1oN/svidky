@@ -738,6 +738,7 @@ button.talkcard {
   background: var(--card);
 }
 .talkcard.active {
+  opacity: 1;
   outline: 3px solid var(--gold);
   outline-offset: 2px;
 }

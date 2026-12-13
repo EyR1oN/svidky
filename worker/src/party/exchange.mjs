@@ -111,7 +111,12 @@ function signal(g, r, i, id) {
 function start(g, r, now) {
   if (!g.market) open(g, r);
   const m = g.market;
-  r.people = m.roster;
+  m.accounts = m.accounts.filter((a) => !a.departed);
+  for (const a of m.accounts)
+    a.ids = a.ids.filter((id) => g.players.some((p) => p.number === id));
+  r.people = m.roster.filter((p) =>
+    g.players.some((x) => x.number === p.number),
+  );
   r.orders = {};
   r.tips = {};
   r.posts = [];
@@ -215,7 +220,9 @@ function power(g, r, id, msg) {
   if (type === 'asset' || type === 'bluff')
     check(index(msg.asset, m.assets.length), 'Обери актив.');
   const i = type === 'asset' || type === 'bluff' ? +msg.asset : null,
-    other = m.accounts.find((b) => b !== a && String(b.ids[0]) === msg.rival);
+    other = m.accounts.find(
+      (b) => b !== a && !b.departed && String(b.ids[0]) === msg.rival,
+    );
   if (type === 'rival') check(other, 'Обери суперника.');
   const event = (k) =>
     `${m.assets[k].name}: новина ${signed(r.events[k].news)}`;
@@ -446,6 +453,7 @@ export const exchange = {
       })),
       submittedCount: Object.keys(r.orders).length,
       ranking: m.accounts
+        .filter((b) => !b.departed)
         .map((b) => ({
           name: b.name,
           id: b.ids[0],

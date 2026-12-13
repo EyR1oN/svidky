@@ -101,21 +101,6 @@ export const hotline = {
       r.answers[id] = answer;
       return;
     }
-    if (m.type === 'redial') {
-      check(
-        ['ring', 'phone'].includes(g.phase) &&
-          r.speakers.some(
-            (n) => !g.players.some((p) => p.number === n && p.online),
-          ),
-      );
-      const people = g.players
-        .filter((p) => p.online)
-        .map(({ number, nick }) => ({ number, nick }));
-      check(people.length >= 3, 'Зачекай, доки онлайн буде хоча б троє.');
-      g.session = { people };
-      hotline.start(g, g.session, now);
-      return;
-    }
     check(m.type === 'next');
     if (g.phase === 'ring') return phase(g, 'phone', now, 60);
     if (g.phase === 'phone') return phase(g, 'identify', now, 45);

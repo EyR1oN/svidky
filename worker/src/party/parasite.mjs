@@ -229,7 +229,7 @@ export const parasite = {
     if (g.phase === 'review' && m.type === 'credit') {
       check(Number.isInteger(m.number) && r.links[m.number]);
       const x = r.links[m.number];
-      x.done = !x.done;
+      x.done = typeof m.done==='boolean'?m.done:!x.done;
       return;
     }
     check(m.type === 'next');

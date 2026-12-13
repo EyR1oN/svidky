@@ -71,7 +71,7 @@ export const mind = {
       ? panel(`<h2>Як добре ви знаєте друзів?</h2>
     <p>Найменше вгадували: <b>${labels(eligible.filter((x) => x.hits / x.total === surprise))}</b>.</p>
     ${misses > 0 ? `<p>Найбільше промахів у прогнозі думки друзів: ${labels(eligible.filter((x) => x.misses === misses))} · ${misses}</p>` : ''}
-    ${eligible.map((x) => `<details><summary>${nick(x.id)} · вгадали ${x.hits} з ${x.total}</summary>${x.readers.map(([id, v]) => `<div class="line spread">${nick(+id)} <b>${v.hits} / ${v.total}</b></div>`).join('')}</details>`).join('')}`)
+    ${eligible.map((x) => `<details id="reader${x.id}"><summary>${nick(x.id)} · вгадали ${x.hits} з ${x.total}</summary>${x.readers.map(([id, v]) => `<div class="line spread">${v.nick ? esc(v.nick) : nick(+id)} <b>${v.hits} / ${v.total}</b></div>`).join('')}</details>`).join('')}`)
       : '';
     if (!actual)
       return (

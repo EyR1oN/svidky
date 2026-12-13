@@ -66,8 +66,20 @@ export function partyScreen(g, me, button, esc) {
   const host = g.host,
     mine = me?.number,
     players = g.people;
-  const nick = (id) => esc(players.find((x) => x.number === id)?.nick || '—');
-  const next = (text) => (host ? button('next', text + ' →', 'primary') : '');
+  const standings = g.standings ?? players;
+  const nick = (id) =>
+    esc(
+      (
+        players.find((x) => x.number === id) ??
+        standings.find((x) => x.number === id)
+      )?.nick || '—',
+    );
+  const next = (text) =>
+    !host
+      ? ''
+      : g.canContinue === false
+        ? `<small>Бракує гравців онлайн. ${game.teams || g.variant === 'teams' ? 'Потрібно по двоє в кожній команді.' : `Мінімум: ${game.min}.`} Дочекайся повернення або відкрий лобі.</small>`
+        : button('next', text + ' →', 'primary');
   const field = (title, key, choices) =>
     `<label>${title}<select name="${key}" required><option value="">Обери…</option>${choices.map(([id, text]) => `<option value="${esc(id)}">${esc(text)}</option>`).join('')}</select></label>`;
   const form = (cmd, body, text = 'Підтвердити') =>
@@ -95,15 +107,27 @@ export function partyScreen(g, me, button, esc) {
   };
   const game = games[g.mode];
   const title = `<div class="spread"><span class="kicker">Раунд ${g.round} / ${g.rounds}</span><small>${host ? 'Табло ведучого' : game.teams ? 'Командна гра' : esc(me.nick)}</small></div>`;
-  if (!host && !players.some((x) => x.number === mine))
-    return title + panel('Ти приєднаєшся з наступного раунду.');
-  const body = game.screen(ctx);
-  if (g.mode === 'exchange' || g.mode === 'hotline') return body;
-  if (g.phase !== 'result') return title + body;
+  const standby = !host && !players.some((x) => x.number === mine);
   const final = g.round >= g.rounds;
+  if (standby && (g.phase !== 'result' || g.mode === 'exchange'))
+    return (
+      title +
+      panel(
+        final || g.mode === 'exchange'
+          ? 'Ти не брав участі в роздачі. Дочекайся повернення в лобі.'
+          : 'Ти приєднаєшся з наступного раунду.',
+      )
+    );
+  const warning =
+    g.missing?.length && g.mode !== 'hotline'
+      ? `<div class="notice">Поза мережею: ${g.missing.map(nick).join(', ')}. Дочекайтеся повернення. ${host ? button('redial', 'Переграти раунд без них', 'quiet', !g.canRedial) : ''}</div>`
+      : '';
+  const body = standby ? '' : warning + game.screen(ctx);
+  if (!standby && (g.mode === 'exchange' || g.mode === 'hotline')) return body;
+  if (g.phase !== 'result') return title + body;
   const board = game.teams
     ? g.names.map((name, i) => [esc(name), g.scores[i]])
-    : players.map((x) => [nick(x.number), g.points[x.number] || 0]);
+    : standings.map((x) => [nick(x.number), g.points[x.number] || 0]);
   board.sort((a, b) => b[1] - a[1]);
   return (
     title +
@@ -151,7 +175,7 @@ function parasite({
   if (g.phase === 'suspect')
     return (
       panel(
-        `<h2>Хто на тебе полював?</h2><p>Відповіли: ${g.count} / ${players.length}</p>` +
+        `<h2>Хто на тебе полював?</h2><p>Відповіли: <span data-live-count="total">${g.count}</span> / ${players.length}</p>` +
           (host
             ? next('Розкрити ланцюг')
             : g.sent

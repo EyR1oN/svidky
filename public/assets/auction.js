@@ -34,7 +34,7 @@ export const auction = {
     const last = g.lot === 4;
     const market = g.phase === 'market';
     const sale = g.sales[g.lot];
-    const balances = `<div class="grid score">${g.cash.map((cash, i) => `<div class="panel ${i ? 'b' : 'a'}"><div class="team">${esc(g.names[i])}</div>${cash} ◉<small>${g.locked[i] ? 'Відповідь зафіксовано' : (market ? 'Версій: ' : 'Ставок: ') + g.counts?.[i]}</small></div>`).join('')}</div>`;
+    const balances = `<div class="grid score">${g.cash.map((cash, i) => `<div class="panel ${i ? 'b' : 'a'}"><div class="team">${esc(g.names[i])}</div>${cash} ◉<small>${g.locked[i] ? 'Відповідь зафіксовано' : (market ? 'Версій: ' : 'Ставок: ') + `<span data-live-count="${i}">${g.counts?.[i]}</span>`}</small></div>`).join('')}</div>`;
     const lineup = `<table class="suspects"><caption>Досьє · 6 підозрюваних</caption>
       <thead><tr><th>Ім’я</th>${g.labels.map((x) => `<th>${esc(x)}</th>`).join('')}</tr></thead>
       <tbody>${g.suspects.map((s, i) => `<tr><th scope="row">${i + 1}. ${esc(s.name)}</th>${s.traits.map((x, j) => `<td><small>${esc(g.labels[j])}</small>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;

@@ -117,10 +117,17 @@ function makeCase() {
     ...shuffle(detailed).slice(0, 3),
     ...shuffle(binary).slice(0, 2),
   ];
+  const binarySplit = shuffle([0, 0, 0, 1, 1, 1]);
+  // A second 3/3 split must separate at least one person from each half.
+  const crossed = [...binarySplit];
+  for (const bit of [0, 1]) {
+    const row = one(binarySplit.flatMap((x, i) => (x === bit ? [i] : [])));
+    crossed[row] = 1 - bit;
+  }
   const lots = sources.map(([source, label, ...values], i) => {
     const choices = shuffle(values);
     const indexes =
-      i < 3 ? rows.map((row) => row[i]) : shuffle([0, 0, 0, 1, 1, 1]);
+      i < 3 ? rows.map((row) => row[i]) : i === 3 ? binarySplit : crossed;
     people.forEach((p, j) => p.traits.push(choices[indexes[j]]));
     return { source, label, choices, slot: i };
   });
@@ -270,7 +277,10 @@ export const auction = {
       suspects,
       lot,
       sales,
-      labels: r.lots.slice().sort((a, b) => a.slot - b.slot).map((x) => x.label),
+      labels: r.lots
+        .slice()
+        .sort((a, b) => a.slot - b.slot)
+        .map((x) => x.label),
       sources: r.lots.map((x) => x.source),
       locked: r.locked.map((x) => x !== null),
     };

@@ -78,7 +78,7 @@ export const chat = {
     return panel(
       heading +
         timer +
-        `<h2>Хто є хто?</h2><p>Відповіли: ${g.count} / ${players.length}</p>` +
+        `<h2>Хто є хто?</h2><p>Відповіли: <span data-live-count="total">${g.count}</span> / ${players.length}</p>` +
         history +
         (host
           ? next('Зняти маски')

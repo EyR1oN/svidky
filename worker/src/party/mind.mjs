@@ -130,9 +130,13 @@ export const mind = {
     for (const { number } of r.people)
       g.stats[number] ??= { turns: 0, misses: 0, readers: {} };
     const least = Math.min(...r.people.map((p) => g.stats[p.number].turns));
+    const eligible = r.people.filter((p) => g.stats[p.number].turns === least);
     r.focus = one(
-      r.people.filter((p) => g.stats[p.number].turns === least),
+      eligible.length > 1
+        ? eligible.filter((p) => p.number !== g.previousFocus)
+        : eligible,
     ).number;
+    g.previousFocus = r.focus;
     const [question, ...options] = draw(g, 'prompts', prompts);
     Object.assign(r, { question, options: shuffle(options), answers: {} });
     phase(g, 'predict', now, 75);
@@ -162,6 +166,7 @@ export const mind = {
         if (!guess || p.number === r.focus) continue;
         r.counts[guess.pick]++;
         const reader = (subject.readers[p.number] ??= { hits: 0, total: 0 });
+        reader.nick = p.nick;
         reader.total++;
         if (guess.pick === actual.pick) {
           reader.hits++;

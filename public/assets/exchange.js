@@ -253,7 +253,7 @@ function screen(ctx) {
         brief ? 'Відкрити торги' : trade ? 'Закрити торги' : 'Наступний раунд',
       );
   const top = `<div class="marketTop"><div><span class="kicker">Раунд ${g.round} / ${g.rounds}</span><h2>${heading}</h2><small>${esc(g.format)} · ${esc(g.rule)}</small></div>${timer}${action}</div>
-  ${trade ? `<p role="status">Заявок: ${g.submittedCount} / ${g.people.length} · онлайн ${g.online}. ${host ? 'Решта пропустять торги після закриття.' : ''}</p>` : ''}
+  ${trade ? `<p role="status">Заявок: <span data-live-count="orders">${g.submittedCount}</span> / ${g.people.length} · онлайн ${g.online}. ${host ? 'Решта пропустять торги після закриття.' : ''}</p>` : ''}
   ${closed ? `<div class="newsFlash"><b>${esc(g.assets[report].name)} ${delta(g.changes[report].change)}</b> · ${esc(g.changes[report].headline)}<small>${esc(g.shock[0])} ${delta(g.shock[1])}</small></div>` : ''}
   ${tape(g, esc)}`;
   const market = `<section class="marketBox"><div class="spread"><h3>Котирування</h3><small>${closed ? 'Натисни на актив для деталей' : 'Ціна до торгів'}</small></div>${board(ctx)}</section>`;
@@ -271,12 +271,13 @@ function screen(ctx) {
         : closed
           ? `<details id="checkTips"><summary>Які чутки справдилися?</summary>${tips(ctx)}</details>`
           : tips(ctx) + briefcase(ctx));
-  const champions = final
-    ? g.ranking
-        .filter((a) => a.value === g.ranking[0].value)
-        .map((a) => esc(a.name))
-    : [];
-  return `<div class="exchange${host ? ' exchangeHost' : ''}">${top}${final ? `<h2 class="victory">${champions.length === 1 ? 'Перемога' : 'Спільна перемога'} · ${champions.join(', ')} · ${money(g.ranking[0].value)}</h2>` : ''}${host && brief ? '<p>Усі читають приватні чутки. Обговорюйте плани в Discord. Ведучий відкриває торги вручну.</p>' : ''}
+  const champions =
+    final && g.ranking.length
+      ? g.ranking
+          .filter((a) => a.value === g.ranking[0].value)
+          .map((a) => esc(a.name))
+      : [];
+  return `<div class="exchange${host ? ' exchangeHost' : ''}">${top}${champions.length ? `<h2 class="victory">${champions.length === 1 ? 'Перемога' : 'Спільна перемога'} · ${champions.join(', ')} · ${money(g.ranking[0].value)}</h2>` : ''}${host && brief ? '<p>Усі читають приватні чутки. Обговорюйте плани в Discord. Ведучий відкриває торги вручну.</p>' : ''}
     ${
       closed
         ? `<div class="marketGrid"><div>${rank(ctx)}${personal}</div>${market}</div>`

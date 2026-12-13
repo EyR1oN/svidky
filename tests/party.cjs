@@ -37,7 +37,24 @@ const scenarios = {
     const questions = await Promise.all(ps.map((p) => p.innerText('.paper')));
     assert.equal(new Set(questions).size, 2);
     assert.equal(await h.locator('.paper').count(), 0);
+    await ps[1].fill('[name=text]', 'Ще пишу');
+    await Promise.all([
+      ps[1].waitForEvent('websocket'),
+      ps[1].evaluate(() => window.dropTestConnection()),
+    ]);
+    await ps[1].waitForSelector('[name=text]');
+    assert.equal(await ps[1].inputValue('[name=text]'), 'Ще пишу');
+    await ps[1].focus('[name=text]');
     for (const [i, p] of ps.entries()) {
+      if (i === 1) {
+        await p.getByText('Відповіли: 1 / 4').waitFor();
+        assert.equal(await p.inputValue('[name=text]'), 'Ще пишу');
+        assert.ok(
+          await p
+            .locator('[name=text]')
+            .evaluate((el) => el === document.activeElement),
+        );
+      }
       await p.fill('[name=text]', `Моя відповідь ${i}`);
       await p.click('[data-action=respond] button');
       await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
@@ -66,6 +83,11 @@ const scenarios = {
     const [a, b] = ps;
     const draft = 'Та я тут уперше!';
     await b.fill('#sayText', draft);
+    await click(h, 'pause');
+    await b.waitForSelector('#sayText[readonly]');
+    await click(h, 'pause');
+    await b.waitForSelector('#sayText:not([readonly])');
+    assert.equal(await b.inputValue('#sayText'), draft);
     await a.fill('#sayText', '<img src=x> Це точно наш чат?');
     await a.press('#sayText', 'Enter');
     await b
@@ -82,8 +104,16 @@ const scenarios = {
     await click(h, 'next');
     for (const p of ps) {
       await p.waitForSelector('[data-action=unmask]');
-      for (const [i, s] of (await p.locator('select').all()).entries())
+      for (const [i, s] of (await p.locator('select').all()).entries()) {
         await s.selectOption({ index: i + 1 });
+        if (i === 0)
+          assert.ok(
+            await p
+              .locator('select')
+              .nth(1)
+              .evaluate((el) => el.options[1].matches(':disabled')),
+          );
+      }
       await p.click('[data-action=unmask] button');
       await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
     }
@@ -243,7 +273,17 @@ const scenarios = {
     assert.equal(await h.locator('meter').first().getAttribute('value'), '3');
   },
   async butterfly(h, ps) {
+    const held = await ps[1].waitForSelector('[name=pick]');
+    await ps[1].selectOption('[name=pick]', '0');
     for (const p of ps) {
+      if (p === ps[1]) {
+        await h.getByText('Голосів: 1 / 4').waitFor();
+        assert.ok(
+          await held.evaluate((el) => el.isConnected),
+          'A teammate response closed the open selector',
+        );
+        assert.equal(await p.inputValue('[name=pick]'), '0');
+      }
       await p.selectOption('[name=pick]', '1');
       await p.click('[data-action=trap] button');
       await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
@@ -252,8 +292,15 @@ const scenarios = {
     for (const p of ps) await p.waitForSelector('.paper');
     await click(h, 'next');
     for (const p of ps) {
-      for (const [i, k] of ['a', 'b', 'c'].entries())
+      for (const [i, k] of ['a', 'b', 'c'].entries()) {
         await p.selectOption(`select[name=${k}]`, String(i));
+        if (!i)
+          assert.ok(
+            await p
+              .locator('select[name=b]')
+              .evaluate((el) => el.options[1].matches(':disabled')),
+          );
+      }
       await p.click('[data-action=chain] button');
       await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
     }
@@ -262,6 +309,12 @@ const scenarios = {
   async parasite(h, ps) {
     for (const p of ps) await p.waitForSelector('.paper');
     assert.equal(await h.locator('.paper').count(), 0);
+    const invite=ps[0].url();
+    await ps[0].goto('about:blank');
+    await h.waitForSelector('[data-cmd="redial"]:disabled');
+    await ps[0].goto(invite);
+    await ps[0].waitForSelector('.paper');
+    await h.waitForSelector('[data-cmd="redial"]',{state:'detached'});
     await click(h, 'next');
     for (const p of ps) {
       for (const name of ['mission', 'hunter'])
@@ -285,6 +338,18 @@ async function run(browser, mode) {
       console.error(e.message);
     });
     p.on('dialog', (d) => d.accept());
+    if (mode === 'twin' && path) {
+      // Close the real connection without reloading the browser tab.
+      await p.addInitScript(() => {
+        const Native = window.WebSocket;
+        window.WebSocket = class extends Native {
+          constructor(...args) {
+            super(...args);
+            window.dropTestConnection = () => this.close(1000);
+          }
+        };
+      });
+    }
     await p.goto(url + path);
     return p;
   }

@@ -21,6 +21,37 @@ export const modes = {
   debate,
 };
 export const teamMode = (g) => modes[g.mode]?.teams || g.variant === 'teams';
+function unavailable(g) {
+  const r = g.session;
+  if (!r) return [];
+  const actors =
+    g.mode === 'parasite' && g.phase === 'hunt'
+      ? r.people.map((p) => p.number)
+      : ['ring', 'phone', 'pitch', 'speech1', 'speech2'].includes(g.phase)
+        ? r.speakers
+        : [];
+  return actors.filter(
+    (id) => !g.players.some((p) => p.number === id && p.online),
+  );
+}
+function participants(g) {
+  return g.players
+    .filter(
+      (x) =>
+        x.online &&
+        (!g.market || g.market.roster.some((p) => p.number === x.number)),
+    )
+    .map(({ nick, number, team }) => ({ nick, number, team }));
+}
+function ready(g, people) {
+  const game = modes[g.mode];
+  return (
+    people.length >= game.min &&
+    people.length <= (game.max || Infinity) &&
+    (!teamMode(g) ||
+      [0, 1].every((t) => people.filter((p) => p.team === t).length >= 2))
+  );
+}
 export function partyAction(g, p, m, now) {
   const game = modes[g.mode];
   if (m.type === 'lobby' && !p) {
@@ -32,22 +63,23 @@ export function partyAction(g, p, m, now) {
     delete g.market;
     return phase(g, 'lobby', now);
   }
-  if (g.phase === 'lobby' || g.phase === 'result') {
-    check(!p && m.type === 'next' && g.round < g.rounds);
-    const people = g.players
-      .filter((x) => x.online)
-      .map(({ nick, number, team }) => ({ nick, number, team }));
+  const redial = m.type === 'redial';
+  if (redial || g.phase === 'lobby' || g.phase === 'result') {
     check(
-      people.length >= game.min && people.length <= (game.max || Infinity),
-      'Перевір кількість гравців онлайн.',
+      !p &&
+        (redial
+          ? unavailable(g).length > 0
+          : m.type === 'next' && g.round < g.rounds),
     );
-    if (teamMode(g))
-      check(
-        [0, 1].every((t) => people.filter((x) => x.team === t).length >= 2),
-        'Потрібно двоє онлайн у кожній команді.',
-      );
+    const people = participants(g);
+    check(
+      ready(g, people),
+      teamMode(g)
+        ? 'Потрібно двоє онлайн у кожній команді.'
+        : 'Перевір кількість гравців онлайн.',
+    );
     g.session = { people };
-    g.round++;
+    if (!redial) g.round++;
     return game.start(g, g.session, now);
   }
   if (p)
@@ -71,6 +103,19 @@ export function partyAction(g, p, m, now) {
 export function partyView(g, p, state, now) {
   const r = g.session;
   if (!r) return state;
+  if (g.phase === 'result') {
+    state.canContinue = ready(g, participants(g));
+    state.standings = state.players.filter(
+      (x) =>
+        Object.hasOwn(g.points, x.number) ||
+        r.people.some((y) => y.number === x.number),
+    );
+  }
+  if (p && !r.people.some((x) => x.number === p.number)) {
+    return { ...state, standby: true, people: r.people, points: g.points };
+  }
+  state.missing = unavailable(g);
+  if (state.missing.length) state.canRedial = ready(g, participants(g));
   return Object.assign(
     state,
     { people: r.people, points: g.points },

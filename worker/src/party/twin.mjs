@@ -16,8 +16,8 @@ export const twin = {
     const { questions, pool } = draw(g, 'questionPairs', pairs);
     const [main, other] = shuffle(questions);
     const ids = r.people.map((p) => p.number);
-    const odd = one(ids.filter((id) => id !== g.stats?.previous));
-    g.stats = { previous: odd };
+    // Excluding the last double would tell them their own role this round.
+    const odd = one(ids);
     const options = shuffle([
       main,
       ...shuffle(pool.filter((x) => !questions.includes(x))).slice(0, 3),
@@ -70,8 +70,11 @@ export const twin = {
     for (const { number: n } of r.people) {
       const points =
         n === r.odd
-          ? (r.caught || !r.texts[n] || !Object.keys(r.votes).length ? 0 : 3) +
-            Number(r.guess === r.main)
+          ? (r.caught ||
+            !r.texts[n] ||
+            !r.people.some((p) => p.number !== n && r.votes[p.number])
+              ? 0
+              : 3) + Number(r.guess === r.main)
           : r.votes[n] === r.odd
             ? 2
             : 0;

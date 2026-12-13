@@ -149,17 +149,17 @@ const goals = [
   ],
   (n, a, m) => [
     `Володіти одним із ${n + 1} найдорожчих активів`,
-    [...m.assets]
-      .sort((x, y) => y.price - x.price)
-      .slice(0, n + 1)
-      .some((x) => a.stock[m.assets.indexOf(x)]),
+    m.assets.some(
+      (x, i) =>
+        a.stock[i] && m.assets.filter((y) => y.price > x.price).length <= n,
+    ),
   ],
   (n, a, m) => [
     `Володіти одним із ${n + 1} найдешевших активів`,
-    [...m.assets]
-      .sort((x, y) => x.price - y.price)
-      .slice(0, n + 1)
-      .some((x) => a.stock[m.assets.indexOf(x)]),
+    m.assets.some(
+      (x, i) =>
+        a.stock[i] && m.assets.filter((y) => y.price < x.price).length <= n,
+    ),
   ],
   (n, a) => [
     `Мати хоча б один раунд із приростом від ${[30, 50, 70, 90][n]} ◉`,
@@ -188,7 +188,7 @@ const goals = [
 export function leader(m, a, i) {
   return (
     a.stock[i] > 0 &&
-    m.accounts.every((b) => b === a || b.stock[i] < a.stock[i])
+    m.accounts.every((b) => b === a || b.departed || b.stock[i] < a.stock[i])
   );
 }
 export const contracts = goals.flatMap((_, i) =>

@@ -91,6 +91,11 @@ async function run(browser) {
   await shot(host, 'talk');
   await click(host, 'talk:0');
   await host.getByText('Говорить зараз', { exact: false }).first().waitFor();
+  assert.ok(await host.locator('[data-cmd="talk:0"]').isDisabled());
+  await click(host,'talk:1');
+  await host.waitForSelector('[data-cmd="talk:1"].active');
+  assert.ok(await host.locator('[data-cmd="talk:0"]').isEnabled());
+  await shot(host, 'talk-active');
   for (const p of [pages[0], pages[1]]) {
     await p.waitForFunction(() =>
       /Перекажіть підказки з пам’яті|Слухайте суперників/.test(

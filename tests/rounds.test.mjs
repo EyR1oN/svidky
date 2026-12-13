@@ -293,8 +293,8 @@ test('legacy two-stage talks migrate to one interrogation stage', () => {
   migrate(g, 61000);
   assert.equal(g.phase, 'talk');
   assert.equal(g.talk.active, 1);
-  assert.deepEqual(g.talk.seconds, [105, 30]);
-  assert.deepEqual(view(g, 'host', 61000).talk.left, [105, 30]);
+  assert.deepEqual(g.talk.seconds, [0, 30]);
+  assert.deepEqual(view(g, 'host', 61000).talk.left, [0, 30]);
   assert.equal(g.votes[0].length, 1);
   assert.deepEqual(g.votes[1], []);
 });

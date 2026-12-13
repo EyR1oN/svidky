@@ -86,6 +86,7 @@ let ws,
   preferred = null;
 let nick = read('nick', ''),
   dirty = false;
+let interruptedForms = new Map();
 const uuid = () => crypto.randomUUID();
 const name = (t) => esc(g.names[t]);
 const teamClass = (t) => (t ? 'b' : 'a');
@@ -115,6 +116,7 @@ function incoming(raw) {
   return text.toUpperCase();
 }
 function reset() {
+  interruptedForms.clear();
   clearTimeout(retry);
   const old = ws;
   ws = null;
@@ -218,6 +220,14 @@ function openSocket() {
       data.timer.end === g.timer.end &&
       data.timer.left === g.timer.left;
     const ack = sameChat && data.myLast !== g.myLast;
+    // Peer votes change counters, not the form. Replacing a native select
+    // while it is open cancels the choice on mobile browsers.
+    const keepForm =
+      !changed &&
+      !hosting &&
+      app.querySelector('form[data-action]') &&
+      data.phase !== 'chatting' &&
+      formState(g) === formState(data);
     // Do not close an open native select when someone else votes.
     const keepBallot =
       !changed &&
@@ -245,7 +255,17 @@ function openSocket() {
     }
     if (Number.isInteger(g.package))
       save('history', [...new Set([...seen(), g.package])]);
-    if (sameChat) refreshChat(g, esc, ack);
+    if (keepForm) {
+      for (const count of app.querySelectorAll('[data-live-count]')) {
+        const key = count.dataset.liveCount;
+        count.textContent =
+          key === 'orders'
+            ? g.submittedCount
+            : key === 'total'
+              ? g.count
+              : g.counts[Number(key)];
+      }
+    } else if (sameChat) refreshChat(g, esc, ack);
     else if (!keepBallot) render();
     if (changed) window.scrollTo(0, 0);
   };
@@ -274,6 +294,8 @@ function openSocket() {
       return;
     }
     attempts++;
+    for (const [key, fields] of captureForms())
+      interruptedForms.set(key, fields);
     app.innerHTML = wrap(
       `<h2>Зв’язок перервався</h2><p>Повертаємо тебе в кімнату ${room}…</p>${button('home', 'На головну', 'quiet')}`,
     );
@@ -374,7 +396,7 @@ function answers() {
   const statuses = teams
     .map(
       (t) =>
-        `<div class="line spread"><b>${name(t)}</b>Відповіли: ${g.submitted[t]} з ${g.submitted[t] + roster(t).filter((p) => !p.voted).length}</div>`,
+        `<div class="line spread"><b>${name(t)}</b>Відповіли: ${g.submitted[t]} з ${g.expected?.[t] ?? g.submitted[t] + roster(t).filter((p) => !p.voted).length}</div>`,
     )
     .join('');
   if (!g.options)
@@ -446,6 +468,11 @@ function playing() {
     <div class="steps">${Object.entries(phases)
       .map(([k, v]) => (k === g.phase ? `<b>${v}</b>` : `<span>${v}</span>`))
       .join('')}</div>`;
+  if (g.standby)
+    return (
+      heading +
+      '<section class="panel">Ти був поза мережею під час роздачі. Долучишся з наступного раунду.</section>'
+    );
   if (g.phase === 'result') return heading + results();
   if (g.phase === 'answers') return heading + answers();
   if (g.phase === 'talk') {
@@ -459,34 +486,42 @@ function playing() {
       `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     const card = (t) => {
       const active = talk.active === t;
-      const status = active
-        ? 'Говорить зараз'
-        : talk.first === t
-          ? 'Допитали першими'
+      const status = !talk.left[t]
+        ? 'Час минув'
+        : active
+          ? 'Говорить зараз'
           : talk.first === null
             ? hosting
-              ? 'Натисни, щоб допитати першою'
+              ? 'Почати допит'
               : 'Ще не починали'
-            : 'Чекає своєї черги';
+            : hosting
+              ? 'Передати слово'
+              : 'Таймер зупинено';
       const inner = `<span class="team">${name(t)}</span><span class="clock" data-talk-clock="${t}">${fmt(talk.left[t])}</span><small>${status}</small>`;
       return hosting
         ? button(
             'talk:' + t,
             inner,
             'talkcard ' + teamClass(t) + (active ? ' active' : ''),
-            false,
+            active || !talk.left[t],
           )
         : `<div class="talkcard ${teamClass(t)}${active ? ' active' : ''}">${inner}</div>`;
     };
     const instruction =
       !hosting && me
         ? talk.active === null
-          ? 'Ведучий зараз обере першу команду.'
+          ? talk.first === null
+            ? 'Ведучий зараз обере першу команду.'
+            : 'Чекайте на рішення ведучого.'
           : me.team === talk.active
             ? 'Перекажіть підказки з пам’яті. Визначте, хто, де і що трапилося.'
             : 'Слухайте суперників. За їхні пропущені відповіді можна отримати бали.'
         : talk.active === null
-          ? 'Оберіть команду, яку допитувати першою. Її таймер почнеться одразу.'
+          ? talk.first === null
+            ? 'Оберіть команду, яку допитувати першою. Її таймер почнеться одразу.'
+            : talk.left.some(Boolean)
+              ? 'Обери команду, яка має час, або переходь до відповідей.'
+              : 'Час обох команд минув. Натисни «Далі».'
           : 'Час іде для підсвіченої команди. Можна перемкнути команду або натиснути «Далі».';
     return (
       heading +
@@ -531,6 +566,12 @@ function tick() {
           0,
           Math.ceil((g.talk.deadline - Date.now() - offset) / 1000),
         );
+      if (!left && g.talk.active === t) {
+        g.talk.left[t] = 0;
+        g.talk.active = null;
+        g.talk.deadline = null;
+        return render();
+      }
       el.textContent = `${g.talk.active === t ? '● ' : ''}${fmt(left)}`;
     }
     return;
@@ -545,7 +586,7 @@ function tick() {
   $('clock').textContent = `${g.timer.end ? '' : 'Ⅱ '}${fmt(left)}`;
   if (g.phase === 'chatting' && $('sayText')) {
     const input = $('sayText');
-    input.disabled = input.form.querySelector('button').disabled =
+    input.readOnly = input.form.querySelector('button').disabled =
       !g.timer.end || !left;
     input.placeholder = !g.timer.end
       ? 'Пауза'
@@ -554,6 +595,8 @@ function tick() {
         : 'Напиши в образі…';
   }
   if (g.phase === 'study') {
+    const skip = app.querySelector('[data-cmd=skip]');
+    if (skip && !left) skip.textContent = 'Почати допит →';
     if (hosting)
       for (const el of app.querySelectorAll(
         '[data-cmd=pause],[data-cmd=extend]',
@@ -564,19 +607,26 @@ function tick() {
       $('instruction').textContent = left
         ? 'Пауза. Текст повернеться після продовження.'
         : hosting
-          ? 'Час минув. Можна починати допит або пропустити час кнопкою нижче.'
+          ? 'Час минув. Починай допит, коли всі готові.'
           : 'Підказки приховано. Дочекайся своєї черги.';
     }
   }
 }
 setInterval(tick, 150);
 document.addEventListener('visibilitychange', tick);
-function render() {
-  const saved = new Map(
+function formState({ now, count, counts, submittedCount, ...state }) {
+  return JSON.stringify(state);
+}
+function captureForms() {
+  return new Map(
     [...app.querySelectorAll('form[data-action]')]
       .filter((f) => f.dataset.turn === String(g.turn))
-      .map((f) => [f.dataset.action, new FormData(f)]),
+      .map((f) => [f.dataset.turn + ':' + f.dataset.action, new FormData(f)]),
   );
+}
+function render() {
+  const saved = new Map([...interruptedForms, ...captureForms()]);
+  interruptedForms.clear();
   const focus = document.activeElement;
   const editing = focus?.id === 'nick';
   const activeForm = focus?.form?.dataset.action;
@@ -584,7 +634,7 @@ function render() {
     focus?.tagName === 'INPUT' &&
     focus.type === 'text' &&
     activeForm &&
-    saved.has(activeForm);
+    saved.has(g.turn + ':' + activeForm);
   const cursor = editing || typing ? focus.selectionStart : null;
   const expanded = [...app.querySelectorAll('details[open]')].map(
     (el) => el.id,
@@ -609,9 +659,12 @@ function render() {
   for (const id of expanded) if ($(id)) $(id).open = true;
   for (const newForm of app.querySelectorAll('form[data-action]')) {
     newForm.dataset.turn = g.turn;
-    for (const [key, value] of saved.get(newForm.dataset.action) || [])
+    for (const [key, value] of saved.get(
+      g.turn + ':' + newForm.dataset.action,
+    ) || [])
       if (newForm.elements.namedItem(key))
         newForm.elements.namedItem(key).value = value;
+    distinctOptions(newForm);
   }
   if (editing && $('nick')) {
     $('nick').focus({ preventScroll: true });
@@ -644,8 +697,18 @@ app.oninput = (e) => {
     dirty = true;
   }
 };
+function distinctOptions(form) {
+  if (!['unmask', 'chain'].includes(form?.dataset.action)) return;
+  const fields = [...form.querySelectorAll('select')];
+  const selected = new Set(fields.map((field) => field.value).filter(Boolean));
+  for (const field of fields)
+    for (const option of field.options)
+      option.disabled =
+        option.value !== field.value && selected.has(option.value);
+}
 app.onchange = (e) => {
   const el = e.target;
+  if (el.tagName === 'SELECT') distinctOptions(el.form);
   if (el.name === 'variant') configureExchange();
   if (el.dataset.t !== undefined)
     draft[+el.dataset.t][+el.dataset.i] = el.value;
@@ -713,7 +776,11 @@ app.onsubmit = async (e) => {
       btn.disabled = false;
     }
   } else if (form.id === 'join')
-    send('join', { team: preferred, nick, seen: seen() });
+    send('join', {
+      team: preferred,
+      nick,
+      seen: mode === 'witness' ? seen() : [],
+    });
 };
 app.onclick = async (e) => {
   const btn = e.target.closest('[data-cmd]');
@@ -726,11 +793,18 @@ app.onclick = async (e) => {
       mode = n || 'witness';
       return setup();
     case 'credit':
-      return send(cmd, { number: +n });
+      return send(cmd, { number: +n, done: !g.links[n].done });
     case 'borrow':
-    case 'redial':
     case 'reroll':
       return send(cmd);
+    case 'redial':
+      if (
+        confirm(
+          'Розпочати цей раунд заново з гравцями онлайн? Поточні картки й введені дані буде втрачено.',
+        )
+      )
+        send(cmd);
+      return;
     case 'choose':
       return send(cmd, { pick: n });
     case 'plus':
@@ -821,10 +895,42 @@ app.onclick = async (e) => {
       )
         return;
       if (
-        ['chat', 'twin', 'debate'].includes(mode) &&
-        ['respond', 'suspect', 'rate', 'unmask'].includes(g.phase) &&
+        [
+          'respond',
+          'suspect',
+          'rate',
+          'unmask',
+          'chain',
+          'trap',
+          'predict',
+        ].includes(g.phase) &&
         g.count < g.people.length - (g.phase === 'rate' ? 2 : 0) &&
         !confirm('Ще не всі відповіли. Врахувати лише надіслані відповіді?')
+      )
+        return;
+      if (
+        mode === 'auction' &&
+        ['bid', 'market'].includes(g.phase) &&
+        teams.some(
+          (team) =>
+            !g.locked[team] &&
+            (g.phase === 'bid' || g.lot === 4 || g.counts[team] > 0) &&
+            g.counts[team] < g.people.filter((p) => p.team === team).length,
+        ) &&
+        !confirm(
+          g.phase === 'bid'
+            ? 'Не всі зробили ставку. Закрити лот?'
+            : 'Не всі проголосували. Голоси, які вже подали, можуть остаточно зафіксувати відповідь. Завершити обмін?',
+        )
+      )
+        return;
+      if (
+        mode === 'exchange' &&
+        g.phase === 'trade' &&
+        g.submittedCount < g.people.length &&
+        !confirm(
+          'Не всі подали заявки. Закрити торги? Решта пропустить цей раунд.',
+        )
       )
         return;
       if (
