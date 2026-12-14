@@ -187,11 +187,15 @@ test('exchange: menus, news coverage, honesty and varied eligible contracts', ()
   assert.equal(Object.keys(modifiers).length - 1, 15);
   const { g, see } = setup('blitz', 3, 15, 'honest');
   assert.equal(g.rounds, 5);
-  for (const id of [1, 2, 3])
-    for (const tip of see(id).tips) {
-      assert.equal(tip.accuracy, 100);
-      assert.equal(tip.up, g.session.events[tip.i].news > 0);
-    }
+  for (const id of [1, 2, 3]) {
+    const tips = see(id).tips;
+    const dossier = tips.filter((t) => t.i === tips[0].i);
+    assert.equal(dossier.length, 3);
+    assert.equal(
+      dossier.reduce((s, t) => s + t.impact, 0),
+      g.session.events[tips[0].i].news,
+    );
+  }
   const tasks = contracts.map((contract) =>
     goal({ ...g.market.accounts[0], contract }, g.market),
   );

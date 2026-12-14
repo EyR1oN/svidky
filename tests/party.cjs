@@ -388,10 +388,25 @@ const scenarios = {
     await h.locator('.rankItem').filter({ hasText: 'Бики' }).waitFor();
     for (let round = 1; round <= 3; round++) {
       await h.getByText(`Раунд ${round} / 3`, { exact: true }).waitFor();
+      if (round === 1) {
+        await ps[0].selectOption('[name=proposal]', 'buy:0');
+        await ps[0].click('[data-action=recommend] .primary');
+        await ps[2].getByText('Пораду надіслано', { exact: false }).waitFor();
+        await ps[1].waitForSelector('.incoming');
+      }
       await click(h, 'next');
-      for (const p of ps) {
+      for (const [i, p] of ps.entries()) {
         await p.waitForSelector('[data-action=order]');
-        if (round === 1) await click(p, 'plus:0');
+        if (round === 1 && i === 1) {
+          await p.selectOption('[name=decision]', 'use');
+          await ps[3].selectOption('[name=decision]', 'honest');
+        } else if (round === 1) {
+          if (i === 3) {
+            await p.getByText('Пораду вже прийняв', { exact: false }).waitFor();
+            assert.equal(await p.inputValue('[data-asset="0"]'), '0');
+          }
+          await click(p, 'plus:0');
+        }
         if (round === 2) await click(p, 'minus:0');
         await p.click('[data-action=order] .primary');
       }
@@ -402,7 +417,7 @@ const scenarios = {
     }
     for (const p of [h, ...ps])
       await p.getByRole('heading', { name: 'Фінал' }).waitFor();
-    assert.equal(await h.locator('.rankItem small').count(), 2);
+    assert.equal(await h.locator('.rankItem > small').count(), 2);
     if (process.env.SHOTS)
       await h.screenshot({
         path: `${process.env.SHOTS}/final.png`,
@@ -432,12 +447,44 @@ const scenarios = {
     await h.waitForSelector('.quotes');
     assert.equal(await h.locator('.quotes .quote').count(), assets);
     assert.equal(await h.locator('.signal').count(), 0);
-    for (const p of ps) assert.equal(await p.locator('.signal').count(), 2);
+    for (const p of ps) assert.equal(await p.locator('.signal').count(), 3);
     await ps[0].getByRole('button', { name: /^Ринок/ }).click();
     await ps[0].waitForSelector('.quotes:visible');
-    await ps[0].getByRole('button', { name: 'Чутки', exact: true }).click();
+    await click(ps[0], 'marketPane:own');
+    const sender = ps[0];
+    await sender.locator('.signal summary').first().click();
+    const contact = sender
+      .locator('.shareList button:visible')
+      .filter({ hasText: 'адресат' });
+    const recipient =
+      ps[Number((await contact.innerText()).match(/\d+/)[0]) - 1];
+    await contact.click();
+    await recipient
+      .locator('.signal small')
+      .filter({ hasText: 'від Гравець 1' })
+      .waitFor();
+    assert.equal(await h.locator('.signal').count(), 0);
+    for (const p of ps) {
+      assert.equal(
+        await p.locator('[name=proposal] option[value^="sell:"]').count(),
+        0,
+      );
+      await p.selectOption('[name=proposal]', 'buy:0');
+      if (p === sender) await p.selectOption('[name=guarantee]', '20');
+      await p.click('[data-action=recommend] .primary');
+      await p.getByText('Пораду надіслано', { exact: false }).waitFor();
+    }
+    await h.getByText('4 з 4', { exact: true }).waitFor();
+    await sender.click('#raise summary');
+    await click(sender, 'guarantee:50');
+    await recipient.getByText(/Гарантія до 50/).waitFor();
+    assert.equal(await h.locator('.adviceCard,.incoming').count(), 0);
     await click(h, 'next');
-    await click(ps[0], 'plus:0');
+    await ps[0].selectOption('[name=decision]', 'fraud');
+    assert.equal(await ps[0].inputValue('[data-asset="0"]'), '1');
+    await ps[0].selectOption('[name=decision]', '');
+    assert.equal(await ps[0].inputValue('[data-asset="0"]'), '0');
+    await ps[0].selectOption('[name=decision]', 'honest');
     await click(ps[0], 'plus:0');
     await click(ps[0], 'minus:0');
     await click(ps[0], 'marketPane:rank');
@@ -446,6 +493,7 @@ const scenarios = {
     await ps[1].click('[data-action=order] .primary');
     await ps[0].getByText('Заявок: 1 / 4', { exact: false }).waitFor();
     assert.equal(await ps[0].inputValue('[data-asset="0"]'), '1');
+    assert.equal(await ps[0].inputValue('[name=decision]'), 'honest');
     if (process.env.SHOTS)
       await ps[0].screenshot({ path: `${process.env.SHOTS}/order.png` });
     for (const p of [ps[0], ps[2], ps[3]])
@@ -453,10 +501,23 @@ const scenarios = {
     await h.getByText('Заявок: 4 / 4', { exact: false }).waitFor();
     await click(h, 'next');
     await ps[0].waitForSelector('.newsFlash');
+    await h.getByText('Хто кого переконав').waitFor();
+    assert.equal(await h.locator('.rankItem .reputation').count(), 4);
+    await h.locator('.reputation summary').first().click();
+    await h.locator('.reputation[open] p').first().waitFor();
+    assert.equal(await h.locator('.adviceRow').count(), 4);
+    assert.equal(
+      await h
+        .locator('.adviceRow')
+        .filter({ hasText: 'Угода → закриття' })
+        .count(),
+      1,
+    );
     assert.equal(await h.locator('.candles').count(), assets);
     await click(ps[0], 'marketPane:market');
     await ps[0].click('#quote0 summary');
     await ps[0].waitForSelector('#quote0 .breakdown');
+    assert.equal(await ps[0].locator('#quote0 .documentLine').count(), 3);
     if (process.env.SHOTS)
       await h.screenshot({
         path: `${process.env.SHOTS}/report.png`,

@@ -484,3 +484,83 @@
     overflow-x: auto;
   }
 }
+.exchange .adviceCard,
+.exchange .incoming {
+  padding: 14px;
+  border: 1px solid var(--up);
+  background: #12353b;
+  margin-bottom: 14px;
+  border-radius: 14px;
+}
+.exchange .incoming {
+  border-color: #ffc061;
+  background: #372e21;
+}
+.exchange .adviceRow {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.exchange .personalAdvice {
+  border-left: 3px solid var(--up);
+  padding-left: 12px;
+}
+.exchange .incoming h3,
+.exchange .adviceCard h3 {
+  margin-top: 5px;
+}
+.exchange .adviceCard .formEnd {
+  background: transparent;
+}
+.exchange .incoming select,
+.exchange .adviceCard select {
+  font-size: 1rem;
+}
+#followStatus:not(:empty) {
+  margin-top: 8px;
+  font-size: 0.9rem;
+}
+.adviceGoal {
+  color: var(--up);
+  font-weight: 700;
+}
+.talkLinks,
+.shareList,
+.raiseOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.talkLinks {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.talkLinks a {
+  padding: 8px 0;
+  color: var(--up);
+  font-weight: 700;
+}
+#myTips,
+#myAdvice {
+  scroll-margin-top: 110px;
+}
+.dossier {
+  margin-top: 18px;
+}
+.dossier .signal {
+  margin: 6px 0;
+  padding: 9px 0;
+}
+.signal details {
+  margin: 0;
+}
+.exchange .reputation {
+  font-size: 0.88rem;
+  margin: 0;
+}
+.exchange .reputation summary {
+  padding: 6px 0;
+}
+.exchange .documentLine {
+  padding: 6px 0;
+}

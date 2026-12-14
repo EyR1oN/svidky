@@ -1,16 +1,25 @@
 import { check, shuffle, one, phase, result, draw, record } from './common.mjs';
 import {
-  universe,
-  categories,
-  leads,
-  informants,
-  shocks,
-} from './exchange-news.mjs';
+  makeEvents,
+  dealDocuments,
+  papersFor,
+  shareDocument,
+} from './exchange-documents.mjs';
+import {
+  assignAdvice,
+  recommend,
+  acceptAdvice,
+  settleAdvice,
+  adviceView,
+  raiseGuarantee,
+  reserved,
+} from './exchange-advice.mjs';
+import { universe, categories, leads, shocks } from './exchange-news.mjs';
 import {
   variants,
   modifiers,
   roles,
-  researchRoles,
+  tradeGrants,
   goal,
   contracts,
   leader,
@@ -102,23 +111,6 @@ function open(g, r) {
   }
 }
 
-function signal(g, r, i, id) {
-  const accuracy =
-    g.market.modifier === 'honest'
-      ? 100
-      : one([55, 60, 65, 70, 75, 80, 85, 90, 95]);
-  const up = r.events[i].news > 0 === Math.random() * 100 < accuracy;
-  // Separate bags per trader and sign keep wording fresh even for 20 players.
-  const feed = (g.market.feeds[id] ??= { bags: {} });
-  const message = draw(feed, up ? 'up' : 'down', leads)[up ? 0 : 1];
-  return {
-    i,
-    accuracy,
-    up,
-    message,
-    source: draw(feed, 'informants', informants),
-  };
-}
 function start(g, r, now) {
   if (!g.market) open(g, r);
   const m = g.market;
@@ -138,39 +130,16 @@ function start(g, r, now) {
     m.modifier === 'storm' || chaos || Math.random() < 0.35
       ? draw(g, 'shocks', shocks)
       : ['Світовий ринок без потрясінь', 0];
-  const direction = shuffle(m.assets.map((_, i) => i % 2 === 0));
-  r.events = m.assets.map(({ key }, i) => {
-    const up = direction[i],
-      item = universe[key];
-    const scarce = up && Math.random() < 0.25;
-    const strength =
-      one([6, 8, 11, 14, 17, 20]) *
-      (chaos ? 2 : 1) *
-      (m.modifier === 'quiet' ? 0.5 : 1);
-    const news = (up ? 1 : -1) * Math.round(strength);
-    const dynamic = draw(g, 'headlines', leads)[up ? 0 : 1];
-    const story = scarce ? item.shortage : up ? item.up : item.down;
-    const headline =
-      !m.printed.includes(story) && (scarce || Math.random() < 0.65)
-        ? story
-        : dynamic;
-    if (headline === story) m.printed.push(story);
-    if (Math.random() < 0.1)
-      r.posts.push(`${item.name} · ${one(leads)[one([0, 1])]}`);
-    return { news, scarce, headline };
-  });
-  for (const p of r.people) {
-    const count = m.modifier === 'blind' ? 1 : m.modifier === 'leaks' ? 4 : 2;
-    r.tips[p.number] = shuffle([...m.assets.keys()])
-      .slice(0, count)
-      .map((i) => signal(g, r, i, p.number));
-  }
-  phase(g, 'brief', now, g.variant === 'blitz' ? 25 : 75);
+  r.events = makeEvents(g, r);
+  dealDocuments(g, r, (id) => online(g, id));
+  assignAdvice(m, r, (id) => online(g, id));
+  phase(g, 'brief', now, g.variant === 'blitz' ? 40 : 90);
 }
 // Freeze each trader's budget at the start of the closed session. No teammate
 // can spend someone else's allocation or race them to sell the same share.
 function limits(g, a, id) {
-  if (a.ids.length === 1) return { cash: a.cash, stock: [...a.stock] };
+  const cash = a.cash - reserved(g.session, a);
+  if (a.ids.length === 1) return { cash, stock: [...a.stock] };
   const ids = a.ids.filter((n) => online(g, n));
   const pos = ids.indexOf(id);
   const portion = (total, offset) =>
@@ -178,14 +147,29 @@ function limits(g, a, id) {
       ? 0
       : Math.floor(total / ids.length) +
         Number((pos + offset + g.round) % ids.length < total % ids.length);
-  return { cash: portion(a.cash, 0), stock: a.stock.map(portion) };
+  return { cash: portion(cash, 0), stock: a.stock.map(portion) };
 }
 function trade(g, r, now) {
   for (const a of g.market.accounts)
     for (const id of a.ids) r.limits[id] = limits(g, a, id);
   phase(g, 'trade', now, g.variant === 'blitz' ? 30 : 75);
 }
-function order(g, r, id, orders) {
+function available(g, target, side) {
+  const m = g.market;
+  const a = m.accounts.find((x) => x.ids[0] === target && !x.departed);
+  if (!a) return [];
+  const shares = a.ids.filter((n) => online(g, n)).map((n) => limits(g, a, n));
+  return m.assets.flatMap((x, i) => {
+    const cost = offer(quote(x.price, pressure(m)), m);
+    return shares.some((limit) =>
+      side === 'sell' ? limit.stock[i] > 0 : limit.cash >= cost,
+    )
+      ? [i]
+      : [];
+  });
+}
+function order(g, r, id, msg) {
+  const { orders } = msg;
   const m = g.market,
     limit = r.limits[id];
   check(
@@ -209,6 +193,7 @@ function order(g, r, id, orders) {
     cost += Math.max(0, q) * offer(quote(m.assets[key].price, pressure(m)), m);
   }
   check(cost <= limit.cash, 'Недостатньо монет з урахуванням резерву.');
+  acceptAdvice(r, account(m, id), id, quantities, msg);
   r.orders[id] = quantities;
 }
 function flows(m, r) {
@@ -236,7 +221,7 @@ function power(g, r, id, msg) {
     );
   if (type === 'rival') check(other, 'Обери суперника.');
   const event = (k) =>
-    `${m.assets[k].name}: новина ${signed(r.events[k].news)}`;
+    `${m.assets[k].name}: сума новин ${signed(r.events[k].news)}`;
   const effect = { note: 'Здібність діє до закриття торгів.' };
   if (Number.isInteger(i)) effect.i = i;
   switch (role) {
@@ -269,10 +254,10 @@ function power(g, r, id, msg) {
       break;
     case 'insider':
       effect.extra = shuffle(
-        [...m.assets.keys()].filter((k) => !r.tips[id].some((t) => t.i === k)),
-      )
-        .slice(0, 2)
-        .map((k) => signal(g, r, k, id));
+        r.events
+          .flatMap((x) => x.documents ?? [])
+          .filter((doc) => !r.tips[id].some((t) => t.id === doc.id)),
+      ).slice(0, 2);
       break;
     case 'bluff':
       check(['up', 'down'].includes(msg.direction));
@@ -351,6 +336,7 @@ function settle(g, r) {
     x.price = close;
     return {
       headline,
+      documents: r.events[i].documents,
       flow,
       news,
       pair,
@@ -359,6 +345,7 @@ function settle(g, r) {
       global,
       anchor,
       change,
+      clearing,
       buy: offer(clearing, m),
       sell: bid(clearing, m),
     };
@@ -367,7 +354,7 @@ function settle(g, r) {
   // Clear all orders at the post-demand quote, before the news. Buying a
   // price rise cannot generate an immediate gain from one's own order.
   m.accounts.forEach((a, j) => {
-    a.receipt = { spent: 0, received: 0, bonus: 0 };
+    a.receipt = { spent: 0, received: 0, bonus: 0, advice: 0, compensation: 0 };
     for (const id of a.ids) {
       r.orders[id]?.forEach((q, i) => {
         if (!q) return;
@@ -386,6 +373,7 @@ function settle(g, r) {
     a.cash += a.receipt.received - a.receipt.spent;
     a.stock = a.stock.map((q, i) => q + trades[j][i]);
   });
+  settleAdvice(g, r, trades);
   m.accounts.forEach((a) => {
     const e = r.effects[a.ids[0]],
       b = a.receipt;
@@ -393,12 +381,15 @@ function settle(g, r) {
       const i = e.i;
       if (a.role === 'broker')
         b.bonus = Math.min(70, Math.round((b.spent + b.received) * 0.05));
-      if (a.role === 'shield')
+      if (a.role === 'shield') {
+        const alreadyPaid = b.covered?.asset === i ? b.covered.paid : 0;
         b.bonus = cap(
-          (m.assets[i].history.at(-1).open - m.assets[i].price) * a.stock[i],
+          (m.assets[i].history.at(-1).open - m.assets[i].price) * a.stock[i] -
+            alreadyPaid,
           0,
           180,
         );
+      }
       if (a.role === 'monopoly' && leader(m, a, i)) b.bonus = 120;
       if (a.role === 'dividend')
         b.bonus = Math.min(90, a.stock.filter(Boolean).length * 15);
@@ -407,9 +398,13 @@ function settle(g, r) {
         (a.role === 'bull' && changes[i].change > 0)
       )
         b.bonus = 50;
-      if (researchRoles.has(a.role) && (b.spent || b.received)) b.bonus = 15;
+      if (b.spent || b.received) b.bonus += tradeGrants[a.role] ?? 0;
     }
-    a.cash += b.bonus;
+    a.cash += b.bonus + b.advice + b.compensation;
+    if (a.cash < 0) {
+      a.debt -= a.cash;
+      a.cash = 0;
+    }
     if (a.loan) a.debt += 15;
     a.value = value(a, m);
     a.best = Math.max(a.best, a.value - a.line.at(-1));
@@ -437,6 +432,12 @@ export const exchange = {
       return settle(g, r);
     }
     const a = account(g.market, id);
+    if (msg.type === 'share') return shareDocument(g, r, a, id, msg);
+    if (msg.type === 'guarantee') return raiseGuarantee(g, r, a, msg.amount);
+    if (msg.type === 'recommend')
+      return recommend(g, r, a, msg, (target, side) =>
+        available(g, target, side),
+      );
     if (msg.type === 'power') return power(g, r, id, msg);
     if (msg.type === 'borrow') {
       check(g.variant === 'credit' && g.phase === 'brief' && !a.loan);
@@ -446,13 +447,14 @@ export const exchange = {
       return;
     }
     check(g.phase === 'trade' && msg.type === 'order');
-    order(g, r, id, msg.orders);
+    order(g, r, id, msg);
   },
   view(g, r, id) {
     const m = g.market,
       a = account(m, id),
       closed = g.phase === 'result';
     const data = {
+      ...adviceView(g, r, a, id, (target, side) => available(g, target, side)),
       format: variants[g.variant],
       rule: modifiers[m.modifier],
       posts: r.posts,
@@ -475,6 +477,7 @@ export const exchange = {
           id: b.ids[0],
           value: b.value,
           line: b.line,
+          reputation: b.reputation,
           goal: b.finalGoal,
           role: b.finalGoal ? roles[b.role][0] : undefined,
         }))
@@ -485,6 +488,7 @@ export const exchange = {
       const effect = r.effects[a.ids[0]];
       data.wallet = {
         cash: a.cash,
+        reserved: closed ? 0 : reserved(r, a),
         stock: a.stock,
         debt: a.debt,
         loan: a.loan,
@@ -497,7 +501,15 @@ export const exchange = {
       };
       data.order = r.orders[id];
       data.limits = r.limits[id] || limits(g, a, id);
-      data.tips = [...r.tips[id], ...(effect?.extra || [])];
+      data.tips = r.shared
+        ? papersFor(r, a, id)
+        : [...r.tips[id], ...(effect?.extra || [])];
+      data.inbox = (r.shared ?? [])
+        .filter((x) => x.to === a.ids[0])
+        .map(({ from, document }) => ({ from, document }));
+      data.shown = (r.shared ?? [])
+        .filter((x) => x.from === a.ids[0])
+        .map(({ to, document }) => ({ to, id: document.id }));
       data.effect = effect;
       data.accountId = a.ids[0];
       if (effect && a.role === 'analyst') data.flow = flows(m, r);

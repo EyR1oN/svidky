@@ -285,6 +285,16 @@ function openSocket() {
     }
     attempts = 0;
     const changed = g?.turn !== data.turn;
+    const newTip =
+      !changed && data.phase === 'brief' && data.incoming && !g.incoming;
+    const proof =
+      !changed &&
+      data.phase === 'brief' &&
+      data.inbox?.length > g.inbox?.length;
+    const raised =
+      !changed &&
+      data.phase === 'brief' &&
+      data.incoming?.guarantee > g.incoming?.guarantee;
     const accepted =
       !hosting &&
       !changed &&
@@ -353,6 +363,9 @@ function openSocket() {
       }
     } else if (sameChat) refreshChat(g, esc, ack);
     else if (!keepBallot) render();
+    if (newTip) notify('Тобі надійшла порада. Відкрий «Переговори».');
+    if (proof) notify('Тобі показали документ. Відкрий «Переговори».');
+    if (raised) notify(`Гарантію збільшено до ${g.incoming.guarantee} ◉.`);
     if (changed || accepted) {
       $('toast').hidden = true;
       window.scrollTo(0, 0);
@@ -858,11 +871,18 @@ function render() {
     $('ranking').open = true;
   for (const newForm of app.querySelectorAll('form[data-action]')) {
     newForm.dataset.turn = g.turn;
-    for (const [key, value] of saved.get(
-      g.turn + ':' + newForm.dataset.action,
-    ) || [])
+    const previous = saved.get(g.turn + ':' + newForm.dataset.action);
+    for (const [key, value] of previous || [])
       if (newForm.elements.namedItem(key))
         newForm.elements.namedItem(key).value = value;
+    // Another member of this fund accepted while this draft was still open.
+    if (
+      newForm.dataset.action === 'order' &&
+      previous?.get('added') &&
+      g.followed &&
+      g.incoming
+    )
+      newForm.elements.namedItem(String(g.incoming.asset)).value = '0';
     distinctOptions(newForm);
   }
   if (editing && $('nick')) {
@@ -917,7 +937,7 @@ function render() {
   tick();
 }
 app.oninput = (e) => {
-  if (e.target.dataset.asset !== undefined) updateOrders(g);
+  if (e.target.dataset.asset !== undefined) updateOrders(g, e.target);
   if (e.target.name === 'amount' && mode === 'auction') updateBid(e.target);
   if (e.target.id === 'nick') {
     nick = e.target.value;
@@ -955,6 +975,7 @@ function distinctOptions(form) {
 }
 app.onchange = (e) => {
   const el = e.target;
+  if (el.name === 'decision' || el.name === 'proposal') updateOrders(g, el);
   if (el.id === 'partySize') {
     const size = +el.value;
     let matches = 0;
@@ -987,11 +1008,26 @@ app.onsubmit = async (e) => {
       $('sayText').dataset.pending = data.text;
       $('sayText').focus();
     }
+    if (form.dataset.action === 'recommend') {
+      const [side, asset] = data.proposal.split(':');
+      return send('recommend', {
+        side,
+        asset,
+        guarantee: Number(data.guarantee),
+      });
+    }
     if (form.dataset.action === 'order') {
       const orders = Object.fromEntries(
-        Object.entries(data).map(([k, v]) => [k, Number(v)]),
+        Object.entries(data)
+          .filter(([key]) => /^\d+$/.test(key))
+          .map(([k, v]) => [k, Number(v)]),
       );
-      return send('order', { orders });
+      return send('order', {
+        orders,
+        follow: !!data.decision,
+        guess:
+          data.decision && data.decision !== 'use' ? data.decision : undefined,
+      });
     }
     if (data.hunter) data.hunter = +data.hunter;
     return send(form.dataset.action, data);
@@ -1050,6 +1086,10 @@ app.onclick = async (e) => {
   if (!btn) return;
   const [cmd, n, slot, value] = btn.dataset.cmd.split(':');
   switch (cmd) {
+    case 'share':
+      return send('share', { document: n, to: Number(slot) });
+    case 'guarantee':
+      return send('guarantee', { amount: Number(n) });
     case 'bidAmount':
       btn.form.elements.amount.value = n;
       btn.form.elements.amount.dispatchEvent(
@@ -1241,6 +1281,13 @@ app.onclick = async (e) => {
             ? 'Не всі зробили ставку. Закрити лот?'
             : 'Не всі проголосували. Голоси, які вже подали, можуть остаточно зафіксувати відповідь. Завершити обмін?',
         )
+      )
+        return;
+      if (
+        mode === 'exchange' &&
+        g.phase === 'brief' &&
+        g.recommended < g.advisers &&
+        !confirm('Ще не всі надіслали поради. Відкрити торги без решти?')
       )
         return;
       if (

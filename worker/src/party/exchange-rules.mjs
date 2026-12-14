@@ -3,10 +3,10 @@ import { variants, modifiers } from '../../../public/assets/exchange-config.js';
 export { variants, modifiers };
 // Title, effect, optional target, charges.
 export const roles = {
-  insider: ['Інсайдер', 'Отримати ще дві незалежні чутки.', null, 2],
+  insider: ['Інсайдер', 'Отримати ще два документи біржі.', null, 2],
   press: [
     'Журналіст',
-    'Перевірити напрям новини про обраний товар.',
+    'Дізнатися сумарний вплив трьох документів на товар.',
     'asset',
     2,
   ],
@@ -16,7 +16,7 @@ export const roles = {
   ],
   rich: ['Олігарх', 'На старті отримуєш додаткові 50 ◉.', null, 0],
   bluff: [
-    'Шахрай',
+    'Піарник',
     'Запустити публічну чутку з обраним напрямом. Вона впливає лише на рішення людей.',
     'bluff',
     2,
@@ -50,13 +50,8 @@ export const roles = {
     null,
     2,
   ],
-  oracle: ['Оракул', 'Дізнатися найсильнішу позитивну новину до торгів.'],
-  skeptic: [
-    'Скептик',
-    'Дізнатися найсильнішу негативну новину до торгів.',
-    null,
-    2,
-  ],
+  oracle: ['Оракул', 'Дізнатися, де сума впливів новин найбільша.'],
+  skeptic: ['Скептик', 'Дізнатися, де сума впливів новин найменша.', null, 2],
   sponsor: ['Спонсор', 'Отримати 50 ◉ для торгів.'],
   scout: [
     'Розвідник',
@@ -84,7 +79,7 @@ export const roles = {
   bull: ['Бик', '+50 ◉, якщо обраний товар подорожчає.', 'asset', 2],
   mirror: [
     'Копіювальник',
-    'Отримати копію приватних чуток суперника.',
+    'Отримати копію приватних документів суперника.',
     'rival',
     2,
   ],
@@ -96,20 +91,21 @@ export const roles = {
   ],
 };
 
-export const researchRoles = new Set([
-  'insider',
-  'press',
-  'bluff',
-  'analyst',
-  'spy',
-  'economist',
-  'oracle',
-  'skeptic',
-  'scout',
-  'mirror',
-]);
-for (const key of researchRoles)
-  roles[key][1] += ' Ще +15 ◉ за угоду в раунді застосування.';
+// Actionable private news can now also earn a recommendation payout.
+// Reserve trading stipends for powers without a direct price forecast.
+export const tradeGrants = {
+  bluff: 25,
+  analyst: 25,
+  spy: 25,
+  economist: 15,
+  banker: 20,
+  monopoly: 20,
+  shield: 20,
+  scout: 10,
+  oracle: 15,
+};
+for (const [key, amount] of Object.entries(tradeGrants))
+  roles[key][1] += ` Ще +${amount} ◉ за угоду в раунді застосування.`;
 
 // Twenty goal families, each with four different contracts. Conditions are
 // evaluated against the final book, before any secret bonuses are awarded.
