@@ -6,7 +6,7 @@ import { hotline } from './hotline.js';
 import { chat } from './chat.js';
 import { twin } from './twin.js';
 import { debate } from './debate.js';
-import { wordtrap } from './wordtrap.js';
+import { wordtrap, trapReady } from './wordtrap.js';
 export const games = {
   witness: {
     name: 'Свідки',
@@ -130,7 +130,11 @@ export function partyScreen(g, me, button, esc) {
     g.missing?.length && !(g.mode === 'hotline' && g.legacy)
       ? `<div class="notice">Поза мережею: ${g.missing.map(nick).join(', ')}. Дочекайтеся повернення. ${host ? button('redial', 'Переграти раунд без них', 'quiet', !g.canRedial) : ''}</div>`
       : '';
-  const body = standby ? '' : warning + game.screen(ctx);
+  const body = standby
+    ? g.mode === 'wordtrap'
+      ? trapReady(g, button, esc)
+      : ''
+    : warning + game.screen(ctx);
   if (!standby && (g.mode === 'exchange' || (g.mode === 'hotline' && g.legacy)))
     return body;
   if (g.phase !== 'result') return title + body;

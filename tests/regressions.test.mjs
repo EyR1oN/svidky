@@ -233,7 +233,35 @@ test('butterfly: an offline hand is redistributed before players begin comparing
   disconnect(g, '1', 50);
   next();
   const cards = [...see(3).hand, ...see(5).hand];
-  assert.deepEqual(new Set(cards), new Set(g.session.paths[1].deck));
+  assert.deepEqual(
+    new Set(cards.map((c) => c.text)),
+    new Set(g.session.paths[1].deck),
+  );
+});
+
+test('butterfly: each letter has a single live owner during voting, including a disconnect and return', () => {
+  const { g, next, see, play } = lobby('butterfly', 12);
+  next();
+  next();
+  next();
+  const ids = [1, 3, 5, 7, 9, 11];
+  const hands = () =>
+    ids
+      .filter((id) => g.players.find((p) => p.number === id).online)
+      .flatMap((id) => see(id).hand);
+  const owner = ids.find((id) => see(id).hand.length);
+  const original = see(owner).hand;
+  assert.equal(hands().length, 5);
+  disconnect(g, String(owner), 100);
+  assert.deepEqual(
+    hands()
+      .map((c) => c.code)
+      .sort(),
+    ['А', 'Б', 'В', 'Г', 'Д'],
+  );
+  play(owner, 'resume');
+  assert.deepEqual(see(owner).hand, original);
+  assert.equal(hands().length, 5);
 });
 
 test('auction: two binary clues never waste a lot by splitting the exact same groups', (t) => {

@@ -39,8 +39,8 @@ test('parasite: every seat in a 15 by 15 game gets a distinct mission', () => {
 });
 
 test('butterfly: every story has three steps, noise and two different traps', () => {
-  const paths = [...deal('butterfly', 40)].flatMap(r => r.paths);
-  distinct(paths.map(p => p.start), 80);
+  const paths = [...deal('butterfly', 150)].flatMap(r => r.paths);
+  distinct(paths.map(p => p.start), 300);
   for (const p of paths) distinct([p.start, ...p.truth, p.end, p.noise, ...p.traps], 8);
 });
 

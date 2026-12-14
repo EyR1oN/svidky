@@ -14,10 +14,26 @@ function lobby(mode, size = 4) {
   let g = create({ mode, rounds: 3, names: ['Сови', 'Лисиці'] }, 'host', 0);
   const play = (id, type = 'next', data = {}) =>
     action(g, String(id), { type, turn: g.turn, ...data }, 100);
-  const next = () => play('host');
-  const see = (id = 'host') =>
-    JSON.parse(JSON.stringify(view(g, String(id), 100)));
-  play('host', 'resume');
+  const next = () => {
+    if (mode !== 'wordtrap') return play('host');
+    if (g.phase === 'explaining') return expire(g, g.timer.end);
+    if (g.phase === 'trapVote') {
+      for (const n of see().waiting) play(n, 'voteWord', { guessed: true });
+      return;
+    }
+    for (const n of see().required)
+      play(n, 'ready', { value: true, plan: see(n).plan });
+  };
+  const see = (
+    id = mode === 'wordtrap'
+      ? g.players.find(
+          (p) =>
+            p.online &&
+            (!g.session || g.session.people.some((x) => x.number === p.number)),
+        ).id
+      : 'host',
+  ) => JSON.parse(JSON.stringify(view(g, String(id), 100)));
+  if (mode !== 'wordtrap') play('host', 'resume');
   for (let i = 1; i <= size; i++)
     play(i, 'join', { nick: `Свідок ${i}`, team: i % 2 });
   return {
@@ -63,7 +79,8 @@ for (const mode of ['hotline', 'debate', 'wordtrap'])
     next();
     const lost = see().speakers[0];
     disconnect(g, String(lost), 100);
-    play('host', 'redial');
+    if (mode === 'wordtrap') next();
+    else play('host', 'redial');
     play(lost, 'resume');
     const roles = [[], []];
     for (let i = 0; i < 5; i++) {
@@ -73,10 +90,11 @@ for (const mode of ['hotline', 'debate', 'wordtrap'])
         (p) => !pair.includes(p.number),
       ).number;
       if (mode === 'wordtrap')
-        play(listener, 'plant', { text: 'рідкісна згадка' });
+        for (const p of see().people.filter((p) => !pair.includes(p.number)))
+          play(p.number, 'plant', { text: `перевірка ${p.number}` });
       next();
       next();
-      if (mode !== 'hotline') next();
+      if (mode === 'wordtrap') next();
       if (mode === 'debate')
         play(listener, 'rate', {
           idea0: '5',
@@ -84,8 +102,7 @@ for (const mode of ['hotline', 'debate', 'wordtrap'])
           case0: '5',
           case1: '5',
         });
-      if (mode === 'wordtrap') play('host', 'rule', { guessed: true });
-      else next();
+      next();
       if (i < 4) next();
     }
     for (const ids of roles) assert.deepEqual(ids.sort(), [1, 2, 3, 4, 5]);
@@ -94,12 +111,12 @@ test('published scores survive leaving, timeout and reload; next round uses rema
   const { g, play, next, see, reload } = lobby('wordtrap', 5);
   next();
   const [a, b] = see().speakers;
-  const miner = g.players.find((p) => p.number !== a && p.number !== b);
-  play(miner.number, 'plant', { text: 'за рогом' });
+  for (const p of g.players.filter((p) => p.number !== a && p.number !== b))
+    play(p.number, 'plant', { text: `за рогом ${p.number}` });
   next();
   next();
   next();
-  play('host', 'rule', { guessed: true });
+  next();
   const board = see().standings;
   assert.equal(see().points[a], 2);
   play(a, 'leave');

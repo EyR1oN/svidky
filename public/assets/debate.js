@@ -1,19 +1,19 @@
 export const debate = {
   name: 'Адвокат диявола',
-  tag: 'Гумор · вільна трибуна',
+  tag: 'Дебати · за і проти',
   size: '3+',
   min: 3,
   color: '#ff838d',
   meta: '200 тем + ваші ідеї',
   description:
-    'Двоє ораторів, одне абсурдне питання. Можете навіть погоджуватися. Головне — як ви це доведете.',
+    'Жереб вирішує, хто захищає абсурдну тезу, а хто її спростовує. Переконай друзів, навіть якщо сам думаєш інакше.',
   art: `<path d="M23 54L5 10L47 32Q65 22 83 32L125 10L107 54Q122 102 65 119Q8 102 23 54Z"/><path fill="var(--accent)" d="M33 51L56 63Q36 73 33 51M97 51L74 63Q94 73 97 51M42 80Q65 87 88 80Q65 113 42 80"/>`,
   rules: [
-    'Ведучий обирає тему з колоди або анонімне запитання від компанії. Усі можуть надіслати по одній темі за раунд.',
-    'Двоє ораторів мають по 45 секунд у Discord. Кожен відповідає як хоче: можна погодитися з попередником, сперечатися або запропонувати третій варіант.',
+    'Ведучий обирає тезу з колоди або від компанії. Анонімно запропонуй твердження чи питання, на яке можна відповісти «так» або «ні».',
+    'Жереб визначає позиції. «За» захищає тезу, «Проти» спростовує. Одразу дискутуйте в Discord, ставте запитання й відповідайте одне одному. Ведучий вирішує, коли перейти до оцінювання.',
     'Інші гравці приватно оцінюють обох за креативність і переконливість від 1 до 5. Голосувати за себе чи оцінювати іншого оратора під час власного раунду не можна.',
     'За кожним критерієм вища середня оцінка дає 2 очки, нижча — 0. Нічия — по 1. Обом можна поставити 5. Перемога в обох категоріях дає 4 очки за виступ.',
-    'За коло кожен виступить раз першим і раз другим. Виграє найбільша сума очок.',
+    'За коло кожен двічі бере участь у дискусії. Виграє найбільша сума очок.',
   ],
   screen({
     g,
@@ -29,7 +29,12 @@ export const debate = {
     esc,
     waiting,
   }) {
-    const topic = `<div class="paper"><small>ТЕМА РАУНДУ</small><h2>${esc(g.topic)}</h2></div>`;
+    const position = (i) => g.sides?.[i];
+    const task =
+      position(g.speakers.indexOf(mine)) === 'За'
+        ? 'Захищай тезу.'
+        : 'Спростовуй тезу.';
+    const topic = `<div class="paper"><small>ТЕЗА РАУНДУ</small><h2>${esc(g.topic)}</h2></div>`;
     const result = (i) => {
       const marks = g.averages[i],
         points = g.criteria?.[i] ?? marks;
@@ -46,8 +51,8 @@ export const debate = {
         (
           n,
           i,
-        ) => `<section class="panel ${i ? 'b' : 'a'} ${g.speaking === n ? 'onAir' : ''}"><small>${i ? 'Другий' : 'Перший'} виступ</small><h3 class="team">${nick(n)}${mine === n ? ' · ти' : ''}</h3>
-    ${g.averages ? result(i) : g.speaking === n ? '<b class="gold">● Говорить зараз</b>' : ''}</section>`,
+        ) => `<section class="panel ${position(i) === 'Проти' ? 'b' : 'a'}"><h3 class="team">${position(i)?.toUpperCase() ?? 'Учасник'}</h3><b>${nick(n)}${mine === n ? ' · ти' : ''}</b>
+    ${g.averages ? result(i) : ''}</section>`,
       )
       .join('')}</div>`;
     if (g.phase === 'result')
@@ -66,10 +71,10 @@ export const debate = {
               ? `<div class="spread">${button('reroll', 'Інша тема', 'quiet')}${next('Обрати цю тему')}</div><h3 class="line">Від компанії · ${g.proposals.length}</h3>${g.proposals.map((text, i) => button('choose:' + i, esc(text) + ' →', 'full')).join('')}`
               : g.sent
                 ? '<p role="status" class="accepted">✓ Тема у ведучого. Чекай на вибір.</p>'
-                : `<p>${g.speakers.includes(mine) ? 'Ти виступатимеш. Підготуй свою позицію.' : 'Ти в журі. Після двох виступів оціниш обох.'} Тему затверджує ведучий.</p><details id="proposal"><summary>Запропонувати свою тему</summary>` +
+                : `<p>${g.speakers.includes(mine) ? 'Ти в парі. Жереб визначить сторону, щойно ведучий обере тезу.' : 'Ти в журі. Тему затверджує ведучий.'}</p><details id="proposal"><summary>Запропонувати свою тему</summary>` +
                   form(
                     'propose',
-                    '<label>Твоє питання<input name="text" required maxlength="160" placeholder="Чому котам можна все?"></label>',
+                    '<label>Теза, яку можна підтримати або заперечити<input name="text" required maxlength="160" placeholder="Котам слід платити зарплату"></label>',
                     'Надіслати анонімно',
                   ) +
                   '</details>'),
@@ -84,7 +89,7 @@ export const debate = {
             (host
               ? next('Показати бали')
               : g.speakers.includes(mine)
-                ? 'Ти виступав у цьому раунді. Оцінюють лише слухачі.'
+                ? 'Ти брав участь у дискусії. Оцінюють лише слухачі.'
                 : g.sent
                   ? waiting
                   : form(
@@ -93,7 +98,7 @@ export const debate = {
                         g.speakers
                           .map(
                             (id, i) =>
-                              `<div class="line"><h3>${i + 1}. ${nick(id)}</h3>${scale('idea' + i, 'Креативність')}${scale('case' + i, 'Переконливість')}</div>`,
+                              `<div class="line"><h3>${i + 1}. ${nick(id)} ${position(i) ? '· ' + position(i) : ''}</h3>${scale('idea' + i, 'Креативність')}${scale('case' + i, 'Переконливість')}</div>`,
                           )
                           .join(''),
                       'Надіслати оцінки',
@@ -102,15 +107,15 @@ export const debate = {
       );
     }
     return (
-      (!host && mine === g.speaking
-        ? '<div class="taskCue">Твоя черга! Говори в Discord.</div>'
+      (!host && g.speakers.includes(mine) && g.sides
+        ? `<div class="taskCue">${task} Відповідай опоненту в Discord.</div>`
         : '') +
       topic +
       speakers +
       panel(
         timer +
-          `<p>${mine === g.speaking ? 'Обери будь-яку позицію й переконай друзів.' : !host && g.speakers[1] === mine ? 'Ти виступаєш наступним. Можеш погодитися або заперечити.' : 'Слухайте виступ. Оратори можуть обрати однакову позицію.'}</p>` +
-          next(g.phase === 'speech1' ? 'Наступний виступ' : 'До оцінювання'),
+          `<p>${host ? 'Дискусія триває. Коли обидва висловилися, відкрий оцінювання.' : g.speakers.includes(mine) ? 'Став запитання, заперечуй, імпровізуй!' : 'Ти в журі. Оціниш креативність і переконливість обох.'}</p>` +
+          next('До оцінювання'),
       )
     );
   },

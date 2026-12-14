@@ -1,4 +1,6 @@
 import { check, shuffle, phase, result, draw, one } from './common.mjs';
+import { expand } from './butterfly-cards.mjs';
+const codes = ['А', 'Б', 'В', 'Г', 'Д'];
 // Opening | three causal links | ending | background noise | two rival traps.
 const stories =
   `Шкарпетка зникла в пранні|Тканина забила злив|Вода залила підвал|Спрацював захист електрощита|Будинок залишився без світла|Кіт заліз у кошик|Сусід запустив генератор|Зламався лічильник
@@ -89,6 +91,7 @@ stories.push(
     .map((row) => row.split('|')),
 );
 
+expand(stories);
 function evaluate(path) {
   const credited = path.picks.map(
     (pick, i) => path.overrides?.[i] ?? pick === path.truth[i],
@@ -119,11 +122,20 @@ export const butterfly = {
   },
   start(g, r, now) {
     r.paths = [0, 1].map(() => {
-      const [start, a, b, c, end, noise, ...traps] = draw(
+      const story = draw(
         g,
         'stories',
         stories,
+        (x) =>
+          !g.recentPaths?.includes(x.family ?? x[0]) &&
+          (!x.route || !g.recentRoutes?.includes(x.route)),
       );
+      const [start, a, b, c, end, noise, ...traps] = story;
+      g.recentPaths = [...(g.recentPaths || []), story.family ?? start].slice(
+        -10,
+      );
+      if (story.route)
+        g.recentRoutes = [...(g.recentRoutes || []), story.route].slice(-5);
       return {
         start,
         end,
@@ -213,7 +225,17 @@ export const butterfly = {
         solutions: r.paths.map((path) => {
           const { start, end, truth, picks, trap } = path;
           const { credited, trapHit } = evaluate(path);
-          return { start, end, truth, picks, trap, credited, trapHit };
+          return {
+            start,
+            end,
+            truth,
+            picks,
+            trap,
+            credited,
+            trapHit,
+            deck: path.deck,
+            codes,
+          };
         }),
       };
     const data = {
@@ -234,17 +256,39 @@ export const butterfly = {
         traps: other.traps,
         sent: Object.hasOwn(other.votes, id),
       };
-    if (g.phase === 'cards') {
-      const ids =
+    if (g.phase === 'cards' || g.phase === 'chain') {
+      const original =
         path.recipients ??
         r.people.filter((p) => p.team === t).map((p) => p.number);
-      if (!ids.includes(id)) return { ...data, hand: [] };
-      const hand = path.deck.filter((_, i) => ids[i % ids.length] === id);
-      return {
-        ...data,
-        hand: hand.length ? hand : [path.deck[ids.indexOf(id) % 5]],
-      };
+      const online = r.people
+        .filter(
+          (p) =>
+            p.team === t &&
+            g.players.some((x) => x.number === p.number && x.online),
+        )
+        .map((p) => p.number);
+      // Only reassign orphaned letters; never renumber the rest of the hand.
+      const hand = path.deck.flatMap((text, i) => {
+        const owner = original[i % original.length];
+        const current = online.includes(owner)
+          ? owner
+          : online.length
+            ? online[i % online.length]
+            : null;
+        return current === id ? [{ code: codes[i], text }] : [];
+      });
+      return g.phase === 'cards'
+        ? { ...data, hand }
+        : {
+            ...data,
+            hand,
+            codes,
+            sent: !!path.chains[id],
+            myCodes: path.chains[id]?.map(
+              (text) => codes[path.deck.indexOf(text)],
+            ),
+          };
     }
-    return { ...data, deck: path.deck, sent: !!path.chains[id] };
+    return data;
   },
 };

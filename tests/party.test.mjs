@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { create, action, view, disconnect } from '../worker/src/game.mjs';
+import {
+  create,
+  action,
+  view,
+  disconnect,
+  expire,
+} from '../worker/src/game.mjs';
 
 test('five auction lots, no bids, ties, final result and fresh lobby', () => {
   const { g, play, next, see } = room('auction');
@@ -73,25 +79,33 @@ test('butterfly: two pluralities for the same card cannot form an impossible cha
   assert.ok(!picks.includes(a));
   assert.equal(picks[2], g.session.paths[0].deck[3]);
 });
-test('history: host and player deck indices combine without revealing the deal early', () => {
+test('history: players combine deck indices without revealing the deal early', () => {
   const g = create({ mode: 'wordtrap', names: ['AA', 'BB'] }, 'host', 0);
   const play = (id, type, data = {}) =>
     action(g, id, { type, turn: g.turn, ...data }, 100);
   const ids = Array.from({ length: 1999 }, (_, i) => i);
-  play('host', 'resume', { seen: { trapWords: ids.slice(0, 1000) } });
+  const advance = () => {
+    for (const p of g.players)
+      play(p.id, 'ready', { value: true, plan: view(g, p.id, 100).plan });
+  };
   for (const id of ['aa', 'bb', 'cc'])
     play(id, 'join', {
       nick: id,
-      seen: id === 'bb' ? { trapWords: ids.slice(1000) } : {},
+      seen:
+        id === 'bb'
+          ? { trapWords: ids.slice(1000) }
+          : { trapWords: ids.slice(0, 1000) },
     });
-  play('host', 'next');
+  advance();
   for (const id of ['host', 'aa', 'bb', 'cc'])
     assert.equal(view(g, id, 100).drawn, undefined);
   const miner = g.players.find((p) => !g.session.speakers.includes(p.number));
   play(miner.id, 'plant', { text: 'довга перевірочна фраза' });
-  for (let i = 0; i < 3; i++) play('host', 'next');
-  play('host', 'rule', { guessed: false });
-  assert.deepEqual(view(g, 'host', 100).drawn.trapWords, [1999]);
+  advance();
+  advance();
+  expire(g, g.timer.end);
+  for (const p of g.players) play(p.id, 'voteWord', { guessed: false });
+  assert.deepEqual(view(g, 'aa', 100).drawn.trapWords, [1999]);
   assert.deepEqual(view(g, 'bb', 100).drawn.trapWords, [1999]);
   assert.equal(view(g, 'outsider', 100).drawn, undefined);
 });
@@ -169,17 +183,34 @@ test('butterfly: private cards, rival trap, distinct picks and scoring', () => {
   assert.throws(() => play(1, 'trap', { pick: '0' }));
   next();
   assert.ok(!see('host').hand && !see(1).deck);
-  assert.ok([...see(2).hand, ...see(4).hand].includes(trap));
+  const hand = [...see(2).hand, ...see(4).hand];
+  assert.ok(hand.some((c) => c.text === trap));
+  assert.equal(new Set(hand.map((c) => c.code)).size, 5);
+  for (const card of see(2).hand)
+    assert.ok(!JSON.stringify(see(4)).includes(card.text));
   next();
   const [a, b] = g.session.paths;
-  assert.ok(see(2).deck.includes(trap));
+  assert.deepEqual(see(2).codes, ['А', 'Б', 'В', 'Г', 'Д']);
+  assert.deepEqual(see(2).codes, see(4).codes);
+  for (const { code, text } of hand) {
+    assert.equal(b.deck[see(2).codes.indexOf(code)], text);
+    const owners = [2, 4].filter((id) =>
+      see(id).hand.some((c) => c.text === text && c.code === code),
+    );
+    assert.equal(owners.length, 1);
+    for (const id of [1, 2, 3, 4, 'host'].filter((id) => !owners.includes(id)))
+      assert.ok(!JSON.stringify(see(id)).includes(text));
+  }
   assert.throws(() => play(2, 'chain', { a: '1', b: '1', c: '2' }));
   const vote = (id, items) =>
     play(
       id,
       'chain',
       Object.fromEntries(
-        items.map((x, i) => ['abc'[i], String(see(id).deck.indexOf(x))]),
+        items.map((x, i) => [
+          'abc'[i],
+          String((id === 1 ? a : b).deck.indexOf(x)),
+        ]),
       ),
     );
   vote(1, a.truth);

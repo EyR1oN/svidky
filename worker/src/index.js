@@ -1,5 +1,6 @@
 import { action, create, disconnect, expire, migrate, view } from './game.mjs';
 import { evidenceAt } from './party/hotline.mjs';
+import { trapDeadline } from './party/wordtrap.mjs';
 
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const code = () =>
@@ -75,6 +76,8 @@ export class GameRoom {
       Math.min(
         g.expires,
         evidenceAt(g),
+        trapDeadline(g),
+        g.emptyUntil || Infinity,
         g.hostAway || Infinity,
         ...g.players.map((p) => p.until || Infinity),
       ),
@@ -86,11 +89,13 @@ export class GameRoom {
     this.ctx.storage.deleteAll();
     for (const s of this.ctx.getWebSockets()) end(s, 'closed');
   }
-  broadcast() {
+  broadcast(minersOnly = false) {
     this.persist();
     for (const s of this.ctx.getWebSockets()) {
       const a = s.deserializeAttachment();
-      if (a?.id) send(s, view(this.game, a.id, Date.now()));
+      if (!a?.id) continue;
+      const state = view(this.game, a.id, Date.now());
+      if (!minersOnly || state.entries) send(s, state);
     }
   }
   alarm() {
@@ -121,11 +126,16 @@ export class GameRoom {
     const g = this.game,
       now = Date.now();
     const before = g?.players.length;
+    const turn = g?.turn;
     const evidence = g?.session?.opened;
     if (!g || expire(g, now)) return this.close();
     // Expiry can complete a vote before this message is validated. A stale
     // command or a spectator handshake must not leave that change unpublished.
-    if (before !== g.players.length || evidence !== g.session?.opened)
+    if (
+      before !== g.players.length ||
+      evidence !== g.session?.opened ||
+      turn !== g.turn
+    )
       this.broadcast();
     // Auth and join may include all 6,000 played IDs (28,891 characters).
     const invalid = () => {
@@ -168,11 +178,12 @@ export class GameRoom {
     }
     if (m.type === 'leave') end(s, 'left');
     if (m.type === 'react' && g.mode === 'chat') {
-      // Only the voter sees this change. Avoid resending the entire log to everyone.
+      // Reactions stay private until the reveal.
       this.persist();
       return send(s, view(g, a.id, now));
     }
-    this.broadcast();
+    // A mark must not cause a visible refresh or hint on the pair's screens.
+    this.broadcast(g.mode === 'wordtrap' && m.type === 'heard');
   }
   webSocketClose(s, code, reason) {
     // Complete the peer's closing handshake even on runtimes that do not

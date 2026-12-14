@@ -5,14 +5,14 @@ export const butterfly = {
   min: 4,
   teams: true,
   color: '#87ddff',
-  meta: '80 історій',
+  meta: '300 історій',
   description:
     'Відновіть три ланки між причиною та наслідком. Підкиньте суперникам свою пастку.',
   art: `<path d="M62 60C15 -15 -9 36 32 73C-1 101 45 126 62 84ZM68 60C115 -15 139 36 98 73C131 101 85 126 68 84Z"/><path d="M65 91V49L51 29M65 49L79 29" fill="none" stroke="#122337" stroke-width="5"/><g fill="var(--accent)"><circle cx="34" cy="49" r="10"/><circle cx="96" cy="49" r="10"/><circle cx="41" cy="89" r="6"/><circle cx="89" cy="89" r="6"/></g>`,
   rules: [
     'Якщо одна картка перемогла на двох позиціях, вона залишається там, де зібрала більше голосів. За рівної підтримки обидві позиції лишаються порожніми.',
     'На табло — початок і фінал двох історій. Вибери фальшиву подію для суперників. Перемагає більшість голосів, за нічиєї пастку обирає жереб.',
-    'Порівняйте картки голосом у своєму каналі. З п’яти подій лише три пов’язують початок і фінал. Одна зайва, ще одна — пастка.',
+    'Кожну з п’яти карток бачить лише її власник. Назвіть у командному каналі літеру й перекажіть подію. Домовтеся про три літери в правильному порядку. Під час голосування тексти власних карток залишаться на екрані.',
     'Кожен вказує порядок подій. Команда отримує +2 за кожну правильно визначену позицію за голосуванням. Нічия на позиції — 0. Якщо команда обрала пастку хоча б раз, суперники отримують +1.',
     'У підсумках ведучий може зарахувати інший логічний порядок. Якщо картку зарахували, вона не спрацьовує як пастка.',
   ],
@@ -33,6 +33,10 @@ export const butterfly = {
     if (g.solutions)
       return `<div class="grid">${g.solutions
         .map((s, i) => {
+          const coded = (text) =>
+            text && s.deck
+              ? `${s.codes[s.deck.indexOf(text)]} · ${esc(text)}`
+              : esc(text || '—');
           const credited =
             s.credited ?? s.truth.map((x, k) => s.picks[k] === x);
           const changed = (k) => credited[k] !== (s.picks[k] === s.truth[k]);
@@ -43,15 +47,15 @@ export const butterfly = {
           ${s.picks
             .map((pick, k) =>
               pick
-                ? `<div class="line">${k + 1}. ${esc(pick)}
+                ? `<div class="line">${k + 1}. ${coded(pick)}
           <div class="rulingActions">${button(`adjust:${i}:${k}:${!credited[k]}`, changed(k) ? 'Скасувати зміну' : credited[k] ? 'Зняти 2 бали' : 'Зарахувати +2', 'quiet')}</div></div>`
                 : '',
             )
             .join('')}</details>`
               : '';
           return panel(`<h2>${esc(g.names[i])}</h2><b>${esc(s.start)}</b>
-          <ol>${s.truth.map((x, k) => `<li>${esc(x)}<br><small>Вибір: ${esc(s.picks[k] || '—')} ${credited[k] ? '✓ +2' : '· 0'}</small>${changed(k) ? '<br><small class="gold">Рішення ведучого</small>' : ''}</li>`).join('')}</ol>
-          <b>${esc(s.end)}</b><p>Пастка: ${esc(s.trap)} · ${(s.trapHit ?? s.picks.includes(s.trap)) ? '+1 суперникам' : 'не спрацювала'}</p>${edit}`);
+          <ol>${s.truth.map((x, k) => `<li>${coded(x)}<br><small>Вибір: ${coded(s.picks[k])} ${credited[k] ? '✓ +2' : '· 0'}</small>${changed(k) ? '<br><small class="gold">Рішення ведучого</small>' : ''}</li>`).join('')}</ol>
+          <b>${esc(s.end)}</b><p>Пастка: ${coded(s.trap)} · ${(s.trapHit ?? s.picks.includes(s.trap)) ? '+1 суперникам' : 'не спрацювала'}</p>${edit}`);
         })
         .join('')}</div>`;
     const sabotage = g.phase === 'trap',
@@ -71,7 +75,7 @@ export const butterfly = {
         head +
         `<div class="grid">${stories.join('')}</div>` +
         panel(
-          `<p>${cards ? 'Команди діляться картками у своїх каналах.' : `Голосів: ${g.count} / ${players.length}`}</p>` +
+          `<p>${cards ? 'Перевірте, що команди звірили всі п’ять літер у своїх каналах. Кожен бачить лише власні картки.' : `Голосів: ${g.count} / ${players.length}`}</p>` +
             next(
               sabotage
                 ? 'Роздати картки'
@@ -82,14 +86,31 @@ export const butterfly = {
         )
       );
     const intro = head + stories[sabotage ? 1 - t : t];
-    if (g.sent) return intro + panel(waiting);
+    const hand = (g.hand ?? [])
+      .map(
+        ({ code, text }) =>
+          `<div class="paper privateEvent"><small>Картка ${code}</small>${esc(text)}</div>`,
+      )
+      .join('');
+    if (g.sent)
+      return (
+        intro +
+        panel(
+          waiting +
+            (g.myCodes
+              ? `<p>Твій ланцюг: <b>${g.myCodes.join(' → ')}</b></p>`
+              : ''),
+        ) +
+        hand
+      );
     if (cards)
       return (
         intro +
         (g.hand.length
-          ? `<p>Поділись у своєму каналі. Серед п’яти карток команди дві хибні.</p>`
-          : '<p>Поки ти був офлайн, картки роздали команді. Долучайся до обговорення й голосування.</p>') +
-        g.hand.map((x) => `<div class="paper">${esc(x)}</div>`).join('')
+          ? `<p class="taskCue">Назви літеру й перекажи подію команді. Твої картки залишаться під час голосування.</p>`
+          : '<p>Усі п’ять карток у друзів. Запитай, що означає кожна літера, і допоможи команді скласти ланцюг.</p>') +
+        hand +
+        '<p>Звірте А, Б, В, Г, Д. Відкиньте дві хибні події й узгодьте порядок трьох інших.</p>'
       );
     if (sabotage)
       return (
@@ -104,12 +125,13 @@ export const butterfly = {
       );
     return (
       intro +
+      hand +
       panel(
         form(
           'chain',
-          `<p>Натискай на три події по черзі. Повторний натиск скасує вибір.</p>
+          `<p>Обери три літери в порядку подій. Уточни чужі картки голосом. Повторний натиск скасує вибір.</p>
       ${['a', 'b', 'c'].map((k) => `<input type="hidden" name="${k}">`).join('')}
-      ${g.deck.map((event, i) => `<button type="button" class="chainCard" data-cmd="chainPick:${i}"><b></b><span>${esc(event)}</span></button>`).join('')}`,
+      <div class="letterRow">${g.codes.map((code, i) => `<button type="button" class="chainCard" data-cmd="chainPick:${i}"><span>${code}</span><b></b></button>`).join('')}</div><output class="chainPreview" aria-live="polite"></output>`,
           'Підтвердити порядок',
         ),
       )
@@ -130,9 +152,20 @@ export function selectChain(form, index) {
     const position = order.indexOf(String(i));
     card.querySelector('b').textContent = position >= 0 ? position + 1 : '+';
     card.setAttribute('aria-pressed', String(position >= 0));
+    card.setAttribute(
+      'aria-label',
+      `Картка ${card.querySelector('span').textContent}${position < 0 ? '' : ` · позиція ${position + 1}`}`,
+    );
     card.disabled = position < 0 && order.length === 3;
   });
   form.querySelector('.formProgress').textContent =
     `Подій у ланцюгу: ${order.length}/3`;
+  form.querySelector('.chainPreview').textContent = inputs
+    .map((input) =>
+      input.value
+        ? form.querySelectorAll('.chainCard span')[+input.value].textContent
+        : '—',
+    )
+    .join(' → ');
   form.querySelector('.primary').disabled = order.length !== 3;
 }

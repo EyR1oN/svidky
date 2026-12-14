@@ -3,6 +3,7 @@ import { modes, partyAction, partyView, teamMode } from './party/index.mjs';
 import { settings } from './party/exchange-rules.mjs';
 import { remember } from './party/common.mjs';
 import { releaseEvidence } from './party/hotline.mjs';
+import { expireTraps } from './party/wordtrap.mjs';
 
 const teams = [0, 1];
 const grace = 300000;
@@ -60,7 +61,7 @@ export function create(config, host, now) {
       ['incognito', 'roles'].includes(chatMode) && [3, 5, 7].includes(minutes),
       'Перевір режим і тривалість чату.',
     );
-  return {
+  const game = {
     mode,
     edition: 2,
     ...(mode === 'chat' ? { chatMode, minutes } : {}),
@@ -84,6 +85,17 @@ export function create(config, host, now) {
     votes: [[], []],
     expires: now + 12 * 3600000,
   };
+  if (mode === 'wordtrap') {
+    game.host = null;
+    game.hostAway = null;
+    game.trapReady = {};
+    game.emptyUntil = now + grace;
+    if (config.nick !== undefined) {
+      action(game, host, { type: 'join', nick: config.nick, turn: 0 }, now);
+      disconnect(game, host, now);
+    }
+  }
+  return game;
 }
 function resetVotes(g) {
   g.votes = [[], []];
@@ -116,6 +128,10 @@ export function disconnect(g, id, now) {
     noteInterruption(g, p);
     p.online = false;
     p.until = now + grace;
+    if (g.mode === 'wordtrap') {
+      if (!g.players.some((x) => x.online)) g.emptyUntil = now + grace;
+      expireTraps(g, now);
+    }
   }
 }
 export function expire(g, now) {
@@ -123,7 +139,12 @@ export function expire(g, now) {
   for (const p of g.players.filter((p) => !p.online && p.until <= now))
     removePlayer(g, p);
   finishIfReady(g, now);
-  return g.expires <= now || (!!g.hostAway && g.hostAway <= now);
+  expireTraps(g, now);
+  return (
+    g.expires <= now ||
+    (!!g.hostAway && g.hostAway <= now) ||
+    !!(g.emptyUntil && g.emptyUntil <= now)
+  );
 }
 function removePlayer(g, p) {
   noteInterruption(g, p);
@@ -185,8 +206,7 @@ export function migrate(g, now) {
       }
     }
   }
-  if (g.mode === 'wordtrap' && g.phase === 'checkWords')
-    modes.wordtrap.migrate(g.session);
+  if (g.mode === 'wordtrap') modes.wordtrap.migrate(g, now);
   if (modes[g.mode]) {
     delete g.hostSeen;
     for (const p of g.players) delete p.seen;
@@ -284,7 +304,7 @@ function finish(g, now) {
   begin(g, 'result', 0, now);
 }
 export function action(g, id, m, now) {
-  const host = id === g.host;
+  const host = !!g.host && id === g.host;
   const p = g.players.find((x) => x.id === id);
   if (m.type === 'resume') {
     valid(host || p, 'Сесію завершено. Увійди знову.');
@@ -297,6 +317,7 @@ export function action(g, id, m, now) {
           ...clampHistory(m.seen),
         ]);
     } else {
+      if (g.mode === 'wordtrap') delete g.emptyUntil;
       p.online = true;
       p.until = null;
       if (!modes[g.mode])
@@ -306,6 +327,10 @@ export function action(g, id, m, now) {
   }
   if (m.type === 'leave' && p) {
     removePlayer(g, p);
+    if (g.mode === 'wordtrap') {
+      if (!g.players.some((x) => x.online)) g.emptyUntil = now + grace;
+      expireTraps(g, now);
+    }
     finishIfReady(g, now);
     return;
   }
@@ -345,10 +370,14 @@ export function action(g, id, m, now) {
           ...(!modes[g.mode] ? { seen: clampHistory(m.seen) } : {}),
         });
       if (!p && modes[g.mode]) remember(g, m.seen);
+      if (g.mode === 'wordtrap') delete g.emptyUntil;
       return;
     }
     if (modes[g.mode] && !teamMode(g))
-      valid(m.type === 'next', 'У цій грі немає команд.');
+      valid(
+        m.type === 'next' || (g.mode === 'wordtrap' && m.type === 'ready'),
+        'У цій грі немає команд.',
+      );
     if (host && m.type === 'shuffle') {
       const online = shuffle(g.players.filter((x) => x.online));
       valid(online.length >= 2, 'Потрібно двоє гравців онлайн.');
@@ -528,7 +557,7 @@ export function view(g, id, now) {
       online,
     })),
     me: p?.number,
-    host: id === g.host,
+    host: !!g.host && id === g.host,
     submitted: g.votes.map((votes) => votes.length),
   };
   if (!p && !state.host) return state;

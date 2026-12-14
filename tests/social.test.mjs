@@ -80,20 +80,27 @@ test('debate: equal turns, custom topic, two independent audience scores only', 
   assert.equal(g.rounds, 4);
   for (let i = 0; i < 4; i++) {
     const [a, b] = see('host').speakers;
+    assert.equal(see(a).sides, undefined);
     first.add(a);
     last.add(b);
     const [c, d] = [1, 2, 3, 4].filter((n) => n !== a && n !== b);
     if (!i) {
-      play(c, 'propose', { text: 'Про що мовчить стіл?' });
+      play(c, 'propose', { text: 'Столи мають право на вихідний.' });
       assert.throws(() => play(c, 'propose', { text: 'Заміна' }));
       assert.ok(!see(b).proposals);
       play('host', 'choose', { pick: '0' });
-      assert.equal(see(a).topic, 'Про що мовчить стіл?');
+      assert.equal(see(a).topic, 'Столи мають право на вихідний.');
     } else next();
-    assert.equal(see(c).speaking, a);
+    assert.equal(see(c).phase, 'discussion');
+    const sides = see('host').sides;
+    assert.deepEqual([...sides].sort(), ['За', 'Проти']);
+    assert.deepEqual(see(a).sides, sides);
+    assert.equal(see(c).timer, null);
+    assert.equal(see(c).speaking, undefined);
+    assert.deepEqual(see(c).sides, sides);
     next();
-    assert.equal(see(d).speaking, b);
-    next();
+    assert.equal(see(d).phase, 'rate');
+    assert.deepEqual(see(d).sides, sides);
     const marks = { idea0: '5', case0: '4', idea1: '5', case1: '4' };
     assert.throws(() => play(a, 'rate', marks));
     assert.throws(() => play(c, 'rate', { ...marks, idea0: '6' }));
@@ -160,7 +167,6 @@ test('twin: blind questions, delayed reveal, vote tie and bonus', () => {
 test('debate: low marks preserve relative preference without suppressing both speakers', () => {
   const { play, next, see } = room('debate', 3);
   const juror = [1, 2, 3].find((n) => !see('host').speakers.includes(n));
-  next();
   next();
   next();
   play(juror, 'rate', { idea0: '1', idea1: '1', case0: '1', case1: '3' });

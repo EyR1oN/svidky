@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { action, create, migrate, view } from '../worker/src/game.mjs';
+import { action, create, migrate, view, expire } from '../worker/src/game.mjs';
 
 // Recreate the saved room at every transition, like a Durable Object waking
 // between phases. Use only fields a player or host actually receives.
@@ -11,20 +11,27 @@ function session(mode) {
     'host',
     0,
   );
-  const see = (id = 'host') =>
+  const see = (id = mode === 'wordtrap' ? 1 : 'host') =>
     JSON.parse(JSON.stringify(view(g, String(id), 100)));
   const send = (id, type, data = {}) =>
     action(g, String(id), { type, turn: g.turn, ...data }, 100);
   const advance = (type = 'next') => {
     const turn = g.turn;
-    send('host', type);
+    if (mode === 'wordtrap') {
+      if (g.phase === 'explaining') expire(g, g.timer.end);
+      else if (g.phase === 'trapVote')
+        for (const n of players) send(n, 'voteWord', { guessed: false });
+      else
+        for (const n of players)
+          send(n, 'ready', { plan: see(n).plan, value: true });
+    } else send('host', type);
     assert.notEqual(g.turn, turn);
     assert.throws(() => send('host', type, { turn }));
     const before = see();
     g = migrate(structuredClone(g), 100);
     assert.deepEqual(see(), before);
   };
-  send('host', 'resume');
+  if (mode !== 'wordtrap') send('host', 'resume');
   for (const id of players)
     send(id, 'join', { nick: 'Друг ' + id, team: id % 2 });
   return {
@@ -43,9 +50,9 @@ const rounds = {
     advance();
     advance();
     const id = players.find((n) => !see().speakers.includes(n));
-    send(id, 'heard', { hit: true });
+    send(id, 'heard', { number: id, hit: true });
     advance();
-    send('host', 'rule', { guessed: false });
+    advance();
   },
   parasite({ advance, see, send }) {
     advance();
@@ -118,7 +125,6 @@ const rounds = {
     advance();
   },
   debate({ advance, send, see }) {
-    advance();
     advance();
     advance();
     for (const id of players)

@@ -2,6 +2,7 @@ import { games, gallery, partyScreen, rules as gameRules } from './party.js';
 import { callLength } from './hotline.js';
 import { refreshChat } from './chat.js';
 import { selectChain } from './butterfly.js';
+import { trapReady } from './wordtrap.js';
 import {
   exchangeSetup,
   configureExchange,
@@ -189,18 +190,19 @@ function home() {
   app.innerHTML = `<section class="spread welcome"><div>
     <span class="kicker">Ігри для голосового чату</span>
     <h1>Усі в зборі<em>?</em></h1>
-    <p>Ведучий обирає гру й показує табло. Друзі заходять із телефонів.</p>
+    <p>Обирайте гру для Discord і приєднуйтесь із телефонів. «Словесна пастка» — без ведучого.</p>
     ${last ? `<p>${button('restore', 'Повернутися до табло · ' + esc(last.code), 'quiet')}</p>` : ''}
     </div>${button('entry', 'Приєднатися за кодом →', 'primary')}</section>
     <div class="catalogHead"><h2>Ігри <small id="found" aria-live="polite">${Object.keys(games).length}</small></h2>
-    <label>Гравців без ведучого<select id="partySize"><option value="0">Усі ігри</option>${[3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].map((n) => `<option value="${n}">${n === 21 ? '21+' : n}</option>`).join('')}</select></label></div>${gallery(button)}`;
+    <label>Кількість гравців<select id="partySize"><option value="0">Усі ігри</option>${[3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].map((n) => `<option value="${n}">${n === 21 ? '21+' : n}</option>`).join('')}</select></label></div>${gallery(button)}`;
 }
 function setup() {
   window.scrollTo(0, 0);
   app.innerHTML =
-    wrap(`${button('home', '← Усі ігри', 'quiet')}<p></p><span class="kicker">${game().size} гравців + ведучий</span><h1>${game().name}</h1>
+    wrap(`${button('home', '← Усі ігри', 'quiet')}<p></p><span class="kicker">${game().size} гравців ${mode === 'wordtrap' ? '· без ведучого' : '+ ведучий'}</span><h1>${game().name}</h1>
     <p>${game().description}</p>
     <form id="setup" class="panel stack">
+    ${mode === 'wordtrap' ? `<label>Твій нік<input name="creator" minlength="2" maxlength="24" required value="${esc(nick)}" placeholder="Ти теж граєш"></label>` : ''}
     ${mode === 'exchange' ? exchangeSetup(select) : ''}
     ${
       mode === 'chat'
@@ -220,7 +222,7 @@ function setup() {
         ? `<label>Складність · час на запам’ятовування<select name="level">${select(levels, 'M')}</select></label>
     <label>До скількох балів граємо?<select name="target">${select({ 12: '12 балів', 18: '18 балів', 24: '24 бали', 0: 'Без обмеження' }, 12)}</select></label>`
         : usesCycles()
-          ? `<label>Кількість кіл<select name="cycles">${select({ 1: '1 коло', 2: '2 кола', 3: '3 кола' }, 1)}</select></label><p>${mode === 'mind' ? 'За коло кожен один раз стане головним гравцем.' : mode === 'wordtrap' ? 'За коло кожен раз пояснює, раз відгадує, а решту раундів ставить пастки.' : mode === 'debate' ? 'У кожному колі всі виступлять двічі: раз першими й раз другими.' : 'Одне коло — по одному дзвінку на гравця. Кожен встигне і зателефонувати, і відповісти.'}</p>`
+          ? `<label>Кількість кіл<select name="cycles">${select({ 1: '1 коло', 2: '2 кола', 3: '3 кола' }, 1)}</select></label><p>${mode === 'mind' ? 'За коло кожен один раз стане головним гравцем.' : mode === 'wordtrap' ? 'За коло кожен раз пояснює, раз відгадує, а решту раундів ставить пастки.' : mode === 'debate' ? 'Кожен бере участь у двох дискусіях за коло. Сторони визначає жереб.' : 'Одне коло — по одному дзвінку на гравця. Кожен встигне і зателефонувати, і відповісти.'}</p>`
           : `<label>Раундів у партії<select name="rounds">${select({ 3: '3 · швидка гра', 5: '5 · стандарт', 10: '10 · довга гра', 15: '15 · марафон' }, 5)}</select></label>`
     }
     <button class="primary full">Створити лобі →</button></form>`);
@@ -443,10 +445,17 @@ function playerName(p) {
 }
 function lobby() {
   const online = g.players.filter((p) => p.online).length;
-  const invite = hosting
-    ? `<section class="panel spread"><div><small>Код кімнати</small><div class="code">${room}</div></div>
+  const invite =
+    hosting || mode === 'wordtrap'
+      ? `<section class="panel spread"><div><small>Код кімнати</small><div class="code">${room}</div></div>
     <div>${button('copy', 'Копіювати посилання', 'primary')} ${button('qr', 'QR-код', 'quiet')}</div></section>`
-    : '';
+      : '';
+  if (mode === 'wordtrap')
+    return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн · Раундів: ${g.cycles * online}</p></div>${invite}
+  <section class="panel"><p>Усі грають зі своїх телефонів. Не транслюйте приватні екрани.</p>
+  ${g.players.map((p) => `<div class="line spread"><b>${playerName(p)}${p === me ? ' · ти' : ''}</b><small>${g.ready.includes(p.number) ? '✓ Готовий' : ''}</small></div>`).join('')}
+  <details id="profile"><summary>Змінити нік</summary><label>Нік<input id="nick" value="${esc(nick)}" maxlength="24"></label></details>
+  ${trapReady(g, button, esc)}</section>`;
   if (!isTeam())
     return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн · ${mode === 'chat' ? `${g.chatMode === 'roles' ? 'Увійди в роль' : 'Інкогніто'} · ${g.minutes} хв · ` : ''}${mode === 'hotline' ? callLength(g.cycles, online) : usesCycles() ? `Раундів: ${g.cycles * online}` : g.rounds + ' раундів'}</p></div>${invite}
     <section class="panel">${g.players.map((p) => `<div class="line">${playerName(p)}${p === me ? ' (ти)' : ''}</div>`).join('') || '<p>Поділися кодом із друзями в Discord.</p>'}
@@ -1047,6 +1056,7 @@ app.onsubmit = async (e) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mode,
+          ...(mode === 'wordtrap' ? { nick: data.get('creator') } : {}),
           ...(usesCycles() ? { cycles: +data.get('cycles') } : {}),
           ...(mode === 'chat'
             ? { chatMode: data.get('chatMode'), minutes: +data.get('minutes') }
@@ -1066,8 +1076,12 @@ app.onsubmit = async (e) => {
       const result = await response.json();
       if (!response.ok)
         return notify(result.error || 'Не вдалося створити кімнату.');
-      save('host', result);
       save('mode:' + result.code, mode);
+      if (mode === 'wordtrap') {
+        save('id:' + result.code, result.token);
+        return connect(result.code);
+      }
+      save('host', result);
       connect(result.code, result.token);
     } catch {
       notify('Не вдалося створити кімнату. Перевір підключення.');
@@ -1124,17 +1138,17 @@ app.onclick = async (e) => {
       return setup();
     case 'credit':
       return send(cmd, { number: +n, done: !g.links[n].done });
-    case 'heard':
-      return send(cmd, { hit: !g.hit });
+    case 'ready':
+      return send('ready', { value: !g.ready.includes(g.me), plan: g.plan });
+    case 'voteWord':
+      return send('voteWord', { guessed: n === 'yes' });
+    case 'heard': {
+      const entry = g.entries.find((x) => x.number === +n);
+      return send(cmd, { number: +n, hit: !entry.hit });
+    }
     case 'exclude':
     case 'restoreTrap':
       return send('exclude', { number: +n, removed: cmd === 'exclude' });
-    case 'mark': {
-      const group = g.groups.find((x) => x.authors.includes(+n));
-      return send(cmd, { number: +n, hit: !group.hit });
-    }
-    case 'rule':
-      return send(cmd, { guessed: n === 'yes' });
     case 'borrow':
     case 'reroll':
       return send(cmd);
@@ -1231,18 +1245,6 @@ app.onclick = async (e) => {
     case 'skip':
     case 'next':
       if (
-        g.phase === 'planting' &&
-        g.count < g.people.length - 2 &&
-        !confirm('Ще не всі поставили пастки. Перейти до перевірки без решти?')
-      )
-        return;
-      if (
-        g.phase === 'inspectTraps' &&
-        !g.count &&
-        !confirm('Усі пастки вилучено. Почати пояснення без пасток?')
-      )
-        return;
-      if (
         mode === 'twin' &&
         g.phase === 'bonus' &&
         !g.sent &&
@@ -1320,7 +1322,7 @@ $('help').onclick = () => {
     '<form method="dialog"><button aria-label="Закрити" class="quiet">✕</button></form>';
   $('guide').innerHTML = app.querySelector('.collection')
     ? close +
-      '<h2 id="guideTitle">Як почати</h2><p>Ведучий обирає гру, створює кімнату й показує табло в Discord. Гравці відкривають посилання або вводять код на своїх телефонах. Правила кожної гри доступні в кімнаті.</p>'
+      '<h2 id="guideTitle">Як почати</h2><p>Ведучий обирає гру, створює кімнату й показує табло в Discord. Гравці відкривають посилання або вводять код на телефонах. У «Словесній пастці» всі грають без ведучого й не показують екрани.</p>'
     : game().rules
       ? close + `<h2 id="guideTitle">${game().name}</h2>` + gameRules(game())
       : witnessGuide;

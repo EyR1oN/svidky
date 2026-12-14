@@ -6,11 +6,12 @@ import {
   result,
   pickSpeakers,
   writing,
+  shuffle,
 } from './common.mjs';
 import { categories, topics } from './debate-cards.mjs';
 function newTopic(g) {
-  const category = draw(g, 'debateTopics', categories);
-  return draw(g, `debate:${category}`, topics[category]);
+  const category = draw(g, 'motions', categories);
+  return draw(g, `motion:${category}`, topics[category]);
 }
 export const debate = {
   min: 3,
@@ -22,7 +23,7 @@ export const debate = {
       proposals: [],
       ratings: {},
     });
-    phase(g, 'pitch', now, 45);
+    phase(g, 'pitch', now);
   },
   act(g, r, id, m, now) {
     if (id) {
@@ -58,9 +59,12 @@ export const debate = {
       check(proposal);
       r.topic = proposal.text;
     } else check(m.type === 'next');
-    if (g.phase === 'pitch') return phase(g, 'speech1', now, 45);
-    if (g.phase === 'speech1') return phase(g, 'speech2', now, 45);
-    if (g.phase === 'speech2') return phase(g, 'rate', now, 45);
+    if (g.phase === 'pitch') {
+      r.sides = shuffle(['За', 'Проти']);
+      return phase(g, 'discussion', now);
+    }
+    if (['discussion', 'speech1', 'speech2'].includes(g.phase))
+      return phase(g, 'rate', now, 45);
     check(g.phase === 'rate');
     const jury = Object.values(r.ratings);
     check(
@@ -91,13 +95,11 @@ export const debate = {
     result(g);
   },
   view(g, r, id) {
-    const data = { speakers: r.speakers, topic: r.topic };
+    const data = { speakers: r.speakers, topic: r.topic, sides: r.sides };
     if (g.phase === 'pitch') {
       if (!id) data.proposals = r.proposals.map((x) => x.text);
       data.sent = r.proposals.some((x) => x.id === id);
     }
-    if (g.phase === 'speech1' || g.phase === 'speech2')
-      data.speaking = r.speakers[g.phase === 'speech1' ? 0 : 1];
     if (g.phase === 'rate' || g.phase === 'result')
       data.count = Object.keys(r.ratings).length;
     if (g.phase === 'rate') data.sent = !!r.ratings[id];

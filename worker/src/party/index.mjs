@@ -30,10 +30,9 @@ function unavailable(g) {
   const r = g.session;
   if (!r) return [];
   const actors =
-    (g.mode === 'parasite' && g.phase === 'hunt') ||
-    ['planting', 'inspectTraps'].includes(g.phase)
+    g.mode === 'parasite' && g.phase === 'hunt'
       ? r.people.map((p) => p.number)
-      : ['ring', 'phone', 'pitch', 'speech1', 'speech2', 'explaining'].includes(
+      : ['ring', 'phone', 'pitch', 'discussion', 'speech1', 'speech2'].includes(
             g.phase,
           )
         ? r.speakers
@@ -61,6 +60,7 @@ function ready(g, people) {
   );
 }
 export function partyAction(g, p, m, now) {
+  if (g.mode === 'wordtrap') return wordtrap.act(g, p, m, now);
   const game = g.legacy ? legacy[g.mode] : modes[g.mode];
   if (m.type === 'adjust') {
     check(
@@ -126,6 +126,7 @@ export function partyAction(g, p, m, now) {
   return game.act(g, g.session, p?.number, m, now);
 }
 export function partyView(g, p, state, now) {
+  if (g.mode === 'wordtrap') return wordtrap.view(g, p, state);
   const r = g.session;
   if (!r) return state;
   if (g.phase === 'result') {

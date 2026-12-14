@@ -4,122 +4,76 @@ const url = process.argv[2] || 'http://127.0.0.1:8794/';
 const click = (p, key) => p.click(`[data-cmd="${key}"]`);
 const scenarios = {
   async wordtrap(h, ps) {
-    const explainers = new Set(),
-      guessers = new Set();
-    for (let i = 1; i <= ps.length; i++) {
-      await h.getByText(`Раунд ${i} / ${ps.length}`).waitFor();
-      await h.getByRole('heading', { name: 'Ставимо пастки' }).waitFor();
-      assert.equal(await h.locator('.trapSecret').count(), 0);
+    const all = [h, ...ps];
+    const agree = async () => {
+      for (const p of all) await click(p, 'ready');
+    };
+    const miners = [];
+    for (const p of all) {
+      await p.getByRole('heading', { name: 'Ставимо пастки' }).waitFor();
+      if (await p.locator('[data-action=plant]').count()) miners.push(p);
+    }
+    assert.equal(miners.length, 3);
+    for (const [i, p] of miners.entries()) {
+      await p.fill('[name=text]', `Засідочка ${i}`);
+      await p.click('[data-action=plant] button');
+      await p.getByText('✓ Збережено:', { exact: false }).waitFor();
+    }
+    await agree();
+    const [a, b, c] = miners;
+    for (const p of all) {
+      await p.getByRole('heading', { name: 'Перевірка мінерів' }).waitFor();
       assert.equal(
-        await h.evaluate(
-          () =>
-            JSON.parse(localStorage.getItem('sv2:decks:wordtrap'))?.trapWords
-              .length || 0,
-        ),
-        i - 1,
+        await p.locator('.trapEntry').count(),
+        miners.includes(p) ? 3 : 0,
       );
-      const traps = [];
-      for (const p of ps) {
-        await p.getByRole('heading', { name: 'Ставимо пастки' }).waitFor();
-        if (await p.locator('[data-action=plant]').count()) traps.push(p);
-        else if (await p.locator('.trapSecret').count()) explainers.add(p);
-        else guessers.add(p);
-      }
-      assert.equal(traps.length, 2);
+    }
+    const row = (p) =>
+      p.locator('.trapEntry').filter({ hasText: 'Засідочка 0' });
+    await row(b).getByText('Вилучити').click();
+    await row(a).locator('del').waitFor();
+    await c.reload();
+    await row(c).getByText('Повернути').click();
+    await row(a).getByText('Вилучити').waitFor();
+    await agree();
+    for (const p of all)
+      await p.getByRole('heading', { name: 'Пояснення' }).waitFor();
+    await row(b).getByText('Спрацювала').click();
+    await row(c).getByText('✓ Скасувати').click();
+    await row(a).getByText('Спрацювала').waitFor();
+    for (const [i, p] of [b, c, a].entries())
+      await p
+        .locator('.trapEntry')
+        .filter({ hasText: `Засідочка ${i}` })
+        .getByText('Спрацювала')
+        .click();
+    await a.locator('.trapEntry.hit').nth(2).waitFor();
+    for (const p of all.filter((p) => !miners.includes(p)))
+      assert.ok(!(await p.innerText('main')).includes('Засідочка'));
+    await b.reload();
+    await b.locator('.trapEntry.hit').nth(2).waitFor();
+    if (process.env.SHOTS)
+      await b.screenshot({
+        path: `${process.env.SHOTS}/trap-live.png`,
+        fullPage: true,
+      });
+    await h.waitForSelector('[data-cmd="voteWord:yes"]', { timeout: 75000 });
+    for (const p of all)
+      await click(p, p === a ? 'voteWord:no' : 'voteWord:yes');
+    for (const p of all) {
+      await p.getByText('Спрацювало пасток: 3').waitFor();
+      await p.getByText('Так: 4 · Ні: 1').waitFor();
       assert.equal(
-        await traps[0]
-          .locator('.trapSecret strong')
-          .evaluate((el) => getComputedStyle(el).color),
-        'rgb(18, 35, 55)',
-      );
-      if (i === 1 && process.env.SHOTS)
-        await traps[0].screenshot({
-          path: `${process.env.SHOTS}/trap-entry.png`,
-          fullPage: true,
-        });
-      for (const [n, p] of traps.entries()) {
-        await p.fill('[name=text]', i === 1 ? 'Засідочка 0' : `Засідочка ${n}`);
-        await p.click('[data-action=plant] button');
-        await p.getByText('✓ Збережено:', { exact: false }).waitFor();
-      }
-      await h.getByText('Пасток: 2 з 2').waitFor();
-      await click(h, 'next');
-      const [miner] = traps;
-      await h.getByRole('heading', { name: 'Перевірка мінерів' }).waitFor();
-      for (const p of [h, ...ps]) {
-        await p.getByRole('heading', { name: 'Перевірка мінерів' }).waitFor();
-        assert.equal(
-          await p.locator('.trapEntry').count(),
-          traps.includes(p) ? 2 : 0,
-        );
-        if (!traps.includes(p))
-          assert.ok(!(await p.innerText('main')).includes('Засідочка'));
-      }
-      if (i === 1) {
-        const row = (p) => p.locator('.trapEntry').first();
-        await row(traps[1]).getByRole('button', { name: 'Вилучити' }).click();
-        await row(miner).locator('del').waitFor();
-        await h.getByText('Активні: 1 · Вилучено: 1').waitFor();
-        await miner.reload();
-        await row(miner).locator('del').waitFor();
-        if (process.env.SHOTS)
-          await miner.screenshot({
-            path: `${process.env.SHOTS}/trap-inspect.png`,
-            fullPage: true,
-          });
-        await row(miner).getByRole('button', { name: 'Повернути' }).click();
-        await row(traps[1]).getByRole('button', { name: 'Вилучити' }).waitFor();
-        await h.getByText('Активні: 2 · Вилучено: 0').waitFor();
-      }
-      await click(h, 'next');
-      await click(miner, 'heard');
-      await h.getByText('Сигналів від слухачів: 1').waitFor();
-      assert.ok(!(await h.innerText('main')).includes('Засідочка'));
-      if (i === 1) {
-        await miner.reload();
-        await miner.getByText('✓ Позначено', { exact: false }).waitFor();
-        if (process.env.SHOTS)
-          await miner.screenshot({
-            path: `${process.env.SHOTS}/trap-live.png`,
-            fullPage: true,
-          });
-      }
-      await click(h, 'next');
-      await h.getByText('Засідочка 0', { exact: true }).first().waitFor();
-      if (i === 1) {
-        assert.equal(
-          await h.getByText('Засідочка 0', { exact: true }).count(),
-          2,
-        );
-        assert.equal(
-          await h
-            .getByRole('button', { name: 'Не звучало', exact: true })
-            .count(),
-          1,
-        );
-        await h.getByRole('button', { name: '✓ Прозвучало' }).click();
-        await click(h, 'rule:yes');
-      } else await click(h, 'rule:no');
-      await h
-        .getByRole('heading', {
-          name: i === 1 ? 'Слово відгадано без пасток' : 'Пастка спрацювала!',
-        })
-        .waitFor();
-      assert.equal(
-        await h.evaluate(
+        await p.evaluate(
           () =>
             JSON.parse(localStorage.getItem('sv2:decks:wordtrap')).trapWords
               .length,
         ),
-        i,
+        1,
       );
-      if (i < ps.length) await click(h, 'next');
     }
-    assert.equal(explainers.size, ps.length);
-    assert.equal(guessers.size, ps.length);
-    await h.getByRole('heading', { name: 'Фінал' }).waitFor();
-    await click(h, 'lobby');
-    await h.waitForSelector('.code');
+    await agree();
+    await h.getByText('Раунд 2 / 5').waitFor();
   },
   async debate(h, ps) {
     const theme = 'Чи всі <чайники> мають право голосу?';
@@ -128,7 +82,9 @@ const scenarios = {
     await ps[0].click('[data-action=propose] button');
     await click(h, 'choose:0');
     await h.getByText(theme, { exact: true }).waitFor();
-    await click(h, 'next');
+    await h.getByText('ЗА', { exact: true }).waitFor();
+    await h.getByText('ПРОТИ', { exact: true }).waitFor();
+    assert.equal(await h.locator('#clock').count(), 0);
     await h.getByText('До оцінювання', { exact: false }).waitFor();
     await click(h, 'next');
     const jury = [];
@@ -589,8 +545,24 @@ const scenarios = {
     }
     await click(h, 'next');
     for (const p of ps) await p.waitForSelector('.paper');
+    const hands = await Promise.all(
+      ps.map((p) => p.locator('.privateEvent').allTextContents()),
+    );
     await click(h, 'next');
-    for (const p of ps) {
+    for (const [index, p] of ps.entries()) {
+      await p.waitForSelector('.letterRow');
+      assert.ok(hands[index].length > 0);
+      assert.deepEqual(
+        await p.locator('.privateEvent').allTextContents(),
+        hands[index],
+      );
+      assert.deepEqual(await p.locator('.chainCard span').allTextContents(), [
+        'А',
+        'Б',
+        'В',
+        'Г',
+        'Д',
+      ]);
       for (const i of [3, 0, 1, 3, 2]) await click(p, 'chainPick:' + i);
       assert.deepEqual(
         await p.locator('.chainCard[aria-pressed=true] b').allTextContents(),
@@ -598,6 +570,11 @@ const scenarios = {
       );
       await p.click('[data-action=chain] .primary');
       await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+      await p.getByText('А → Б → В', { exact: false }).waitFor();
+      assert.deepEqual(
+        await p.locator('.privateEvent').allTextContents(),
+        hands[index],
+      );
     }
     await click(h, 'next');
     await h.click('#review-0 summary');
@@ -695,6 +672,7 @@ async function run(browser, mode) {
     await h.selectOption('[name=variant]', 'teams');
     await h.selectOption('[name=rounds]', '3');
   }
+  if (mode === 'wordtrap') await h.fill('[name=creator]', 'Творець');
   await h.click('#setup button');
   const code = await h.innerText('.code');
   const ps = [];
@@ -708,8 +686,14 @@ async function run(browser, mode) {
       await p.click('#join button.primary');
       await p.waitForSelector('#profile');
     }
-    await h.getByText('4 онлайн', { exact: false }).waitFor();
-    await click(h, 'next');
+    if (mode === 'wordtrap') {
+      await h.getByText('5 онлайн', { exact: false }).waitFor();
+      assert.equal(await h.locator('#menu').count(), 0);
+      for (const p of [h, ...ps]) await click(p, 'ready');
+    } else {
+      await h.getByText('4 онлайн', { exact: false }).waitFor();
+      await click(h, 'next');
+    }
     await ps[0].waitForSelector('.kicker');
     for (const [i, p] of [h, ps[0]].entries()) {
       assert.ok(
@@ -740,9 +724,11 @@ async function run(browser, mode) {
     assert.deepEqual(errors, []);
     console.log('OK', mode);
   } finally {
-    await h.click('#menu summary');
-    await click(h, 'close');
-    await h.waitForSelector('.collection');
+    if (mode !== 'wordtrap') {
+      await h.click('#menu summary');
+      await click(h, 'close');
+      await h.waitForSelector('.collection');
+    }
     for (const p of [h, ...ps]) await p.close();
   }
 }
