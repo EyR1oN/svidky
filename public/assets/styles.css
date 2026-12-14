@@ -323,10 +323,6 @@ main {
   margin: 10px 0;
   overscroll-behavior: contain;
 }
-.roleGuess:has(input:checked) > summary::after {
-  content: ' ✓ Обрано';
-  color: var(--a);
-}
 .roleGuess > summary {
   padding: 8px 0;
   overflow-wrap: anywhere;
@@ -1381,6 +1377,83 @@ main[data-view='player'] .gameBar:has(.playerClock) {
 .clock.urgent {
   color: #ffab98;
 }
+.playerClock .clock.overtime {
+  font-size: 1rem;
+  color: var(--a);
+}
+.stageGuide {
+  background: #153b43;
+  border-left: 3px solid var(--a);
+  border-radius: 8px;
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  line-height: 1.35;
+  font-size: 0.96rem;
+  color: #e0fffa;
+  overflow-wrap: anywhere;
+}
+.stageGuide a {
+  color: var(--a);
+  display: inline-block;
+  font-weight: 700;
+}
+#readyStep {
+  scroll-margin-top: 110px;
+}
+.roleGuess:has(input:checked) .roleStatus {
+  color: var(--a);
+}
+.inviteCard,
+.inviteActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.inviteCard .boardLink {
+  padding: 8px 0;
+}
+@media (max-width: 620px) {
+  main[data-phase='lobby'] .stageBody > .spread:first-child {
+    gap: 2px 10px;
+    margin: 12px 0;
+  }
+  main[data-phase='lobby'] .stageBody > .spread:first-child :is(h1, p) {
+    margin: 0;
+  }
+  main[data-phase='lobby'] .stageBody > .spread:first-child h1 {
+    font-size: 1.22rem;
+  }
+  main[data-phase='lobby'] .stageBody > .spread:first-child p {
+    font-size: 0.86rem;
+  }
+  .inviteCard .code {
+    font-size: 1.5rem;
+    letter-spacing: 0.06em;
+  }
+  .inviteActions {
+    flex: 1 0 100%;
+    order: 1;
+    gap: 8px;
+  }
+  .inviteActions button {
+    font-size: 0.91rem;
+    padding-inline: 9px;
+  }
+  .inviteActions .primary {
+    flex: 1;
+  }
+  .inviteCard .boardLink {
+    font-size: 0.86rem;
+  }
+  main[data-view='player'][data-phase='chatting'] .chatLog {
+    height: clamp(150px, calc(100dvh - 590px), 48dvh);
+  }
+  main[data-view='player'][data-phase='chatting'] .chatLog:empty {
+    height: auto;
+  }
+}
 main[data-view] :is(button, details, input, select, summary, a) {
   scroll-margin-block: 105px;
 }
@@ -1851,8 +1924,19 @@ main[data-view] h2 {
   display: flex;
   align-items: start;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px;
   margin-bottom: 12px;
+}
+.controlStrip > button {
+  padding-inline: 10px;
+  font-size: 0.91rem;
+}
+.controlStrip > details:not([open]) {
+  padding-inline: 9px;
+  overflow-wrap: anywhere;
+}
+.controlStrip:has([data-cmd='control:resume']) {
+  flex-wrap: wrap;
 }
 .controlStrip details {
   margin: 0;

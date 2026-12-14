@@ -8,6 +8,23 @@ async function tools(p) {
   if (!(await p.locator('#roomTools').evaluate((el) => el.open)))
     await p.click('#roomTools summary');
 }
+async function checkStage(ps, board) {
+  const current = await board.getAttribute('main', 'data-phase');
+  for (const p of ps) {
+    await phase(p, current);
+    const layout = await p.evaluate(() => ({
+      guide: document.querySelector('.stageGuide')?.textContent,
+      width: document.documentElement.scrollWidth - innerWidth,
+      duplicate: document.querySelectorAll('[data-cmd="agree"]').length > 1,
+    }));
+    assert.ok(
+      layout.guide || (await p.locator('.accepted').count()),
+      `${current}: no instruction`,
+    );
+    assert.ok(layout.width <= 0, `${current}: overflow ${layout.width}px`);
+    assert.equal(layout.duplicate, false);
+  }
+}
 async function run(browser, mode) {
   const errors = [];
   const pages = [];
@@ -44,6 +61,21 @@ async function run(browser, mode) {
     await creator.waitForSelector('main:not([data-phase=lobby])[data-phase]');
     const initial = await creator.getAttribute('main', 'data-phase');
     await phase(board, initial);
+    await checkStage(ps, board);
+    if (mode === 'chat') {
+      await creator.setViewportSize({ width: 320, height: 640 });
+      await creator.fill('#sayText', 'Хто вже тут?');
+      await creator.press('#sayText', 'Enter');
+      await creator.waitForSelector('.bubble.mine');
+      assert.ok(
+        await creator.evaluate(
+          () =>
+            document.querySelector('#chatLog').getBoundingClientRect().bottom <=
+            document.querySelector('.say').getBoundingClientRect().top + 1,
+        ),
+        'the composer must not cover the latest message',
+      );
+    }
     assert.equal(
       await board
         .locator(
@@ -69,8 +101,35 @@ async function run(browser, mode) {
     await admin.waitForSelector(
       `main:not([data-turn="${turn}"]) [data-cmd="control:pause"]`,
     );
-    await tools(admin);
-    await click(admin, 'control:skip');
+    if (mode === 'twin' || mode === 'mind') {
+      const form = mode === 'twin' ? 'respond' : 'imitate';
+      for (const [index, p] of ps.entries()) {
+        await p.waitForSelector(
+          `main:not([data-turn="${turn}"]) [data-action="${form}"]`,
+        );
+        await p.fill('[name=text]', String(index + 10));
+        await p.click(`[data-action="${form}"] button.primary`);
+      }
+      if (mode === 'twin') {
+        await phase(board, 'discuss');
+        await checkStage(ps, board);
+        assert.equal(await board.locator('#clock').count(), 0);
+        for (let i = 0; i < 4; i++) {
+          const next = await Promise.any(
+            ps.map(async (p) => {
+              await p.waitForSelector(`[data-cmd="doneSpeaking:${i}"]`);
+              return p;
+            }),
+          );
+          assert.match(await next.innerText('.stageGuide'), /Твоя черга/);
+          await click(next, 'doneSpeaking:' + i);
+        }
+        await phase(board, 'suspect');
+      }
+    } else {
+      await tools(admin);
+      await click(admin, 'control:skip');
+    }
     await board.waitForSelector(
       `main:not([data-phase="${initial}"])[data-phase]`,
     );
@@ -82,6 +141,7 @@ async function run(browser, mode) {
       i++
     ) {
       const current = await board.getAttribute('main', 'data-turn');
+      await checkStage(ps, board);
       await admin.waitForSelector(`main[data-turn="${current}"]`);
       await tools(admin);
       await click(admin, 'control:skip');

@@ -1,3 +1,4 @@
+import { groupControls } from './room-play.js';
 export const auction = {
   name: 'Аукціон правди',
   color: '#ff9989',
@@ -187,6 +188,12 @@ export const auction = {
           ),
           'Голосувати за версію',
         );
-    return header + intel + trade + panel(solve) + lineup;
+    return (
+      header +
+      intel +
+      trade +
+      panel(solve + groupControls(g, button, esc)) +
+      lineup
+    );
   },
 };

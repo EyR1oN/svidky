@@ -92,7 +92,7 @@ export function partyScreen(g, me, button, esc) {
   const waiting = `<p class="accepted" role="status">✓ Відповідь прийнято. ${g.shared ? 'Чекаємо на інших.' : 'Чекаємо на ведучого.'}</p>`;
   const timer =
     g.timer && (host || g.legacy)
-      ? `<div class="spread"><span class="clock" id="clock"></span>${host ? `<div>${button('pause', g.timer.end ? 'Пауза' : 'Продовжити', 'quiet')} ${button('extend', '+30 с', 'quiet')}</div>` : ''}</div>`
+      ? `<div class="spread"><span class="clock" id="clock"></span>${g.suggested ? '<small>Орієнтир · чекаємо на всіх</small>' : ''}${host ? `<div>${button('pause', g.timer.end ? 'Пауза' : 'Продовжити', 'quiet')} ${button('extend', '+30 с', 'quiet')}</div>` : ''}</div>`
       : '';
   const panel = (body) => `<section class="panel">${body}</section>`;
   const ctx = {
@@ -127,7 +127,7 @@ export function partyScreen(g, me, button, esc) {
     );
   const warning =
     g.missing?.length && !(g.mode === 'hotline' && g.legacy)
-      ? `<div class="notice">Поза мережею: ${g.missing.map(nick).join(', ')}. Дочекайтеся повернення. ${host ? button('redial', 'Переграти раунд без них', 'quiet', !g.canRedial) : ''}</div>`
+      ? `<div class="notice">Поза мережею: ${g.missing.map(nick).join(', ')}. ${g.shared ? 'Адміністратор може поставити гру на паузу або переграти раунд.' : 'Дочекайтеся повернення.'} ${host ? button('redial', 'Переграти раунд без них', 'quiet', !g.canRedial) : ''}</div>`
       : '';
   const body = standby
     ? g.mode === 'wordtrap'

@@ -17,6 +17,7 @@ import {
   presence,
   resumeRoom,
   sharedState,
+  stageDeadline,
   transfer,
   ruleVote,
   skipPlayer,
@@ -176,10 +177,7 @@ export function expire(g, now) {
     g.shared &&
     !g.paused &&
     g.mode !== 'wordtrap' &&
-    (g.timer?.end <= now ||
-      (g.phase === 'talk' &&
-        g.talk?.deadline != null &&
-        g.talk.deadline <= now) ||
+    (stageDeadline(g) <= now ||
       (count !== g.players.length &&
         g.phase !== 'lobby' &&
         g.phase !== 'result' &&

@@ -176,11 +176,20 @@ const scenarios = {
       await p.waitForSelector('[data-action=unmask]');
       const lists = await p.locator('.chatGuess fieldset').all();
       assert.equal(lists.length, 3);
+      if (p === ps[0]) {
+        await p.click('[data-action=unmask] button.primary');
+        await p.waitForSelector('.roleGuess[open] input:focus');
+        await p.locator('.roleGuess[open] summary').click();
+      }
       for (const list of lists) {
         await list.locator('..').locator(':scope > summary').click();
         assert.equal(await list.locator('input').count(), 5);
         await list.locator('input').first().check();
       }
+      assert.equal(
+        await p.locator('.roleStatus').filter({ hasText: '✓ Обрано' }).count(),
+        3,
+      );
       await p.click('[data-action=unmask] button.primary');
       await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
     }
@@ -673,7 +682,7 @@ async function run(browser, mode) {
     await h.selectOption('[name=rounds]', '3');
   }
   if (mode === 'wordtrap') await h.fill('[name=creator]', 'Творець');
-  else await h.selectOption('[name=playStyle]','host');
+  else await h.selectOption('[name=playStyle]', 'host');
   await h.click('#setup button');
   const code = await h.innerText('.code');
   const ps = [];

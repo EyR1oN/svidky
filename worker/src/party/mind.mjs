@@ -72,7 +72,12 @@ export const mind = {
       );
       r.authors = shuffle(authors);
       if (r.texts[r.focus] && authors.length >= 3)
-        return phase(g, 'recognize', now, 45);
+        return phase(
+          g,
+          'recognize',
+          now,
+          g.shared ? Math.max(45, authors.length * 8) : 45,
+        );
       r.skipped = true;
     } else check(g.phase === 'recognize');
     r.earned = Object.fromEntries(r.people.map((p) => [p.number, 0]));

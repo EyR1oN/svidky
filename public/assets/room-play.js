@@ -12,6 +12,193 @@ const transitions = {
   brief: 'Готовий до торгів',
   result: 'Наступний раунд',
 };
+// Each instruction answers the player's current decision, not the whole game.
+function instruction(g, me) {
+  const n = me.number;
+  const speaker = g.speakers?.indexOf(n) ?? -1;
+  const roleMode = g.chatMode === 'roles';
+  if (g.phase === 'lobby')
+    return {
+      witness:
+        'Запам’ятай свої підказки. Потім разом із командою віднови справу з пам’яті.',
+      parasite:
+        'Розмовляйте в Discord. Спровокуй друга на таємну дію й викрий того, хто полює на тебе.',
+      butterfly:
+        'Розійдіться у два голосові канали за командами. Треба відновити три події з п’яти.',
+      mind: 'Один відповідає чесно, решта пишуть від його імені. Потім шукайте оригінал.',
+      auction:
+        'Знайдіть винуватця за п’ять лотів. Купуйте докази за спільні монети команди.',
+      exchange:
+        'Мета — найбільший капітал. Спершу обмінюйтеся інформацією, потім купуйте й продавайте.',
+      hotline:
+        'Двоє розігрують дзвінок у Discord. Решта слухає й шукає прихований мотив.',
+      chat: roleMode
+        ? 'Вимкніть мікрофони. Пишіть під своїми ніками так, щоб друзі вгадали роль, але не всі.'
+        : 'Вимкніть мікрофони. Пишіть під псевдонімами й спробуйте впізнати друзів.',
+      twin: 'В одного з вас інше запитання. Відповідайте мовчки, потім пояснюйте вголос, не читаючи питання.',
+      debate:
+        'Оберіть тезу. Двоє сперечаються в Discord, інші оцінюють їхні аргументи.',
+      wordtrap:
+        'Один пояснює, інший відгадує. Решта ставить пастки на слова, які може сказати пара.',
+    }[g.mode];
+  if (g.phase === 'result') {
+    if (!g.shared) return 'Звірте бали. Далі гру продовжить ведучий.';
+    if (g.plan === 'lobby' || g.final)
+      return 'Після спільного підтвердження всі повернуться в лобі, а рахунок обнулиться.';
+    return 'Звірте бали й підтвердьте готовність до наступного раунду.';
+  }
+  if (
+    !g.shared &&
+    [
+      'study',
+      'talk',
+      'ring',
+      'pitch',
+      'discussion',
+      'discuss',
+      'market',
+      'trade',
+    ].includes(g.phase)
+  )
+    return '';
+  if (g.phase === 'pitch' && g.sent && g.topicVote == null)
+    return 'Тезу додано. Тепер натисни на одну з тез, щоб проголосувати.';
+  if (
+    g.phase === 'review' &&
+    Object.values(g.links).some((x) => x.target === n && x.decided)
+  )
+    return '';
+  if (
+    (g.sent && g.phase !== 'pitch') ||
+    (g.phase === 'trade' && g.order) ||
+    g.agreed ||
+    g.ready?.includes(n)
+  )
+    return '';
+  if (g.locked?.[me.team])
+    return 'Команда вже назвала підозрюваного. Чекайте на розкриття справи.';
+  switch (g.phase) {
+    case 'study':
+      return 'Запам’ятай деталі без записів. Вони зникнуть за таймером або коли всі готові.';
+    case 'talk':
+      return g.talk.active === me.team
+        ? 'Ваша черга. Щоб завершити раніше, кожен у команді натискає «Передати слово».'
+        : 'Говорять суперники. Ваш таймер зараз не йде.';
+    case 'answers':
+      return g.options
+        ? 'Вибери всі три відповіді за свою команду. Перехоплення необов’язкове. Підтвердь вибір унизу.'
+        : '';
+    case 'hunt':
+      return 'Говоріть на спільну тему. Підведи ціль до дії без прямого прохання. Після сигналу викриватимеш свого мисливця.';
+    case 'suspect':
+      return g.mode === 'parasite'
+        ? 'Вкажи, хто провокував тебе і на що. За кожну правильну здогадку +1.'
+        : 'Чия відповідь пасує до іншого запитання? Вибери одну людину.';
+    case 'review':
+      return 'Ти вирішуєш, чи дістануться бали тому, хто полював на тебе.';
+    case 'trap':
+      return 'Вибери правдоподібну вигадку для чужої історії. Одна з двох потрапить до суперників.';
+    case 'cards':
+      return 'Перейдіть у голосовий канал своєї команди. Не показуйте картки суперникам.';
+    case 'chain':
+      return 'Навіть якщо ви вже домовилися голосом, кожен має надіслати свій порядок подій.';
+    case 'compose':
+      return n === g.focus
+        ? 'Відповідай чесно від себе. Не читай відповідь уголос.'
+        : 'Імітуй стиль гравця в центрі уваги. Пиши від першої особи, без підпису.';
+    case 'recognize':
+      return n === g.focus
+        ? 'Дочекайся голосів, не підказуючи. Ти не голосуєш.'
+        : 'Знайди справжню відповідь. За свою імітацію голосувати не можна.';
+    case 'bid':
+      return 'Скільки дати за доказ? Кожен подає ставку. Платить лише команда, що виграла. 0 — пас.';
+    case 'market':
+      return g.lot === 4
+        ? 'Останній лот. Звір докази з досьє й проголосуй зараз або відмовся від відповіді.'
+        : 'Порівняй докази з досьє. Голос за версію може завершити торги команди. Не впевнений — чекай наступного лота.';
+    case 'brief':
+      return 'Перевір «Роль і ціль», звір документи з друзями. Поради добровільні. Купівля й продаж — на наступному етапі.';
+    case 'trade':
+      return (
+        'У «Заявці» обери кількість за допомогою + і −. Підтвердь унизу навіть для пасу.' +
+        (g.variant === 'blitz' ? ' Після сигналу без заявки — пас.' : '')
+      );
+    case 'ring':
+      return speaker < 0
+        ? 'Слухач. Дзвінок почнеться, коли обидва учасники готові. Тобі натискати нічого не треба.'
+        : 'Мовчки прочитай картку й підтвердь готовність. Говоріть лише після старту таймера.';
+    case 'phone':
+      return speaker < 0
+        ? 'Слухай виправдання. Після сигналу вибереш мотив.'
+        : speaker === 0
+          ? 'Почни з «Алло!» й озвуч претензію. Зачитуй нові докази, щойно вони з’являться.'
+          : 'Пояснюй вчинок уголос. Натякай на мотив, але не називай його прямо.';
+    case 'identify':
+      return speaker === 1
+        ? 'Тепер мовчи. Інші вгадують твій мотив.'
+        : 'Обери справжню причину вчинку й підтвердь вибір.';
+    case 'chatting':
+      return roleMode
+        ? 'Пиши в образі, не називай роль. Після сигналу вгадуватимеш ролі друзів.'
+        : 'Пиши в образі, не видавай себе. Після сигналу вгадуватимеш авторів.';
+    case 'unmask':
+      return roleMode
+        ? 'Розгорни кожен профіль і вибери роль. Після останнього підтвердь усі відповіді.'
+        : 'Зістав кожен псевдонім з одним другом. Імена не повторюються. Потім підтвердь вибір.';
+    case 'respond':
+      return 'Відповідай на своє запитання. Не зачитуй його, навіть коли пояснюватимеш відповідь.';
+    case 'discuss':
+      return n === g.speaking
+        ? 'Твоя черга. Поясни відповідь у Discord, потім натисни «Я закінчив».'
+        : g.order.indexOf(n) > g.order.indexOf(g.speaking)
+          ? 'Слухай пояснення й став запитання. Коли настане твоя черга, з’явиться кнопка.'
+          : 'Слухай інших. Після останнього пояснення ви голосуватимете за двійника.';
+    case 'bonus':
+      return n === g.odd
+        ? 'Вибери запитання більшості. Навіть після викриття можна отримати +1.'
+        : 'Не підказуй. Лише двійник відповідає на бонусне запитання.';
+    case 'pitch':
+      return g.topicVote != null
+        ? '✓ Голос прийнято. До останнього голосу можна змінити вибір.'
+        : 'Натисни тезу, за яку голосуєш. Можеш спершу запропонувати свою — за неї теж треба проголосувати.';
+    case 'discussion':
+      return speaker < 0
+        ? 'Слухай обох. Потім оціниш оригінальність і силу аргументів.'
+        : 'Сперечайтеся у Discord без таймера. Коли обоє закінчите, кожен підтверджує завершення.';
+    case 'rate':
+      return speaker < 0
+        ? 'Постав чотири оцінки: по дві кожному. 1 — слабко, 5 — чудово.'
+        : 'Ви завершили дискусію. Зараз голосують лише слухачі.';
+    case 'planting':
+      return speaker < 0
+        ? g.mine
+          ? 'Пастку збережено. Підтвердь готовність до перевірки.'
+          : 'Напиши одну асоціацію. Збережи пастку, потім підтвердь готовність.'
+        : 'Підтвердь готовність. Поки що не говори — мінери готують пастки.';
+    case 'inspectTraps':
+      return speaker < 0
+        ? 'Перевір список мовчки. Після кожної зміни знову підтвердь готовність.'
+        : 'Підтвердь готовність. Починайте говорити лише після появи таймера.';
+    case 'explaining':
+      return speaker < 0
+        ? 'Не переривай розмову. Позначки бачать лише мінери.'
+        : 'Пастка спрацює, якщо хтось із вас скаже заміноване слово до відгадки.';
+    case 'trapVote':
+      return 'Чи прозвучала правильна відповідь до сигналу? Потрібно більше «Так», ніж «Ні».';
+  }
+}
+
+export function stageGuide(g, me, esc) {
+  if (!me || g.legacy || g.standby || g.paused || g.skippedTurn || g.motion)
+    return '';
+  const cue = instruction(g, me);
+  if (!cue) return '';
+  const jump =
+    g.canAgree && ['result', 'brief', 'cards'].includes(g.phase)
+      ? '<a href="#readyStep">До готовності ↓</a>'
+      : '';
+  return `<div class="stageGuide" role="status">${esc(cue)} ${jump}</div>`;
+}
 export const boardLink = (code) => `${location.origin}/?board=${code}`;
 export function showBoard(code) {
   return `<a class="boardLink" target="_blank" rel="noopener" href="${boardLink(code)}">Відкрити табло ↗</a>`;
@@ -23,7 +210,7 @@ export function adminMenu(g, room, button, esc) {
   const ctrl = (key, text, style = 'quiet') =>
     button('control:' + key, text, style);
   const owner = g.players.find((p) => p.number === g.admin);
-  const timer = g.timer || g.phase === 'talk';
+  const timer = (g.timer && !g.suggested) || g.phase === 'talk';
   const quick =
     (player || (g.handover && !g.paused)) && active
       ? ctrl(
@@ -50,17 +237,16 @@ export function adminMenu(g, room, button, esc) {
    }</div></div>`;
     })
     .join('');
-  return `<div class="controlStrip">${quick}<details id="${g.host ? 'menu' : 'roomTools'}"><summary>${admin ? 'Керування кімнатою' : `Адмін: ${esc(owner?.nick ?? '—')} · Змінити`}</summary>
+  return `<div class="controlStrip">${quick}${active && timer && player ? ctrl('extend', '+30 с') : ''}<details id="${g.host ? 'menu' : 'roomTools'}"><summary>${admin ? (player && active ? 'Керування' : 'Керування кімнатою') : `Адмін: ${esc(owner?.nick ?? '—')} · Змінити`}</summary>
     ${showBoard(room)} ${button('copyBoard', 'Копіювати посилання на табло', 'quiet full')}
     <p>Для Discord транслюй лише вкладку табло. Там немає приватних карток.</p>
     ${
       admin
         ? `<div class="roomActions">
-      ${active && timer && player ? ctrl('extend', '+30 с') : ''}
       ${player && g.phase === 'lobby' ? ctrl('start', 'Почати без очікування') : ''}
-      ${player && g.phase === 'discuss' ? ctrl('speaker', 'Пропустити промовця') : ''}
-      ${player && g.phase === 'phone' && g.opened < 2 ? ctrl('evidence:' + g.opened, 'Відкрити доказ') : ''}
-      ${player && g.phase === 'pitch' ? ctrl('reroll', 'Інша теза') : ''}
+      ${player && g.phase === 'discuss' && !g.paused ? ctrl('speaker', 'Пропустити промовця') : ''}
+      ${player && g.phase === 'phone' && !g.paused && g.opened < 2 ? ctrl('evidence:' + g.opened, 'Відкрити доказ') : ''}
+      ${player && g.phase === 'pitch' && !g.paused ? ctrl('reroll', 'Інша теза') : ''}
       ${player && g.motion ? ctrl('cancelVote', 'Скасувати голосування') : ''}
       ${player && g.phase !== 'lobby' ? ctrl('skip', g.phase === 'result' ? (g.final ? 'До лобі' : 'Наступний раунд') : g.phase === 'talk' ? 'Завершити час команди' : 'Завершити етап') : ''}
       ${player && active ? ctrl('restart', 'Переграти раунд') : ''}
@@ -104,15 +290,22 @@ export function groupControls(g, button, esc) {
     : g.phase === 'market' && g.lot === 4
       ? 'Без версії'
       : transitions[g.phase];
-  const note =
-    g.canStart === false
-      ? 'Чекаємо на достатню кількість гравців онлайн.'
-      : g.phase === 'talk'
-        ? 'Голосують учасники команди, що говорить.'
-        : g.phase === 'discussion' || g.phase === 'ring'
-          ? 'Потрібне підтвердження обох учасників.'
-          : 'Коли всі готові, гра продовжиться.';
-  return `<div class="consensus"><small role="status">Готові: ${done} з ${total} · ${note}</small>${button('agree', g.agreed ? '✓ Готовий · скасувати' : label, g.agreed ? 'quiet full' : 'primary full', g.canStart === false)}</div>`;
+  let note = 'Коли всі готові, гра продовжиться.';
+  if (g.canStart === false) {
+    note =
+      ['witness', 'auction', 'butterfly'].includes(g.mode) ||
+      g.variant === 'teams'
+        ? 'Потрібно по двоє онлайн у кожній команді.'
+        : `Потрібно щонайменше ${g.mode === 'parasite' ? 4 : 3} гравців онлайн.`;
+  } else if (g.final) note = 'Після згоди всіх рахунок обнулиться.';
+  else if (g.phase === 'market')
+    note = 'Якщо не голосуєш за версію, підтвердь пропуск.';
+  else if (g.phase === 'talk') note = 'Підтверджує лише команда, що говорить.';
+  else if (g.phase === 'discussion' || g.phase === 'ring')
+    note = 'Потрібне підтвердження обох учасників.';
+  else if (g.timer && !g.suggested)
+    note = 'Можна завершити раніше за згодою всіх.';
+  return `<div class="consensus" id="readyStep"><small role="status">Готові: <span data-live-count="ready">${done}</span> з ${total} · ${note}</small>${button('agree', g.agreed ? '✓ Готовий · скасувати' : label, g.agreed ? 'quiet full' : 'primary full', g.canStart === false)}</div>`;
 }
 export function controlMessage(g, cmd, n) {
   const target = g.players.find((p) => p.number === +n)?.nick;
@@ -123,7 +316,18 @@ export function controlMessage(g, cmd, n) {
     start: 'Почати з гравцями онлайн, не чекаючи всіх підтверджень?',
     skip: g.final
       ? 'Обнулити рахунок і повернутися в лобі?'
-      : 'Завершити зараз? Врахуємо лише вже подані відповіді.',
+      : g.phase === 'result'
+        ? 'Почати наступний раунд без решти підтверджень?'
+        : `${
+            g.pending?.length
+              ? 'Ще чекаємо: ' +
+                g.players
+                  .filter((p) => g.pending.includes(p.number))
+                  .map((p) => p.nick)
+                  .join(', ') +
+                '.\n'
+              : ''
+          }Завершити зараз? Врахуємо лише вже подані відповіді.`,
     restart:
       'Переграти цей раунд? Нові картки замінять поточні. Рахунок попередніх раундів збережеться.',
     cancelVote: 'Закрити голосування без зміни балів?',

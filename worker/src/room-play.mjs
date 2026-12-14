@@ -48,16 +48,28 @@ export function elect(g, p, number) {
     transfer(g, number);
 }
 
-export function roomDeadline(g) {
-  if (!g.shared) return Infinity;
-  return Math.min(
-    g.handover ?? Infinity,
-    g.paused
-      ? Infinity
-      : (g.timer?.end ??
-          (g.phase === 'talk' ? g.talk?.deadline : null) ??
-          Infinity),
+// Only timed challenges can end without a response. The same policy drives
+// the alarm, incoming messages and the clock label on every screen.
+const challenges = new Set([
+  'study',
+  'hunt',
+  'phone',
+  'chatting',
+  'explaining',
+]);
+function suggested(g) {
+  return (
+    !!g.timer &&
+    !challenges.has(g.phase) &&
+    !(g.mode === 'exchange' && g.variant === 'blitz')
   );
+}
+export function stageDeadline(g) {
+  if (!g.shared || g.paused || suggested(g)) return Infinity;
+  return (g.phase === 'talk' ? g.talk?.deadline : g.timer?.end) ?? Infinity;
+}
+export function roomDeadline(g) {
+  return Math.min(g.handover ?? Infinity, stageDeadline(g));
 }
 
 export function pauseRoom(g, now) {
@@ -89,7 +101,7 @@ export function extendRoom(g) {
     if (!g.paused) g.talk.deadline += 30000;
     return;
   }
-  check(g.timer, 'Цей етап без таймера.');
+  check(g.timer && !suggested(g), 'Цей етап не має ліміту часу.');
   if (g.timer.end) g.timer.end += 30000;
   else g.timer.left += 30000;
   if (g.phase === 'phone') g.session.duration += 30000;
@@ -194,6 +206,7 @@ export function canStart(g) {
 export function sharedState(g, p) {
   const state = {
     shared: true,
+    suggested: suggested(g),
     admin: g.admin,
     paused: !!g.paused,
     handover: g.handover,
@@ -244,6 +257,7 @@ export function sharedState(g, p) {
   if (g.phase === 'lobby' || g.phase === 'result') {
     state.canStart = isFinal(g) || canStart(g);
     state.final = isFinal(g);
+    state.ready = members.filter((x) => submitted(g, x)).map((x) => x.number);
   }
   if (g.phase === 'pitch') {
     state.proposals = g.session.proposals.map((x) => x.text);

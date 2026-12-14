@@ -74,13 +74,25 @@ export const twin = {
     check(m.type === 'next');
     if (g.phase === 'respond') {
       r.order = shuffle(
-        r.people.filter((p) => r.texts[p.number]).map((p) => p.number),
+        r.people
+          .filter(
+            (p) =>
+              r.texts[p.number] &&
+              (!g.shared || g.players.some((x) => x.number === p.number)),
+          )
+          .map((p) => p.number),
       );
+      if (g.shared && !r.order.length) return phase(g, 'suspect', now, 30);
       if (r.order.length > 1 && r.order[0] === g.lastStarter)
         r.order.push(r.order.shift());
       g.lastStarter = r.order[0];
       r.cursor = 0;
-      return phase(g, 'discuss', now, Math.max(90, 15 * r.order.length));
+      return phase(
+        g,
+        'discuss',
+        now,
+        g.shared ? 0 : Math.max(90, 15 * r.order.length),
+      );
     }
     if (g.phase === 'discuss') return phase(g, 'suspect', now, 30);
     if (g.phase === 'suspect') {

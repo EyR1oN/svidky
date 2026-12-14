@@ -1,6 +1,6 @@
 import { games, gallery, partyScreen, rules as gameRules } from './party.js';
 import { callLength } from './hotline.js';
-import { refreshChat } from './chat.js';
+import { refreshChat, revealChat } from './chat.js';
 import { selectChain } from './butterfly.js';
 import { trapReady } from './wordtrap.js';
 import {
@@ -8,6 +8,7 @@ import {
   boardLink,
   showBoard,
   groupControls,
+  stageGuide,
   controlMessage,
 } from './room-play.js';
 import {
@@ -303,6 +304,12 @@ function openSocket() {
     }
     attempts = 0;
     const changed = g?.turn !== data.turn;
+    const newMotion = data.motion && !g?.motion;
+    const myTurn =
+      data.phase === 'discuss' &&
+      data.speaking === data.me &&
+      data.me &&
+      data.speaking !== g?.speaking;
     const newTip =
       !changed && data.phase === 'brief' && data.incoming && !g.incoming;
     const proof =
@@ -317,7 +324,7 @@ function openSocket() {
       !hosting &&
       !changed &&
       ((data.sent && !g.sent) ||
-        (data.order && !g.order) ||
+        (data.phase === 'trade' && data.order && !g.order) ||
         (g.options && !data.options && data.phase === 'answers'));
     const sameControl =
       !changed &&
@@ -384,22 +391,30 @@ function openSocket() {
     }
     if (!boardOnly && Number.isInteger(g.package))
       save('history', [...new Set([...seen(), g.package])]);
-    if (keepForm) {
+    if (keepForm || keepBallot) {
       for (const count of app.querySelectorAll('[data-live-count]')) {
         const key = count.dataset.liveCount;
         count.textContent =
-          key === 'orders'
-            ? g.submittedCount
-            : key === 'total'
-              ? g.count
-              : g.counts[Number(key)];
+          key === 'ready'
+            ? g.progress.done
+            : key === 'orders'
+              ? g.submittedCount
+              : key === 'total'
+                ? g.count
+                : g.counts[Number(key)];
+      }
+      const strip = $('roomControls');
+      if (strip && g.shared && !boardOnly) {
+        const open = $('roomTools')?.open;
+        strip.innerHTML = adminMenu(g, room, button, esc);
+        if (open) $('roomTools').open = true;
       }
     } else if (sameChat) refreshChat(g, esc, ack);
-    else if (!keepBallot) render();
+    else render();
     if (newTip) notify('Тобі надійшла порада. Відкрий «Переговори».');
     if (proof) notify('Тобі показали документ. Відкрий «Переговори».');
     if (raised) notify(`Гарантію збільшено до ${g.incoming.guarantee} ◉.`);
-    if (changed || accepted) {
+    if (changed || accepted || myTurn || newMotion) {
       $('toast').hidden = true;
       window.scrollTo(0, 0);
       if (accepted)
@@ -492,18 +507,19 @@ function lobby() {
   const managing = hosting || (g.shared && g.admin === g.me);
   const invite =
     hosting || g.shared
-      ? `<section class="panel spread"><div><small>Код кімнати</small><div class="code">${room}</div></div>
-    <div>${button('copy', 'Копіювати посилання', 'primary')} ${button('qr', 'QR-код', 'quiet')}</div>${showBoard(room)}</section>`
+      ? `<section class="panel inviteCard"><div><small>Код кімнати</small><div class="code">${room}</div></div>
+    <div class="inviteActions">${button('copy', 'Копіювати посилання', 'primary')} ${button('qr', 'QR-код', 'quiet')}</div>${showBoard(room)}</section>${g.shared && mode !== 'wordtrap' ? groupControls(g, button, esc) : ''}`
       : '';
   if (mode === 'wordtrap')
     return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн · Раундів: ${g.cycles * online}</p></div>${invite}
+  ${trapReady(g, button, esc)}
   <section class="panel"><p>Усі грають зі своїх телефонів. Не транслюйте приватні екрани.</p>
   ${g.players.map((p) => `<div class="line spread"><b>${playerName(p)}${p === me ? ' · ти' : ''}</b><small>${g.ready.includes(p.number) ? '✓ Готовий' : ''}</small></div>`).join('')}
   <details id="profile"><summary>Змінити нік</summary><label>Нік<input id="nick" value="${esc(nick)}" maxlength="24"></label></details>
-  ${trapReady(g, button, esc)}</section>`;
+  </section>`;
   if (!isTeam())
     return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн · ${mode === 'chat' ? `${g.chatMode === 'roles' ? 'Увійди в роль' : 'Інкогніто'} · ${g.minutes} хв · ` : ''}${mode === 'hotline' ? callLength(g.cycles, online) : usesCycles() ? `Раундів: ${g.cycles * online}` : g.rounds + ' раундів'}</p></div>${invite}
-    <section class="panel">${g.players.map((p) => `<div class="line">${playerName(p)}${p === me ? ' (ти)' : ''}</div>`).join('') || '<p>Поділися кодом із друзями в Discord.</p>'}
+    <section class="panel">${g.players.map((p) => `<div class="line">${playerName(p)}${p === me ? ' (ти)' : ''}${g.ready?.includes(p.number) ? ' · ✓ Готовий' : ''}</div>`).join('') || '<p>Поділися кодом із друзями в Discord.</p>'}
     ${hosting ? `<div class="roomStart spread"><small class="${canPlay() ? 'cardReady' : ''}">${canPlay() ? 'Можна починати' : `Для старту потрібно ще ${game().min - online} онлайн`}</small>${button('next', 'Почати гру →', 'primary', !canPlay())}</div>` : `<p role="status">${g.shared ? 'Запроси друзів і підтвердь готовність.' : 'Ти в кімнаті. Гру почне ведучий.'}</p><details id="profile"><summary>Змінити нік</summary><label>Нік<input id="nick" value="${esc(nick)}" maxlength="24"></label></details>`}</section>`;
   const chosen = g.players.find((p) => p.number === selected && p.online);
   const cards = teams
@@ -513,7 +529,7 @@ function lobby() {
     ${
       roster(t)
         .map((p) => {
-          const text = `<span>${esc(p.nick)}${p === me ? ' (ти)' : ''}</span>${p.online ? '' : '<small>Поза мережею</small>'}`;
+          const text = `<span>${esc(p.nick)}${p === me ? ' (ти)' : ''}${g.ready?.includes(p.number) ? ' · ✓ Готовий' : ''}</span>${p.online ? '' : '<small>Поза мережею</small>'}`;
           return managing && p.online
             ? button(
                 'select:' + p.number,
@@ -775,22 +791,48 @@ function tick() {
     ),
   );
   const clock = $('clock');
-  const time = `${g.timer.end ? '' : 'Ⅱ '}${fmt(left)}`;
+  const overtime = g.suggested && !left;
+  const time = overtime
+    ? 'Без ліміту'
+    : `${g.timer.end ? '' : 'Ⅱ '}${fmt(left)}`;
   if (clock.textContent !== time) {
     clock.textContent = time;
-    clock.classList.toggle('urgent', !!g.timer.end && left <= 10);
+    clock.classList.toggle(
+      'urgent',
+      !g.suggested && !!g.timer.end && left <= 10,
+    );
+    clock.classList.toggle('overtime', !!overtime);
     clock.setAttribute(
       'aria-label',
-      !left
-        ? 'Час минув'
-        : `${g.timer.end ? 'Залишилося' : 'Пауза'}: ${left} с`,
+      g.suggested
+        ? overtime
+          ? 'Час не обмежено'
+          : `Орієнтовно ${left} с`
+        : !left
+          ? 'Час минув'
+          : `${g.timer.end ? 'Залишилося' : 'Пауза'}: ${left} с`,
     );
     if ($('timeNote'))
-      $('timeNote').textContent = !left
-        ? 'Час минув'
-        : !g.timer.end
+      $('timeNote').textContent = g.suggested
+        ? g.paused
           ? 'Пауза'
-          : '';
+          : overtime
+            ? ''
+            : 'Лише орієнтир'
+        : !left
+          ? 'Час минув'
+          : !g.timer.end
+            ? 'Пауза'
+            : g.shared
+              ? ({
+                  chatting: 'До голосування',
+                  hunt: 'До підозр',
+                  phone: 'До голосування',
+                  explaining: 'До голосування',
+                  brief: 'До торгів',
+                  trade: 'До закриття',
+                }[g.phase] ?? '')
+              : '';
   }
   if (g.phase === 'chatting' && $('sayText')) {
     const input = $('sayText');
@@ -823,8 +865,16 @@ function tick() {
 }
 setInterval(tick, 150);
 document.addEventListener('visibilitychange', tick);
-function formState({ now, count, counts, submittedCount, ...state }) {
-  return JSON.stringify(state);
+function formState({
+  now,
+  count,
+  counts,
+  submittedCount,
+  pending,
+  progress,
+  ...state
+}) {
+  return JSON.stringify([progress?.total, state]);
 }
 function captureForms() {
   return new Map(
@@ -853,6 +903,12 @@ function gameBar() {
   return `<div class="gameBar"><div><div class="gameLabel" style="color:${game().color}">${game().name}</div>${round}<small>${self}</small></div>${timer}</div>`;
 }
 function progress() {
+  for (const group of app.querySelectorAll('.roleGuess')) {
+    const answer = group.querySelector('input:checked');
+    group.querySelector('.roleStatus').textContent = answer
+      ? '✓ Обрано'
+      : 'Обрати роль';
+  }
   if ($('ownProgress')) {
     const count = draft[me.team].filter(Boolean).length;
     const steals = draft[1 - me.team].filter(Boolean).length;
@@ -945,7 +1001,11 @@ function render() {
     (!hosting && !me
       ? join()
       : gameBar() +
-        (g.shared ? adminMenu(g, room, button, esc) : '') +
+        (g.shared
+          ? `<div id="roomControls">${adminMenu(g, room, button, esc)}</div>`
+          : '') +
+        stageGuide(g, me, esc) +
+        (g.motion ? groupControls(g, button, esc) : '') +
         (g.skippedTurn
           ? '<p class="notice">Ти пропускаєш цей етап. З наступного знову граєш.</p>'
           : '') +
@@ -956,7 +1016,9 @@ function render() {
             ? playing()
             : partyScreen(g, me, button, esc)) +
         '</div>' +
-        groupControls(g, button, esc) +
+        (g.phase === 'lobby' || g.phase === 'market' || g.motion
+          ? ''
+          : groupControls(g, button, esc)) +
         (hosting ? adminMenu(g, room, button, esc) : '') +
         `<div class="spread line roomFooter"><small>Кімната ${room}</small>
     ${hosting ? '' : button('leave', 'Вийти з кімнати', 'quiet')}</div>`);
@@ -1099,6 +1161,25 @@ app.onchange = (e) => {
 app.onkeydown = (e) => {
   if (e.key === 'Enter' && e.target.id === 'nick' && me) e.target.blur();
 };
+app.addEventListener('focusin', (event) => {
+  if (event.target.id === 'sayText') revealChat(event.target);
+});
+// A required radio group may be inside a closed profile on a long ballot.
+app.addEventListener(
+  'invalid',
+  (event) => {
+    const profile = event.target.closest('.roleGuess');
+    if (!profile) return;
+    event.preventDefault();
+    if (event.target !== event.target.form.querySelector('input:invalid'))
+      return;
+    profile.open = true;
+    event.target.focus({ preventScroll: true });
+    event.target.scrollIntoView({ block: 'center' });
+    notify('Обери роль для цього учасника.');
+  },
+  true,
+);
 app.onsubmit = async (e) => {
   e.preventDefault();
   const form = e.target;
@@ -1205,6 +1286,24 @@ app.onclick = async (e) => {
       }
       return;
     case 'agree':
+      if (
+        !g.agreed &&
+        g.phase === 'chatting' &&
+        $('sayText')?.value.trim() &&
+        !confirm(
+          'У тебе є ненадіслане повідомлення. Якщо всі готові, чат закриється. Завершити?',
+        )
+      )
+        return;
+      if (
+        !g.agreed &&
+        g.phase === 'market' &&
+        app.querySelector('[data-action="solve"] select')?.value &&
+        !confirm(
+          'Ти вибрав підозрюваного, але ще не проголосував. Пропустити голосування за цей лот?',
+        )
+      )
+        return;
       return send('agree', { value: !g.agreed });
     case 'elect':
       return send('elect', { number: +n });

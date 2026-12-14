@@ -183,7 +183,15 @@ export const chat = {
     }
     check(m.type === 'next');
     if (g.phase === 'chatting')
-      return phase(g, 'unmask', now, Math.max(90, r.people.length * 12));
+      return phase(
+        g,
+        'unmask',
+        now,
+        Math.max(
+          90,
+          g.shared ? (r.people.length - 1) * 20 : r.people.length * 12,
+        ),
+      );
     check(g.phase === 'unmask');
     settle(g, r);
   },

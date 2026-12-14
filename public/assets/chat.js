@@ -25,6 +25,15 @@ const messageList = (g, esc, messages = g.messages) =>
         `<div class="bubble ${alias === g.alias ? 'mine' : ''}">${reaction(g, g.sequence - messages.length + i, alias)}${author(g, alias, esc)}${esc(text)}</div>`,
     )
     .join('');
+// On short screens the sticky composer can cover the bottom of the log.
+// Move the page, not the log: someone reading older messages keeps their place.
+export function revealChat(input) {
+  const log = document.getElementById('chatLog');
+  if (!log || !input?.form) return;
+  const overlap =
+    log.getBoundingClientRect().bottom - input.form.getBoundingClientRect().top;
+  if (overlap > 0) window.scrollBy(0, Math.ceil(overlap) + 10);
+}
 export function refreshChat(g, esc, ack = false) {
   const log = document.getElementById('chatLog');
   if (!log) return;
@@ -64,6 +73,7 @@ export function refreshChat(g, esc, ack = false) {
   if (bottom) {
     log.scrollTop = log.scrollHeight;
     log.dataset.read = sequence;
+    if (added && input && document.activeElement === input) revealChat(input);
   }
   const jump = document.getElementById('chatJump');
   if (g.board) return;
@@ -111,7 +121,7 @@ export const chat = {
     if (live)
       return panel(
         `<div class="chatTop"><div><small>${roles ? 'Увійди в роль' : 'Інкогніто'}</small><h2>${esc(g.title)}</h2></div>${timer}</div>
-         <div class="chatSeed"><b>Адміністратор</b>${esc(g.topic)}</div>` +
+         <div class="chatSeed"><b>Початок розмови</b>${esc(g.topic)}</div>` +
           (!host
             ? `<div class="chatIdentity">Ти · ${author(g, g.alias, esc)}<div>${esc(g.persona)}</div></div><div class="chatMeters"><small id="chatProgress">${progress(g)}</small>${reactions(g)}</div>`
             : '') +
@@ -171,7 +181,7 @@ export const chat = {
                     g.alias === i
                       ? ''
                       : roles
-                        ? `<details class="chatGuess roleGuess" id="role-${i}"><summary>${author(g, i, esc)}</summary>${quotes(g, i, esc)}<fieldset class="picks"><legend>Яка роль?</legend>${g.choices[i].map((role, k) => `<label><input type="radio" name="p${i}" value="${k}" required><span>${esc(role)}</span></label>`).join('')}</fieldset></details>`
+                        ? `<details class="chatGuess roleGuess" id="role-${i}"><summary>${author(g, i, esc)} <small class="roleStatus">Обрати роль</small></summary>${quotes(g, i, esc)}<fieldset class="picks"><legend>Яка роль?</legend>${g.choices[i].map((role, k) => `<label><input type="radio" name="p${i}" value="${k}" required><span>${esc(role)}</span></label>`).join('')}</fieldset></details>`
                         : `<div class="chatGuess">${field(`${icons[i]} ${esc(name)}`, 'p' + i, targets)}${quotes(g, i, esc)}</div>`,
                   )
                   .join(''),

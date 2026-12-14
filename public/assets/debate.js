@@ -65,7 +65,7 @@ export const debate = {
       return (
         speakers +
         panel(
-          `<h2>Оберіть тезу</h2><p>Після всіх голосів перемагає найпопулярніша теза. За нічиєї — жереб. ${g.progress.done} / ${g.progress.total}</p>` +
+          `<h2>Оберіть тезу</h2><p>Перемагає найпопулярніша теза. За нічиєї — жереб. Голосів: <span data-live-count="ready">${g.progress.done}</span> / ${g.progress.total}</p>` +
             [g.topic, ...g.proposals]
               .map((text, i) =>
                 g.board

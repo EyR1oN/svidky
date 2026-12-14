@@ -269,7 +269,7 @@ export const parasite = {
         ).slice(0, 5),
       ]);
     }
-    phase(g, 'hunt', now, 180);
+    phase(g, 'hunt', now, g.shared ? Math.max(180, 20 * r.people.length) : 180);
   },
   act(g, r, id, m, now) {
     const link = r.links[id];

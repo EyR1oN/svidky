@@ -10,6 +10,7 @@ import {
   migrate,
 } from '../worker/src/game.mjs';
 import { GameRoom } from '../worker/src/index.js';
+import { roomDeadline } from '../worker/src/room-play.mjs';
 
 function room(mode, size = 4, options = {}) {
   let g = create(
@@ -47,6 +48,72 @@ function room(mode, size = 4, options = {}) {
     },
   };
 }
+
+test('a slow writer can finish after the suggested time, even across pause and reconnect', () => {
+  const { g, play, all, control, see, board } = room('mind');
+  all();
+  for (const n of [1, 2, 3]) play(n, 'imitate', { text: `Відповідь ${n}` });
+  const late = g.timer.end + 70000;
+  expire(g, late);
+  assert.equal(g.phase, 'compose');
+  assert.equal(roomDeadline(g), Infinity);
+  assert.ok(see(4).suggested && board().suggested);
+  control(1, 'pause', {}, late);
+  disconnect(g, 'private-4', late);
+  play(4, 'resume', {}, late + 1);
+  control(1, 'resume', {}, late + 2);
+  expire(g, late + 3);
+  play(4, 'imitate', { text: 'Я встиг' }, late + 4);
+  assert.equal(g.phase, 'recognize');
+  assert.ok(see().ballot.includes('Я встиг'));
+});
+
+test('large groups can read every profile and still submit after the suggested time', () => {
+  for (const chatMode of ['roles', 'incognito']) {
+    const { g, all, play, see, control } = room('chat', 16, { chatMode });
+    all();
+    assert.equal(see().suggested, false);
+    const end = g.timer.end;
+    expire(g, end);
+    assert.equal(g.timer.end - end, 300000);
+    const late = g.timer.end + 10000;
+    expire(g, late);
+    assert.equal(g.phase, 'unmask');
+    const vote = {};
+    let target = 2;
+    for (let i = 0; i < 16; i++)
+      if (i !== see().alias)
+        vote['p' + i] = chatMode === 'roles' ? '0' : String(target++);
+    play(1, 'unmask', vote, late);
+    assert.equal(see().sent, true);
+    control(1, 'skip', {}, late + 1);
+    assert.equal(g.phase, 'result');
+  }
+});
+test('large hunts allow time per player and still end automatically', () => {
+  const { g, all, control } = room('parasite', 15);
+  all();
+  assert.equal(g.timer.end, 300100);
+  control(1, 'extend');
+  expire(g, 300100);
+  assert.equal(g.phase, 'hunt');
+  expire(g, 330100);
+  assert.equal(g.phase, 'suspect');
+});
+test('only blitz forces an unsubmitted trade to pass', () => {
+  for (const variant of ['classic', 'blitz']) {
+    const { g, all, play } = room('exchange', 4, { variant });
+    all();
+    all();
+    const late = g.timer.end + 1;
+    expire(g, late);
+    if (variant === 'classic') {
+      assert.equal(g.phase, 'trade');
+      for (const n of [1, 2, 3, 4]) play(n, 'order', { orders: {} }, late);
+    }
+    assert.equal(g.phase, 'result');
+  }
+});
 
 test('player administrator, transfer, stale controls and read-only independent board', () => {
   const r = room('mind');
