@@ -10,7 +10,7 @@ export const twin = {
   art: `<path d="M13 37Q36 24 60 36V102Q22 98 13 67Z M117 37Q94 24 70 36V102Q108 98 117 67Z"/><g fill="var(--accent)"><circle cx="39" cy="55" r="8"/><circle cx="91" cy="55" r="8"/><path d="M28 69Q40 95 53 69ZM77 82Q90 56 102 82Z"/></g>`,
   rules: [
     'Кожен отримує питання на телефоні й пише коротку відповідь. В однієї людини запитання інше, але навіть вона цього не знає.',
-    'Пояснюйте відповіді в Discord у випадковій черзі на табло. Говоріть про свій вибір, не переказуйте запитання. Потім таємно вкажіть, хто двійник. За правильний голос — 2 бали.',
+    'Черга пояснень з’явиться на твоєму екрані. Поясни свій вибір уголос, не переказуючи запитання, і натисни «Я закінчив». Потім таємно вкажіть, хто двійник. За правильний голос — 2 бали.',
     'Двійника викрито, якщо він один набрав найбільше голосів. Інакше він отримує 3 бали, якщо надіслав відповідь і проголосував хоча б один інший гравець. Двійником можна стати й двічі поспіль.',
     'Не озвучуйте запитань навіть після викриття! Двійник може вгадати запитання більшості за додатковий бал. Перемагає найбільша сума.',
   ],
@@ -42,13 +42,16 @@ export const twin = {
     const responses = () => {
       const order = g.order ?? players.map((p) => p.number);
       const list = g.order
-        ? [...order, ...players.map((p) => p.number).filter((n) => !g.texts[n])]
+        ? [
+            ...order,
+            ...players.map((p) => p.number).filter((n) => !order.includes(n)),
+          ]
         : order;
       return `<div class="twinGrid">${list
         .map((n, i) => {
           const active = g.speaking === n;
           return `<div class="twinRow${active ? ' speaking' : ''}">
-        <div class="spread"><b>${g.order && g.texts[n] ? `${i + 1}. ` : ''}${nick(n)}${mine === n ? ' · ти' : ''}</b>
+        <div class="spread"><b>${g.order && i < g.order.length ? `${i + 1}. ` : ''}${nick(n)}${mine === n ? ' · ти' : ''}</b>
         ${active ? '<strong>Зараз пояснює</strong>' : g.odd === n ? '<strong>Двійник</strong>' : ''}</div>
         ${answer(n)}
         ${g.tally ? `<small>Голосів: ${g.tally[i]} ${g.earned ? '· +' + g.earned[n] + ' б.' : ''}</small>` : ''}</div>`;
@@ -87,7 +90,7 @@ export const twin = {
         panel(
           `<div class="spread"><h2>${index < 0 ? 'Обговорення' : mine === g.speaking ? 'Твоя черга!' : 'Пояснює ' + nick(g.speaking)}</h2>${timer}</div>
           ${index >= 0 ? `<div class="twinFocus">${answer(g.speaking)}<small>${index + 1} з ${g.order.length}${index + 1 < g.order.length ? ' · Далі: ' + nick(g.order[index + 1]) : ''}</small></div>` : ''}
-          ${controls}<p>${host ? 'Перемикай чергу після кожного пояснення.' : mine === g.speaking ? 'Поясни свій вибір, не переказуючи запитання.' : 'Слухай і став уточнювальні запитання.'}</p>${question ? `<details id="yourQuestion"><summary>Згадати своє запитання</summary>${question}</details>` : ''}`,
+          ${controls}<p>${host && !g.board ? 'Перемикай чергу після кожного пояснення.' : mine === g.speaking ? 'Поясни свій вибір, не переказуючи запитання.' : 'Слухай і став уточнювальні запитання.'}</p>${question ? `<details id="yourQuestion"><summary>Згадати своє запитання</summary>${question}</details>` : ''}`,
         ) + responses()
       );
     }

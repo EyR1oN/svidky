@@ -206,6 +206,14 @@ function removePlayer(g, p) {
   if (g.election) delete g.election[p.number];
   noteInterruption(g, p);
   g.players.splice(g.players.indexOf(p), 1);
+  if (g.shared && g.mode === 'twin' && g.phase === 'discuss') {
+    const r = g.session;
+    const index = r.order.indexOf(p.number);
+    if (index >= r.cursor) {
+      r.order.splice(index, 1);
+      if (index === r.cursor) g.turn++;
+    }
+  }
   if (g.market && !teamMode(g)) {
     const trader = g.market.accounts.find((a) => a.ids.includes(p.number));
     if (trader) trader.departed = true;
@@ -429,10 +437,7 @@ function dispatch(g, id, m, now, system = false) {
           ...(!modes[g.mode] ? { seen: clampHistory(m.seen) } : {}),
         });
       if (!p && modes[g.mode]) remember(g, m.seen);
-      if (g.shared) {
-        delete g.emptyUntil;
-        if (!p) g.confirmations = null;
-      }
+      if (g.shared) delete g.emptyUntil;
       return;
     }
     if (modes[g.mode] && !teamMode(g))
@@ -752,6 +757,10 @@ function control(g, p, m, now) {
   if (command === 'skip') {
     valid(g.phase !== 'lobby', 'Гру ще не почали.');
     valid(
+      g.motion?.turn !== g.turn,
+      'Спочатку завершіть або скасуйте голосування за зміну балів.',
+    );
+    valid(
       g.phase !== 'doubleConfirm',
       'Потрібна згода всіх. Пропусти лише відсутніх учасників.',
     );
@@ -764,7 +773,9 @@ function control(g, p, m, now) {
       'Не час для пояснень.',
     );
     if (g.session.cursor + 1 >= g.session.order.length) return advance(g, now);
-    return drive(g, 'speaker', now, { index: g.session.cursor + 1 });
+    drive(g, 'speaker', now, { index: g.session.cursor + 1 });
+    g.turn++;
+    return;
   }
   if (command === 'reroll') {
     valid(

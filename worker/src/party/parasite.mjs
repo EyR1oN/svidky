@@ -85,7 +85,7 @@ const missions = [
     'Та ні',
   ].map((w) => `Вимовити «${w}»`),
   'Перебити співрозмовника',
-  'Поставити запитання саме тобі',
+  'Поставити запитання саме мисливцю',
   'Назвати колір',
   'Назвати число понад десять',
   'Згадати фільм',
@@ -93,13 +93,13 @@ const missions = [
   'Згадати тварину',
   'Назвати країну',
   'Попросити повторити',
-  'Погодитися з твоєю думкою',
-  'Заперечити твою пропозицію',
+  'Погодитися з думкою мисливця',
+  'Заперечити пропозицію мисливця',
   'Запропонувати голосування',
   'Розповісти випадок із життя',
   'Згадати день тижня',
   'Засміятися вголос',
-  'Повторити за тобою два слова',
+  'Повторити два слова за мисливцем',
   'Назвати страву',
   'Згадати пору року',
   'Назвати професію',
@@ -207,7 +207,7 @@ const missions = [
   'Подякувати комусь уголос',
   'Зробити комплімент іншому гравцеві',
   'Вибачитися перед співрозмовником',
-  'Закінчити речення замість тебе',
+  'Закінчити речення замість мисливця',
   'Запропонувати компроміс між двома ідеями',
   'Назвати перевагу й недолік одного рішення',
   'Запропонувати комусь конкретну роль',
@@ -227,7 +227,7 @@ function reward(mission) {
     [
       'Засміятися вголос',
       'Перебити співрозмовника',
-      'Поставити запитання саме тобі',
+      'Поставити запитання саме мисливцю',
     ].includes(mission)
   )
     return 1;
@@ -274,6 +274,8 @@ export const parasite = {
   act(g, r, id, m, now) {
     const link = r.links[id];
     if (id && g.phase === 'suspect' && m.type === 'guess') {
+      if (g.shared)
+        check(m.hunter !== link.target, 'Твоя ціль полює на іншу людину.');
       check(
         !link.guess &&
           r.links[m.hunter] &&
@@ -295,22 +297,37 @@ export const parasite = {
     if (g.phase === 'hunt') return phase(g, 'suspect', now);
     if (g.phase === 'suspect') return phase(g, 'review', now);
     check(g.phase === 'review');
+    r.earned = Object.fromEntries(r.people.map((p) => [p.number, 0]));
     for (const p of r.people) {
       const x = r.links[p.number],
         guess = r.links[x.target].guess;
-      if (x.done) award(g, p.number, x.reward ?? 2);
+      if (x.done) r.earned[p.number] += x.reward ?? 2;
       x.caught =
         Number(guess?.hunter === p.number) +
         Number(guess?.mission === x.mission);
-      award(g, x.target, x.caught);
+      r.earned[x.target] += x.caught;
     }
+    for (const p of r.people) award(g, p.number, r.earned[p.number]);
     result(g);
   },
   view(g, r, id) {
     const link = r.links[id];
     const data = { topic: r.topic };
-    if (['review', 'result'].includes(g.phase))
-      return { ...data, links: r.links };
+    if (['review', 'result'].includes(g.phase)) {
+      const reveal = g.phase === 'result';
+      const links = Object.fromEntries(
+        Object.entries(r.links).map(([n, x]) => {
+          const { target, mission, reward } = x;
+          const publicLink = { target, mission, reward };
+          if (reveal || !g.shared || id === target)
+            Object.assign(publicLink, { decided: x.decided, done: x.done });
+          if (reveal)
+            Object.assign(publicLink, { guess: x.guess, caught: x.caught });
+          return [n, publicLink];
+        }),
+      );
+      return { ...data, links, earned: r.earned };
+    }
     if (g.phase === 'suspect')
       data.count = Object.values(r.links).filter((x) => x.guess).length;
     if (link) {

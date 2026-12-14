@@ -111,6 +111,7 @@ export function extendRoom(g) {
 // instead of asking people to confirm an already submitted action.
 function group(g) {
   const r = g.session;
+  if (g.phase === 'result' && g.mode === 'exchange') return participants(g);
   if (['lobby', 'result'].includes(g.phase)) return online(g);
   if (g.mode === 'witness')
     return g.players.filter(
@@ -241,6 +242,9 @@ export function sharedState(g, p) {
     handover: g.handover,
   };
   if (p) {
+    if (['lobby', 'result'].includes(g.phase))
+      state.canStart = isFinal(g) || canStart(g);
+    else if (p.number === g.admin) state.canRestart = canStart(g);
     state.election = g.election?.[p.number];
     state.support = online(g).filter(
       (x) => x.number !== g.admin && g.election?.[x.number] === p.number,
@@ -284,7 +288,6 @@ export function sharedState(g, p) {
     state.agreed = !!flags(g)[p.number];
   }
   if (g.phase === 'lobby' || g.phase === 'result') {
-    state.canStart = isFinal(g) || canStart(g);
     state.final = isFinal(g);
     state.ready = members.filter((x) => submitted(g, x)).map((x) => x.number);
   }
@@ -400,12 +403,19 @@ export function agree(g, p, m) {
   g.confirmations.values[p.number] = m.value;
 }
 export function complete(g) {
-  if (g.paused || g.mode === 'wordtrap' || g.phase === 'discuss') return false;
+  if (g.paused || g.mode === 'wordtrap') return false;
+  if (g.phase === 'discuss') return g.session.cursor >= g.session.order.length;
   if (['lobby', 'result'].includes(g.phase) && !isFinal(g) && !canStart(g))
     return false;
   const members = group(g);
   if (
-    ['doubleChoose', 'doubleGuess', 'opinionForecast'].includes(g.phase) &&
+    [
+      'doubleChoose',
+      'doubleGuess',
+      'opinionForecast',
+      'bonus',
+      'rate',
+    ].includes(g.phase) &&
     !members.length
   )
     return true;
@@ -459,7 +469,10 @@ export function advanceParty(g, now) {
         now,
       );
   }
-  return partyAction(g, null, { type: 'next', force: true }, now);
+  partyAction(g, null, { type: 'next', force: true }, now);
+  // A role can disappear before its turn. Temporary disconnects retain the seat.
+  if (['bonus', 'rate'].includes(g.phase) && !group(g).length)
+    partyAction(g, null, { type: 'next', force: true }, now);
 }
 export function groupAction(g, p, m, now) {
   const r = g.session;
@@ -467,6 +480,11 @@ export function groupAction(g, p, m, now) {
   if (m.type === 'agree') return agree(g, p, m);
   check(r && r.people.some((x) => x.number === n));
   if (m.type === 'voteTopic') {
+    if (m.proposalCount !== undefined)
+      check(
+        m.proposalCount === r.proposals?.length,
+        'Додали нову тезу. Обери ще раз.',
+      );
     check(
       g.phase === 'pitch' &&
         Number.isInteger(m.choice) &&
@@ -479,6 +497,7 @@ export function groupAction(g, p, m, now) {
       g.phase === 'discuss' && r.order[r.cursor] === n && m.index === r.cursor,
     );
     if (++r.cursor >= r.order.length) return advanceParty(g, now);
+    g.turn++;
   } else if (m.type === 'confirmMission') {
     check(g.phase === 'review' && typeof m.value === 'boolean');
     const link = Object.values(r.links).find((x) => x.target === n);

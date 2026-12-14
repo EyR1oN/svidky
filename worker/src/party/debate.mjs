@@ -30,8 +30,15 @@ export const debate = {
       if (g.phase === 'pitch' && m.type === 'propose') {
         check(!r.proposals.some((x) => x.id === id));
         const text = writing(m.text, 160);
-        check(!r.proposals.some((x) => x.text === text), 'Ця тема вже є.');
+        check(
+          ![r.topic, ...r.proposals.map((x) => x.text)].some(
+            (topic) => topic.toLowerCase() === text.toLowerCase(),
+          ),
+          'Ця тема вже є.',
+        );
         r.proposals.push({ id, text });
+        // A vote for the only option is not a vote against a later proposal.
+        if (g.shared) r.topicVotes = {};
         return;
       }
       check(

@@ -99,9 +99,12 @@ const scenarios = {
   },
   async debate(h, ps) {
     const theme = 'Чи всі <чайники> мають право голосу?';
+    await click(ps[1], 'voteTopic:0');
+    await ps[1].waitForSelector('[data-cmd="voteTopic:0"].primary');
     await ps[0].click('#proposal summary');
     await ps[0].fill('[name=text]', theme);
     await ps[0].click('[data-action=propose] button');
+    await ps[1].waitForSelector('[data-cmd="voteTopic:0"].quiet');
     for (const p of ps) await click(p, 'voteTopic:1');
     await h.waitForSelector('[data-phase=discussion]');
     await h.getByText(theme, { exact: true }).waitFor();
@@ -632,14 +635,24 @@ const scenarios = {
     await h.getByText(/Поза мережею:/).waitFor({ state: 'detached' });
     await agree(ps);
     for (const p of ps) {
+      await p.waitForSelector('[name=hunter]');
+      assert.equal(
+        await p.locator('[name=hunter] option:not([value=""])').count(),
+        ps.length - 2,
+      );
       await p.selectOption('[name=hunter]', { index: 1 });
       await p.locator('[name=mission]').first().check();
       await p.click('[data-action=guess] button');
       if (p !== ps.at(-1))
         await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
     }
-    for (const p of ps) await click(p, 'confirmMission:yes');
+    for (const p of ps) {
+      await p.waitForSelector('[data-cmd="confirmMission:yes"]');
+      assert.equal(await p.locator('#missionList[open]').count(), 0);
+      await click(p, 'confirmMission:yes');
+    }
     await h.waitForSelector('main[data-phase=result]');
+    await ps[0].getByRole('heading', { name: 'Твій результат' }).waitFor();
     assert.equal(
       await h
         .locator('.line .spread')

@@ -9,7 +9,6 @@ import { inspire, updateSplit } from './opinion.js';
 import {
   adminMenu,
   boardLink,
-  showBoard,
   groupControls,
   stageGuide,
   controlMessage,
@@ -243,14 +242,12 @@ function reset() {
 function home() {
   reset();
   mode = 'witness';
-  const last = hostToResume();
   const active = playerToResume();
   app.innerHTML = `<section class="spread welcome"><div>
-    <span class="kicker">Ігри для голосового чату</span>
+    <span class="kicker">Ігри для компанії</span>
     <h1>Усі в зборі<em>?</em></h1>
     <p>Кожен грає зі свого телефона чи комп’ютера. Запроси друзів кодом, посиланням або QR.</p>
     ${active ? `<p>${button('resume', 'Повернутися до гри · ' + esc(active), 'quiet')}</p>` : ''}
-    ${last ? `<p>${button('restore', 'Повернутися до табло · ' + esc(last.code), 'quiet')}</p>` : ''}
     </div>${button('entry', 'Приєднатися за кодом →', 'primary')}</section>
     <div class="catalogHead"><h2>Ігри <small id="found" aria-live="polite">${Object.keys(games).length}</small></h2>
     <label>Кількість гравців<select id="partySize"><option value="0">Усі ігри</option>${[3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].map((n) => `<option value="${n}">${n === 21 ? '21+' : n}</option>`).join('')}</select></label></div>${gallery(button)}`;
@@ -352,6 +349,11 @@ function openSocket() {
     }
     attempts = 0;
     const changed = g?.turn !== data.turn;
+    const newProposal =
+      !changed &&
+      data.phase === 'pitch' &&
+      g.topicVote != null &&
+      data.proposals?.length > g.proposals?.length;
     const newScore =
       !changed &&
       data.phase === 'doubleConfirm' &&
@@ -461,12 +463,15 @@ function openSocket() {
       const strip = $('roomControls');
       if (strip && g.shared && !boardOnly) {
         const open = $('roomTools')?.open;
+        const boardOpen = $('boardTools')?.open;
         strip.innerHTML = adminMenu(g, room, button, esc);
         if (open) $('roomTools').open = true;
+        if (boardOpen) $('boardTools').open = true;
       }
     } else if (sameChat) refreshChat(g, esc, ack);
     else render();
     if (newTip) notify('Тобі надійшла порада. Відкрий «Переговори».');
+    if (newProposal) notify('Додали нову тезу. Проголосуй ще раз.');
     if (newScore) notify('Бали змінилися. Звірте їх і підтвердьте ще раз.');
     if (noMore) notify('Підказки закінчилися. Можна дописати відповідь.');
     if (proof) notify('Тобі показали документ. Відкрий «Переговори».');
@@ -565,7 +570,7 @@ function lobby() {
   const invite =
     hosting || g.shared
       ? `<section class="panel inviteCard"><div><small>Код кімнати</small><div class="code">${room}</div></div>
-    <div class="inviteActions">${button('copy', 'Копіювати посилання', 'primary')} ${button('qr', 'QR-код', 'quiet')}</div>${mode === 'opinion' ? '' : showBoard(room)}</section>${g.shared && mode !== 'wordtrap' ? groupControls(g, button, esc) : ''}`
+    <div class="inviteActions">${button('copy', 'Копіювати посилання', 'primary')} ${button('qr', 'QR-код', 'quiet')}</div></section>${g.shared && mode !== 'wordtrap' ? groupControls(g, button, esc) : ''}`
       : '';
   if (mode === 'wordtrap')
     return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн · Раундів: ${g.cycles * online}</p></div>${invite}
@@ -577,7 +582,7 @@ function lobby() {
   if (!isTeam())
     return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн · ${mode === 'chat' ? `${g.chatMode === 'roles' ? 'Увійди в роль' : 'Інкогніто'} · ${g.minutes} хв · ` : ''}${mode === 'opinion' ? `Кіл: ${g.cycles}` : mode === 'hotline' ? callLength(g.cycles, online) : usesCycles() ? `Раундів: ${g.cycles * online}` : g.rounds + ' раундів'}</p></div>${invite}
     <section class="panel">${g.players.map((p) => `<div class="line">${playerName(p)}${p === me ? ' (ти)' : ''}${g.ready?.includes(p.number) ? ' · ✓ Готовий' : ''}</div>`).join('') || '<p>Поділися кодом із друзями в Discord.</p>'}
-    ${hosting ? `<div class="roomStart spread"><small class="${canPlay() ? 'cardReady' : ''}">${canPlay() ? 'Можна починати' : `Для старту потрібно ще ${game().min - online} онлайн`}</small>${button('next', 'Почати гру →', 'primary', !canPlay())}</div>` : `<p role="status">${g.shared ? 'Запроси друзів і підтвердь готовність.' : 'Ти в кімнаті. Гру почне ведучий.'}</p><details id="profile"><summary>Змінити нік</summary><label>Нік<input id="nick" value="${esc(nick)}" maxlength="24"></label></details>`}</section>`;
+    ${hosting ? `<div class="roomStart spread"><small class="${canPlay() ? 'cardReady' : ''}">${canPlay() ? 'Можна починати' : `Для старту потрібно ще ${game().min - online} онлайн`}</small>${button('next', 'Почати гру →', 'primary', !canPlay())}</div>` : `<details id="profile"><summary>Змінити нік</summary><label>Нік<input id="nick" value="${esc(nick)}" maxlength="24"></label></details>`}</section>`;
   const chosen = g.players.find((p) => p.number === selected && p.online);
   const cards = teams
     .map(
@@ -620,7 +625,7 @@ function lobby() {
       <div class="roomStart spread line"><span>${canPlay() ? (mode === 'witness' ? `${levels[g.level]} · ${g.target ? 'до ' + g.target + ' балів' : 'без ліміту'}` : `Раундів: ${g.rounds}`) : 'Для старту потрібно по двоє в кожній команді.'}</span>
       ${hosting ? button('next', mode === 'witness' ? 'Роздати уламки всім →' : 'Почати гру →', 'primary', !canPlay()) : ''}</div>
       ${!hosting ? `<details id="profile"><summary>Змінити нік</summary><label>Нік<input id="nick" value="${esc(nick)}" maxlength="24"></label></details>` : ''}`
-        : `<p role="status">Твоя команда — ${name(me.team)}. ${g.shared ? 'Підтвердь готовність.' : 'Ведучий почне гру.'}</p>
+        : `<p role="status">Твоя команда — ${name(me.team)}.</p>
       <details id="profile"><summary>Змінити нік або команду</summary>
       <label>Нік · зберігається автоматично<input id="nick" value="${esc(nick)}" maxlength="24"></label>
       ${button('switch', 'Перейти в «' + name(1 - me.team) + '»')}</details>`
@@ -755,7 +760,7 @@ function playing() {
             ? hosting
               ? 'Почати допит'
               : 'Ще не починали'
-            : hosting
+            : hosting && !boardOnly
               ? 'Передати слово'
               : 'Таймер зупинено';
       const inner = `<span class="team">${name(t)}</span><span class="clock" data-talk-clock="${t}">${fmt(talk.left[t])}</span><small>${status}</small>`;
@@ -775,8 +780,8 @@ function playing() {
         : !hosting && me
           ? talk.active === null
             ? talk.first === null
-              ? 'Ведучий зараз обере першу команду.'
-              : 'Чекайте на рішення ведучого.'
+              ? 'Допит ось-ось почнеться.'
+              : 'Час команди завершився.'
             : me.team === talk.active
               ? 'Перекажіть підказки з пам’яті. Визначте, хто, де і що трапилося.'
               : 'Слухайте суперників. За їхні пропущені відповіді можна отримати бали.'
@@ -1395,7 +1400,10 @@ app.onclick = async (e) => {
     case 'elect':
       return send('elect', { number: +n });
     case 'voteTopic':
-      return send('voteTopic', { choice: +n });
+      return send('voteTopic', {
+        choice: +n,
+        proposalCount: g.proposals.length,
+      });
     case 'doneSpeaking':
       return send('doneSpeaking', { index: +n });
     case 'confirmMission':
@@ -1477,10 +1485,6 @@ app.onclick = async (e) => {
       return entry();
     case 'resume':
       return connect(playerToResume());
-    case 'restore': {
-      const last = hostToResume();
-      return last ? connect(last.code, last.token) : home();
-    }
     case 'copy':
       try {
         await navigator.clipboard.writeText(link());

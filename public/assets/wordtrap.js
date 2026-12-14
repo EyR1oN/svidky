@@ -56,6 +56,12 @@ export const wordtrap = {
       : '';
     const title = (text) => `<h2>${text}</h2>${pair}${card}`;
     const ready = trapReady(g, button, esc);
+    if (
+      !g.board &&
+      g.phase !== 'result' &&
+      ['restart', 'lobby'].includes(g.plan)
+    )
+      return panel(`<h2>Чекаємо на гравців</h2>${pair}${ready}`);
     if (g.board && g.phase !== 'result') {
       const heading = {
         planting: 'Ставимо пастки',

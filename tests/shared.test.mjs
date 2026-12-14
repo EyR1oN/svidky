@@ -534,6 +534,38 @@ test('a skipped miner returns at inspection, even in a three-player room', () =>
   assert.equal(see().phase, 'inspectTraps');
   assert.ok(see(miner).required.includes(miner));
 });
+test('readiness is retained when a new guest joins; only the new guest needs to confirm', () => {
+  const { all, see, play, g } = room('mind');
+  all([1, 2, 3]);
+  play(5, 'join', { nick: 'Олена' });
+  assert.deepEqual(see().ready, [1, 2, 3]);
+  all([4, 5]);
+  assert.equal(g.phase, 'compose');
+});
+test('a missing player prevents a restart, not finishing the current discussion', () => {
+  const { control, g, see, all } = room('debate', 3);
+  all();
+  control(1, 'skip');
+  const pair = see().speakers;
+  disconnect(g, `private-${6 - pair[0] - pair[1]}`, 300);
+  assert.equal(see(pair[0]).canRestart, false);
+  assert.notEqual(see(pair[0]).canStart, false);
+  all(pair);
+  assert.equal(g.phase, 'rate');
+});
+test('a spectator who missed the first exchange deal cannot block later rounds', () => {
+  const { control, play, g, see, all } = room('exchange');
+  disconnect(g, 'private-4', 200);
+  control(1, 'start');
+  play(4, 'resume');
+  assert.ok(see(4).standby);
+  all([1, 2, 3]);
+  for (const n of [1, 2, 3]) play(n, 'order', { orders: {} });
+  assert.equal(g.phase, 'result');
+  assert.ok(!see(4).canAgree);
+  all([1, 2, 3]);
+  assert.equal(g.round, 2);
+});
 test('last unready guest disconnects: start only when enough players remain', () => {
   for (const size of [3, 4]) {
     const { g, all } = room('mind', size);
@@ -631,6 +663,52 @@ test('automatic witness interrogation, active team consent and independent pause
   play(3, 'ruleVote', { value: true });
   assert.deepEqual(g.scores, [4, 6]);
 });
+test('twin: a departed speaker cannot stall the queue or a missing double hold up the bonus', () => {
+  const { g, play, all, see } = room('twin', 6);
+  all();
+  for (let n = 1; n <= 6; n++) play(n, 'respond', { text: `Слово ${n}` });
+  const [first, second, third, fourth] = see().order;
+  play(third, 'leave');
+  const turn = g.turn;
+  play(first, 'leave');
+  assert.equal(g.session.order[g.session.cursor], second);
+  assert.throws(() => play(g.admin, 'control', { command: 'speaker', turn }));
+  play(second, 'doneSpeaking', { index: g.session.cursor });
+  assert.equal(g.session.order[g.session.cursor], fourth);
+  while (g.phase === 'discuss')
+    play(g.session.order[g.session.cursor], 'doneSpeaking', {
+      index: g.session.cursor,
+    });
+  const odd = g.session.odd;
+  if (g.players.some((p) => p.number === odd)) play(odd, 'leave');
+  for (const p of g.players) play(p.number, 'suspect', { pick: String(odd) });
+  assert.equal(g.phase, 'result');
+  for (const p of g.players) assert.equal(g.points[p.number], 2);
+});
+
+test('twin: brief loss of connection preserves the current turn', () => {
+  const { g, play, all, see } = room('twin');
+  all();
+  for (let n = 1; n <= 4; n++) play(n, 'respond', { text: `Слово ${n}` });
+  const speaker = see().speaking;
+  disconnect(g, `private-${speaker}`, 300);
+  assert.deepEqual(see().missing, [speaker]);
+  play(speaker, 'resume', {}, 1000);
+  assert.equal(see().speaking, speaker);
+  assert.deepEqual(see().missing, []);
+});
+
+test('no one needs to rate a debate after the only juror has left', () => {
+  const { g, play, all, see } = room('debate', 3);
+  all();
+  for (const n of [1, 2, 3]) play(n, 'voteTopic', { choice: 0 });
+  const pair = see().speakers;
+  play(6 - pair[0] - pair[1], 'leave');
+  all(pair);
+  assert.equal(g.phase, 'result');
+  assert.deepEqual(Object.values(g.points), [0, 0]);
+});
+
 test('twin: ownership follows speaking order; only double sees bonus', () => {
   const { g, all, play, see, board } = room('twin');
   all();
@@ -648,6 +726,21 @@ test('twin: ownership follows speaking order; only double sees bonus', () => {
   assert.ok(!board().optionsList);
   play(g.session.odd, 'bonus', { pick: '1' });
   assert.equal(g.phase, 'result');
+});
+test('debate: a late proposal gives earlier voters a chance to consider it', () => {
+  const { all, play, see, g } = room('debate', 3);
+  all();
+  assert.throws(() => play(1, 'propose', { text: see().topic }));
+  play(1, 'voteTopic', { choice: 0 });
+  play(2, 'voteTopic', { choice: 0 });
+  play(3, 'propose', { text: 'Вареники — валюта.' });
+  assert.throws(() => play(1, 'voteTopic', { choice: 0, proposalCount: 0 }));
+  play(3, 'voteTopic', { choice: 1 });
+  assert.equal(g.phase, 'pitch');
+  assert.equal(see().progress.done, 1);
+  play(1, 'voteTopic', { choice: 1 });
+  play(2, 'voteTopic', { choice: 0 });
+  assert.equal(see().topic, 'Вареники — валюта.');
 });
 test('debate: secret vote, both speakers finish, listener ratings settle', () => {
   const { g, play, all, see, board } = room('debate');
@@ -746,9 +839,19 @@ test('parasite: each target confirms its own mission, not the hunter', () => {
   all();
   assert.ok(!board().secret && !see().links);
   all();
-  for (const n of [1, 2, 3, 4])
-    play(n, 'guess', { hunter: (n % 4) + 1, mission: see(n).choices[0] });
+  for (const n of [1, 2, 3, 4]) {
+    const target = see(n).secret.target;
+    assert.throws(() =>
+      play(n, 'guess', { hunter: target, mission: see(n).choices[0] }),
+    );
+    const hunter = [1, 2, 3, 4].find((id) => g.session.links[id].target === n);
+    play(n, 'guess', { hunter, mission: g.session.links[hunter].mission });
+  }
   assert.equal(g.phase, 'review');
+  for (const link of Object.values(board().links)) {
+    assert.equal(link.guess, undefined);
+    assert.equal(link.choices, undefined);
+  }
   const target = see().links[1].target;
   play(target, 'confirmMission', { value: true });
   assert.throws(() => play(target, 'confirmMission', { value: false }));
@@ -756,6 +859,13 @@ test('parasite: each target confirms its own mission, not the hunter', () => {
     play(n, 'confirmMission', { value: false });
   assert.equal(g.phase, 'result');
   assert.ok(see().links[1].done);
+  for (const n of [1, 2, 3, 4]) {
+    assert.equal(see(n).earned[n], g.points[n]);
+    assert.equal(
+      see(n).earned[n],
+      (n === 1 ? g.session.links[1].reward : 0) + 2,
+    );
+  }
 });
 test('butterfly: concealed hands, unanimous transition and opponent-approved correction', () => {
   const { g, play, see, all, board } = room('butterfly');
@@ -767,6 +877,7 @@ test('butterfly: concealed hands, unanimous transition and opponent-approved cor
   for (const n of [1, 2, 3, 4]) play(n, 'chain', { a: '0', b: '1', c: '2' });
   const previous = see().solutions[0].credited[0];
   play(1, 'proposeRule', { side: 0, slot: 0, value: !previous });
+  assert.throws(() => play(1, 'control', { command: 'skip' }));
   const eligible = previous ? [1, 3] : [2, 4];
   assert.throws(() => play((eligible[0] % 2) + 1, 'ruleVote', { value: true }));
   for (const n of eligible) play(n, 'ruleVote', { value: true });

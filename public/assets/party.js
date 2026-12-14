@@ -37,7 +37,7 @@ export const games = {
     art: '<path d="M28 53Q23 23 41 20L66 44L94 16Q107 30 99 50Q129 90 84 102L64 119L45 104Q3 94 28 53"/><g fill="var(--accent)"><path d="M30 60Q63 62 58 85Q31 87 30 60M100 60Q67 62 72 85Q99 87 100 60"/></g><circle cx="46" cy="73" r="6"/><circle cx="84" cy="73" r="6"/>',
     rules: [
       'На телефоні побачиш ціль і завдання. Під час спільної розмови підведи цю людину до потрібних слів або дії. Не показуй картку й не проси виконати завдання прямо.',
-      'Після розмови вкажи, хто полював на тебе і якою була місія. За кожну правильну здогадку — 1 бал.',
+      'Усі утворюють одне кільце: твоя ціль не може полювати на тебе. Після розмови вкажи мисливця та його місію. За кожну правильну здогадку — 1 бал.',
       'За місію — від 1 до 3 балів залежно від складності, навіть якщо тебе викрили. Підтвердь дію, лише якщо тебе спровокував мисливець. Випадковий збіг не рахується.',
     ],
   },
@@ -133,7 +133,7 @@ export function partyScreen(g, me, button, esc) {
     );
   const warning =
     g.missing?.length && !(g.mode === 'hotline' && g.legacy)
-      ? `<div class="notice">Поза мережею: ${g.missing.map(nick).join(', ')}. ${g.shared ? 'Адміністратор може поставити гру на паузу або переграти раунд.' : 'Дочекайтеся повернення.'} ${host ? button('redial', 'Переграти раунд без них', 'quiet', !g.canRedial) : ''}</div>`
+      ? `<div class="notice">Поза мережею: ${g.missing.map(nick).join(', ')}. ${g.shared ? (g.phase === 'discuss' ? 'Адміністратор може пропустити промовця.' : g.canRedial ? 'Можна взяти паузу або переграти раунд.' : 'Можна взяти паузу й дочекатися повернення.') : 'Дочекайтеся повернення.'} ${host ? button('redial', 'Переграти раунд без них', 'quiet', !g.canRedial) : ''}</div>`
       : '';
   const body = standby
     ? g.mode === 'wordtrap'
@@ -196,14 +196,14 @@ function parasite({
     `<span class="kicker">Тема розмови в Discord</span><h2>${esc(g.topic)}</h2>${timer}`,
   );
   const secret = g.secret
-    ? `<div class="paper"><small>Таємна ціль · +${g.secret.reward ?? 2}</small><h2>${nick(g.secret.target)}</h2>Непомітно підштовхни до дії:<br>${esc(g.secret.mission)}</div>`
+    ? `<div class="paper"><small>Ти — мисливець · +${g.secret.reward ?? 2}</small><h2>Ціль: ${nick(g.secret.target)}</h2>Що має зробити ціль:<br><b>${esc(g.secret.mission)}</b></div>`
     : '';
   if (g.phase === 'hunt')
     return (
-      secret +
       topic +
+      secret +
       panel(
-        `<p>${host ? 'Розпочніть розмову. Дайте всім спробувати виконати місії.' : 'Стеж, хто намагається спровокувати тебе. Потім назви мисливця та його місію.'}</p>${next('Перейти до підозр')}`,
+        `<p>${host ? 'Розпочніть розмову. Дайте всім спробувати виконати місії.' : 'Ти теж чиясь ціль. Після розмови вгадай свого мисливця та його завдання.'}</p>${next('Перейти до підозр')}`,
       )
     );
   if (g.phase === 'suspect')
@@ -220,9 +220,16 @@ function parasite({
                     'Підозрюю',
                     'hunter',
                     players
-                      .filter((p) => p.number !== mine)
+                      .filter(
+                        (p) =>
+                          p.number !== mine &&
+                          (!g.shared || p.number !== g.secret.target),
+                      )
                       .map((p) => [p.number, p.nick]),
                   ) +
+                    (g.shared
+                      ? '<small>Твоєї цілі немає у списку: вона полює на іншу людину.</small>'
+                      : '') +
                     `<fieldset class="picks"><legend>До чого тебе підштовхували?</legend>${g.choices.map((m) => `<label><input type="radio" required name="mission" value="${esc(m)}"><span>${esc(m)}</span></label>`).join('')}</fieldset>`,
                   'Надіслати підозру',
                 )),
@@ -236,19 +243,33 @@ function parasite({
     const hunter = players.find((p) => g.links[p.number].target === mine);
     const link = hunter && g.links[hunter.number];
     return panel(
-      `<h2>Перевірка місій</h2><p>Кожен підтверджує дію, до якої його підштовхнули. Випадкові збіги не рахуються.</p>
-      ${link ? `<div class="paper"><small>На тебе полює ${nick(hunter.number)}</small>${esc(link.mission)}</div>` + (link.decided ? waiting : `<div class="row">${button('confirmMission:yes', 'Виконано', 'primary')}${button('confirmMission:no', 'Ні', 'quiet')}</div>`) : ''}
+      `<h2>Перевірка місій</h2>
+      ${link ? `<div class="paper"><small>Твій мисливець — ${nick(hunter.number)}</small>${esc(link.mission)}</div>` + (link.decided ? `<p class="accepted" role="status">✓ Твоє рішення: ${link.done ? 'місію виконано' : 'місію не виконано'}. Чекаємо на решту.</p>` : `<p>Чи вдалося мисливцю підштовхнути тебе до цієї дії?</p><div class="row">${button('confirmMission:yes', 'Так · +' + (link.reward ?? 2) + ' мисливцю', 'primary')}${button('confirmMission:no', 'Ні · 0', 'quiet')}</div>`) : ''}
       <p>Перевірено: ${g.progress.done} з ${g.progress.total}</p>` +
+        (g.board
+          ? ''
+          : '<details id="missionList"><summary>Усі місії раунду</summary>') +
         players
           .map(
             (p) =>
               `<div class="line">${nick(p.number)} → ${nick(g.links[p.number].target)} · ${esc(g.links[p.number].mission)}</div>`,
           )
-          .join(''),
+          .join('') +
+        (g.board ? '' : '</details>'),
     );
   }
+  let summary = '';
+  if (!host && !review) {
+    const own = g.links[mine];
+    const hunter = players.find((p) => g.links[p.number].target === mine);
+    const incoming = g.links[hunter.number];
+    summary = `<h2>Твій результат</h2>
+      <p>Місія проти ${nick(own.target)}: <b>+${own.done ? (own.reward ?? 2) : 0}</b>${own.decided ? '' : ' · без підтвердження'}</p>
+      <p>На тебе полював ${nick(hunter.number)}. За мисливця <b>+${Number(own.guess?.hunter === hunter.number)}</b>, за місію <b>+${Number(own.guess?.mission === incoming.mission)}</b>.</p>`;
+  }
   return panel(
-    `<h2>Ланцюг місій</h2><p>${review ? (host ? 'Запитай, як мисливець спровокував дію. Познач виконані місії.' : 'Розкажи, як ти підштовхнув ціль до дії. Рішення ухвалює ведучий.') : 'Місія +1–3 · викриття +1 за кожну здогадку'}</p>` +
+    summary +
+      `<h2>Ланцюг місій</h2><p>${review ? 'Обговоріть, як мисливець спровокував дію.' : 'Мисливець → ціль · за місію +1–3, за кожну здогадку цілі +1'}</p>` +
       players
         .map((p) => {
           const x = g.links[p.number],

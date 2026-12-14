@@ -35,16 +35,25 @@ export const teamMode = (g) => modes[g.mode]?.teams || g.variant === 'teams';
 function unavailable(g) {
   const r = g.session;
   if (!r) return [];
-  const actors =
-    g.mode === 'parasite' && g.phase === 'hunt'
-      ? r.people.map((p) => p.number)
-      : ['ring', 'phone', 'pitch', 'discussion', 'speech1', 'speech2'].includes(
-            g.phase,
-          )
-        ? r.speakers
-        : [];
+  let actors = [];
+  if (g.phase === 'hunt') actors = r.people.map((p) => p.number);
+  if (
+    ['ring', 'phone', 'pitch', 'discussion', 'speech1', 'speech2'].includes(
+      g.phase,
+    )
+  )
+    actors = r.speakers;
+  if (g.shared) {
+    if (g.phase === 'discuss') actors = [r.order[r.cursor]];
+    if (g.phase === 'bonus') actors = [r.odd];
+    if (g.phase === 'wordBids') actors = [r.bidder];
+    if (g.phase === 'wordHint' && !r.hint) actors = [r.giver];
+    if (g.phase === 'doubleChoose' || (g.phase === 'doubleGuess' && !r.noMore))
+      actors = [r.narrator];
+    if (g.phase === 'compose' && !r.texts[r.focus]) actors = [r.focus];
+  }
   return actors.filter(
-    (id) => !g.players.some((p) => p.number === id && p.online),
+    (id) => id && !g.players.some((p) => p.number === id && p.online),
   );
 }
 export function participants(g) {

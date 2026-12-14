@@ -32,6 +32,8 @@ jobs:
           node tests/browser.cjs
           node tests/sessions.cjs
           node tests/party.cjs
+          node tests/shared.cjs
+          node tests/opinion.cjs
   deploy:
     needs: test
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

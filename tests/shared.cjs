@@ -44,7 +44,17 @@ async function run(browser, mode) {
     await creator.fill('[name=creator]', 'Перший');
     await creator.click('#setup button');
     const code = await creator.innerText('.code');
-    const board = await open('?board=' + code, 1280);
+    assert.equal(
+      await creator.locator('[data-cmd="control:start"]').count(),
+      0,
+    );
+    assert.equal(await creator.locator('.inviteCard .boardLink').count(), 0);
+    await tools(creator);
+    await creator.click('#boardTools summary');
+    const link = await creator.getAttribute('#boardTools a', 'href');
+    assert.equal(link, url + '?board=' + code);
+    await creator.click('#roomTools > summary');
+    const board = await open(new URL(link).search, 1280);
     await board.getByText('Публічне табло', { exact: true }).waitFor();
     const ps = [creator];
     for (let i = 1; i < 4; i++) {
@@ -63,6 +73,18 @@ async function run(browser, mode) {
     const initial = await creator.getAttribute('main', 'data-phase');
     await phase(board, initial);
     await checkStage(ps, board);
+    if (mode === 'wordtrap') {
+      for (const [i, p] of ps.entries()) {
+        if (i === 0) continue;
+        const miner = await p.locator('[data-action=plant]').count();
+        assert.equal(
+          await creator
+            .locator(`[data-cmd="control:skipPlayer:${i + 1}"]`)
+            .count(),
+          miner,
+        );
+      }
+    }
     if (mode === 'chat') {
       await creator.setViewportSize({ width: 320, height: 640 });
       await creator.fill('#sayText', 'Хто вже тут?');
