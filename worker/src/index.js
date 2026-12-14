@@ -126,7 +126,10 @@ export class GameRoom {
       if (this.game) return json({}, 409);
       const token = crypto.randomUUID();
       try {
-        this.game = create(JSON.parse(text), token, Date.now());
+        const config = JSON.parse(text);
+        if (typeof config?.nick !== 'string')
+          return json({ error: 'Введи нік, щоб створити кімнату.' }, 400);
+        this.game = create(config, token, Date.now());
       } catch (e) {
         return json({ error: e.message }, 400);
       }

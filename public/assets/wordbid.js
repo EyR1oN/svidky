@@ -83,7 +83,7 @@ export const wordbid = {
   size: '3+',
   min: 3,
   color: '#9ee5c0',
-  meta: '2 000 слів · без ведучого',
+  meta: '2 000 слів · 1–3 кола',
   description:
     'Поясниш за три слова? А за одне? Двоє торгуються, решта відгадує за однією підказкою.',
   art: `<path d="M16 22h79a11 11 0 0 1 11 11v40a11 11 0 0 1-11 11H60l-26 21V84H16a10 10 0 0 1-10-10V32a10 10 0 0 1 10-10Z"/><g fill="var(--accent)"><circle cx="28" cy="53" r="6"/><circle cx="54" cy="53" r="6"/><circle cx="80" cy="53" r="6"/></g><circle cx="97" cy="94" r="25" fill="var(--accent)"/><path d="M89 88l9-7v26m-8 0h16" fill="none" stroke="#122337" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`,

@@ -49,6 +49,162 @@ function room(mode, size = 4, options = {}) {
   };
 }
 
+test('new room requests require a player nickname even when made outside the setup form', async () => {
+  const room = Object.create(GameRoom.prototype);
+  room.persist = () => {};
+  const createRoom = (body) =>
+    room.fetch(
+      new Request('https://internal/ABCDEF', {
+        method: 'POST',
+        body: JSON.stringify({
+          mode: 'witness',
+          names: ['Сови', 'Лисиці'],
+          ...body,
+        }),
+      }),
+    );
+  assert.equal((await createRoom({})).status, 400);
+  assert.equal((await createRoom({ nick: '  ' })).status, 400);
+  const result = await createRoom({ nick: 'Марія' });
+  assert.equal(result.status, 200);
+  const { token } = await result.json();
+  const creator = view(room.game, token, Date.now());
+  assert.equal(creator.me, creator.admin);
+  assert.equal(creator.host, false);
+  assert.equal(creator.players.length, 1);
+});
+
+test('opinion: eight phones, private votes and a seven-person forecast, named reveal and author bonus', () => {
+  const { g, all, see, board, play, reload } = room('opinion', 8);
+  all();
+  assert.equal(g.phase, 'opinionWrite');
+  const card = { question: 'Від чого відмовишся?', a: 'Суші', b: 'Піца' };
+  assert.throws(() => play(1, 'dilemma', { ...card, b: ' суші ' }));
+  play(1, 'dilemma', card);
+  assert.throws(() => play(1, 'dilemma', card));
+  assert.ok(!JSON.stringify(see(2)).includes('Суші'));
+  assert.ok(!JSON.stringify(board()).includes('Піца'));
+  for (let n = 2; n <= 8; n++) play(n, 'passDilemma');
+  assert.equal(g.phase, 'opinionVote');
+  assert.equal(see(2).question, card.question);
+  assert.equal(board().author, undefined);
+  play(1, 'pickSide', { side: 'a' });
+  assert.throws(() => play(1, 'pickSide', { side: 'b' }));
+  assert.equal(see(2).mySide, undefined);
+  for (let n = 2; n <= 8; n++)
+    play(n, 'pickSide', { side: n <= 4 ? 'a' : 'b' });
+  assert.equal(g.phase, 'opinionForecast');
+  assert.equal(see(1).others, 7);
+  assert.equal(see(1).mySide, 'a');
+  assert.equal(see(8).mySide, 'b');
+  assert.equal(board().sides, undefined);
+  assert.equal(see(1).sides, undefined);
+  assert.throws(() => play(1, 'forecast', { amount: '8' }));
+  play(1, 'forecast', { amount: '3' });
+  play(2, 'forecast', { amount: '4' });
+  play(3, 'forecast', { amount: '1' });
+  play(4, 'forecast', { amount: '7', boost: 'yes' });
+  assert.equal(see(5).forecasts, undefined);
+  assert.throws(() => play(1, 'forecast', { amount: '4' }));
+  reload();
+  assert.equal(see(1).myForecast.amount, 3);
+  for (const n of [5, 6, 7, 8])
+    play(n, 'forecast', { amount: '4', boost: 'yes' });
+  assert.equal(board().phase, 'result');
+  assert.equal(board().author, 1);
+  assert.equal(board().authorBonus, 5);
+  assert.deepEqual(Object.values(board().sides), [
+    'a',
+    'a',
+    'a',
+    'a',
+    'b',
+    'b',
+    'b',
+    'b',
+  ]);
+  assert.deepEqual(
+    Object.values(see(1).earned),
+    [10, 3, 1, -3, 10, 10, 10, 10],
+  );
+  assert.ok(see(1).final);
+  all();
+  assert.equal(see().phase, 'lobby');
+});
+
+test('opinion: preserve the current and queued dilemmas on restart and renew the boost only next circle', () => {
+  const { all, play, control, see, reload } = room('opinion', 4, { cycles: 2 });
+  const submitQuestions = () => {
+    for (const n of [1, 2])
+      play(n, 'dilemma', { question: `Питання ${n}`, a: 'Так', b: 'Ні' });
+    for (const n of [3, 4]) play(n, 'passDilemma');
+  };
+  const vote = () => {
+    for (const n of [1, 2, 3, 4]) play(n, 'pickSide', { side: 'a' });
+  };
+  all();
+  submitQuestions();
+  const first = see().question;
+  vote();
+  play(1, 'forecast', { amount: '3', boost: 'yes' });
+  control(1, 'restart');
+  assert.equal(see().question, first);
+  assert.equal(see().position, 1);
+  assert.deepEqual(see().points, {});
+  vote();
+  play(1, 'forecast', { amount: '3', boost: 'yes' });
+  for (const n of [2, 3, 4]) play(n, 'forecast', { amount: '2' });
+  assert.equal(see().authorBonus, 0);
+  assert.equal(see().points[1], 10);
+  assert.equal(see().points[2], 1);
+  all();
+  reload();
+  assert.notEqual(see().question, first);
+  assert.equal(see().position, 2);
+  vote();
+  assert.equal(see().canBoost, false);
+  assert.throws(() => play(1, 'forecast', { amount: '3', boost: 'yes' }));
+  for (const n of [1, 2, 3, 4]) play(n, 'forecast', { amount: '3' });
+  assert.equal(see().points[1], 15);
+  all();
+  assert.equal(see().cycle, 2);
+  assert.equal(see().phase, 'opinionWrite');
+  for (const n of [1, 2, 3, 4]) play(n, 'passDilemma');
+  assert.equal(see().size, 1);
+  vote();
+  assert.equal(see().canBoost, true);
+  for (const n of [1, 2, 3, 4])
+    play(n, 'forecast', { amount: '0', boost: 'yes' });
+  assert.equal(see().author, null);
+  assert.equal(see().points[1], 12);
+  assert.equal(see().final, true);
+  assert.equal(see().records.exact[1], 2);
+});
+
+test('opinion: the slider counts locked votes only, even after a voter leaves', () => {
+  const { all, play, control, see, board } = room('opinion', 5);
+  all();
+  play(1, 'dilemma', { question: 'Хто?', a: 'Кіт', b: 'Пес' });
+  control(1, 'skip');
+  play(1, 'pickSide', { side: 'a' });
+  play(2, 'pickSide', { side: 'b' });
+  play(3, 'pickSide', { side: 'b' });
+  play(4, 'pickSide', { side: 'a' });
+  control(1, 'skipPlayer', { number: 5 });
+  assert.equal(see().others, 3);
+  assert.throws(() => play(5, 'forecast', { amount: '1' }));
+  assert.equal(see().progress.total, 4);
+  play(4, 'leave');
+  assert.equal(see().others, 3);
+  for (const n of [1, 2, 3])
+    play(n, 'forecast', { amount: n === 1 ? '1' : '2' });
+  assert.equal(see().phase, 'result');
+  assert.equal(board().sides[4], 'a');
+  assert.equal(board().sides[5], undefined);
+  assert.equal(see().authorBonus, 5);
+  assert.equal(see().earned[2], 5);
+});
+
 test('double: private pair, one free-form answer, named review, unanimous confirmation of the latest scores', () => {
   const r = room('double');
   const { all, play, see, board, control } = r;
@@ -393,6 +549,7 @@ test('last unready guest disconnects: start only when enough players remain', ()
 });
 
 const modes = [
+  'opinion',
   'witness',
   'parasite',
   'mind',
@@ -408,7 +565,8 @@ const modes = [
 ];
 for (const mode of modes)
   test(`${mode}: administrator can recover a paused round, skip AFK phases, advance and return to lobby`, () => {
-    const r = room(mode);
+    // A skipped writing phase supplies just one fallback dilemma per circle.
+    const r = mode === 'opinion' ? room(mode, 4, { cycles: 2 }) : room(mode);
     const { control, board, play, see } = r;
     control(1, 'start');
     const first = see().phase;

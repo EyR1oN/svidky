@@ -59,8 +59,9 @@ export function create(config, host, now) {
     'mind',
     'wordbid',
     'double',
+    'opinion',
   ].includes(mode);
-  if (mode === 'wordbid' || mode === 'double')
+  if (mode === 'wordbid' || mode === 'double' || mode === 'opinion')
     valid(config.nick !== undefined, 'Введи нік, щоб грати разом.');
   if (byCycles)
     valid([1, 2, 3].includes(cycles), 'Обери від одного до трьох кіл.');

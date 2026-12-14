@@ -2,6 +2,28 @@ const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 const url = process.argv[2] || 'http://127.0.0.1:8794/';
 const click = (p, key) => p.click(`[data-cmd="${key}"]`);
+async function agree(players) {
+  for (const p of players) await click(p, 'agree');
+}
+async function manage(p, cmd) {
+  if (!(await p.locator('#roomTools').evaluate((el) => el.open)))
+    await p.click('#roomTools summary');
+  await click(p, cmd);
+}
+async function approve(ps) {
+  const voters = [];
+  for (const p of ps) {
+    await p.getByRole('heading', { name: 'Спільне рішення' }).waitFor();
+    if (await p.locator('[data-cmd="ruleVote:yes"]').count()) voters.push(p);
+  }
+  assert.ok(voters.length >= 2);
+  for (const p of voters.slice(0, Math.floor(voters.length / 2) + 1))
+    await click(p, 'ruleVote:yes');
+  for (const p of ps)
+    await p
+      .getByRole('heading', { name: 'Спільне рішення' })
+      .waitFor({ state: 'detached' });
+}
 const scenarios = {
   async wordtrap(h, ps) {
     const all = [h, ...ps];
@@ -80,13 +102,19 @@ const scenarios = {
     await ps[0].click('#proposal summary');
     await ps[0].fill('[name=text]', theme);
     await ps[0].click('[data-action=propose] button');
-    await click(h, 'choose:0');
+    for (const p of ps) await click(p, 'voteTopic:1');
+    await h.waitForSelector('[data-phase=discussion]');
     await h.getByText(theme, { exact: true }).waitFor();
     await h.getByText('ЗА', { exact: true }).waitFor();
     await h.getByText('ПРОТИ', { exact: true }).waitFor();
     assert.equal(await h.locator('#clock').count(), 0);
-    await h.getByText('До оцінювання', { exact: false }).waitFor();
-    await click(h, 'next');
+    const speakers = [];
+    for (const p of ps) {
+      await p.waitForSelector('[data-phase=discussion]');
+      if (await p.locator('[data-cmd=agree]').count()) speakers.push(p);
+    }
+    assert.equal(speakers.length, 2);
+    await agree(speakers);
     const jury = [];
     for (const p of ps) {
       await p.getByRole('heading', { name: 'Оцінювання' }).waitFor();
@@ -102,9 +130,9 @@ const scenarios = {
           fullPage: true,
         });
       await p.click('[data-action=rate] button');
-      await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+      if (p !== jury.at(-1))
+        await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
     }
-    await click(h, 'next');
     await h.getByText('+2 за виступ').first().waitFor();
     assert.equal(await h.getByText('+2 за виступ').count(), 2);
   },
@@ -138,23 +166,23 @@ const scenarios = {
         numeric ? String(100 + i) : `Моя відповідь ${i}`,
       );
       await p.click('[data-action=respond] button');
-      await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+      if (p !== ps.at(-1))
+        await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
     }
-    await click(h, 'next');
     await h
       .locator('.twinGrid')
       .getByText(numeric ? '103' : 'Моя відповідь 3')
       .waitFor();
     const second = await h.locator('.twinRow .twinText').nth(1).innerText();
-    await click(h, 'speaker:1');
+    await manage(ps[0], 'control:speaker');
     await ps[0].locator('.twinFocus .twinText').getByText(second).waitFor();
-    await click(h, 'next');
+    await manage(ps[0], 'control:skip');
     for (const p of ps) {
       await p.locator('[name=pick]').first().check();
       await p.click('[data-action=suspect] button');
-      await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+      if (p !== ps.at(-1))
+        await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
     }
-    await click(h, 'next');
     const odd =
       ps[
         questions.findIndex(
@@ -163,15 +191,14 @@ const scenarios = {
       ];
     await odd.locator('[data-action=bonus] input').first().check();
     await odd.click('[data-action=bonus] button');
-    await h.getByText('✓ Вибір зафіксовано').waitFor();
-    await click(h, 'next');
+    await h.waitForSelector('main[data-phase=result]');
   },
   async roles(h, ps) {
     await h.getByText('Увійди в роль', { exact: true }).waitFor();
     await ps[0].fill('#sayText', 'Може комусь потрібен сир?');
     await ps[0].press('#sayText', 'Enter');
     await h.getByText('Гравець 1', { exact: false }).first().waitFor();
-    await click(h, 'next');
+    await agree(ps);
     for (const p of ps) {
       await p.waitForSelector('[data-action=unmask]');
       const lists = await p.locator('.chatGuess fieldset').all();
@@ -191,18 +218,18 @@ const scenarios = {
         3,
       );
       await p.click('[data-action=unmask] button.primary');
-      await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+      if (p !== ps.at(-1))
+        await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
     }
-    await click(h, 'next');
     await h.getByText('замало повідомлень', { exact: false }).first().waitFor();
   },
   async chat(h, ps) {
     const [a, b] = ps;
     const draft = 'Та я тут уперше!';
     await b.fill('#sayText', draft);
-    await click(h, 'pause');
+    await click(a, 'control:pause');
     await b.waitForSelector('#sayText[readonly]');
-    await click(h, 'pause');
+    await click(a, 'control:resume');
     await b.waitForSelector('#sayText:not([readonly])');
     assert.equal(await b.inputValue('#sayText'), draft);
     await a.fill('#sayText', '<img src=x> Це точно наш чат?');
@@ -234,7 +261,7 @@ const scenarios = {
     assert.equal(await b.locator('#chatLog').evaluate((el) => el.scrollTop), 0);
     await click(b, 'latest');
     await b.waitForSelector('#chatJump', { state: 'hidden' });
-    await click(h, 'next');
+    await agree(ps);
     for (const p of ps) {
       await p.waitForSelector('[data-action=unmask]');
       assert.equal(await p.locator('.chatGuess details').count(), 3);
@@ -256,9 +283,9 @@ const scenarios = {
           );
       }
       await p.click('[data-action=unmask] button.primary');
-      await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+      if (p !== ps.at(-1))
+        await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
     }
-    await click(h, 'next');
     await h.getByText('впізнали:', { exact: false }).first().waitFor();
   },
   async hotline(h, ps) {
@@ -287,7 +314,7 @@ const scenarios = {
       const secrets = await Promise.all(
         actors.map((p) => p.innerText('.phoneSecret h2')),
       );
-      await click(h, 'next');
+      await agree(actors);
       await h.waitForSelector('.callPanel.phone #clock');
       const accuser =
         actors[
@@ -296,15 +323,15 @@ const scenarios = {
             : 1
         ];
       const defender = actors.find((p) => p !== accuser);
-      await click(h, 'evidence:0');
+      await manage(ps[0], 'control:evidence:0');
       await accuser.getByText('Доказ 1', { exact: true }).waitFor();
       assert.equal(
         await defender.getByText('Доказ 1', { exact: true }).count(),
         0,
       );
-      await click(h, 'next');
-      for (const p of ps) {
-        if (p === defender) continue;
+      await agree(ps);
+      const voters = ps.filter((p) => p !== defender);
+      for (const p of voters) {
         await p.waitForSelector('[data-action=identify]');
         assert.equal(await p.locator('.picks input').count(), 6);
         if (i === 1 && !actors.includes(p) && process.env.SHOTS)
@@ -319,23 +346,24 @@ const scenarios = {
           await f.locator('input').nth(index).check();
         }
         await p.click('[data-action=identify] button');
-        await p.getByText('✓ Вибір прийнято').waitFor();
+        if (p !== voters.at(-1))
+          await p.getByText('✓ Вибір прийнято').waitFor();
       }
-      await h.getByText('Відповіли: 3 з 3').waitFor();
-      await click(h, 'next');
       await h.getByText('Справжній мотив').waitFor();
       if (i === 1) {
-        await h.click('#review-1 summary');
-        await click(h, 'adjust:1::false');
+        await ps[0].click('#review-1 summary');
+        await click(ps[0], 'adjust:1::false');
+        await approve(ps);
         await ps[0]
-          .getByText('бонус знято ведучим', { exact: false })
+          .getByText('бонус знято голосуванням', { exact: false })
           .waitFor();
-        await click(h, 'adjust:1::true');
+        await click(ps[0], 'adjust:1::true');
+        await approve(ps);
         await ps[0]
-          .getByText('бонус знято ведучим', { exact: false })
+          .getByText('бонус знято голосуванням', { exact: false })
           .waitFor({ state: 'detached' });
       }
-      if (i < ps.length) await click(h, 'next');
+      if (i < ps.length) await agree(ps);
     }
     assert.equal(callers.size, ps.length);
     assert.equal(operators.size, ps.length);
@@ -345,7 +373,7 @@ const scenarios = {
         path: `${process.env.SHOTS}/reveal.png`,
         fullPage: true,
       });
-    await click(h, 'lobby');
+    await agree(ps);
     await h.waitForSelector('.code');
   },
   async funds(h, ps) {
@@ -359,7 +387,7 @@ const scenarios = {
         await ps[2].getByText('Пораду надіслано', { exact: false }).waitFor();
         await ps[1].waitForSelector('.incoming');
       }
-      await click(h, 'next');
+      await agree(ps);
       for (const [i, p] of ps.entries()) {
         await p.waitForSelector('[data-action=order]');
         if (round === 1 && i === 1) {
@@ -375,10 +403,8 @@ const scenarios = {
         if (round === 2) await click(p, 'minus:0');
         await p.click('[data-action=order] .primary');
       }
-      await h.getByText('Заявок: 4 / 4', { exact: false }).waitFor();
-      await click(h, 'next');
       await h.waitForSelector('.newsFlash');
-      if (round < 3) await click(h, 'next');
+      if (round < 3) await agree(ps);
     }
     for (const p of [h, ...ps])
       await p.getByRole('heading', { name: 'Фінал' }).waitFor();
@@ -388,7 +414,7 @@ const scenarios = {
         path: `${process.env.SHOTS}/final.png`,
         fullPage: true,
       });
-    await h.click('.exchange [data-cmd=lobby]');
+    await agree(ps);
     await h.waitForSelector('.code');
   },
   async chaos(h, ps) {
@@ -444,7 +470,7 @@ const scenarios = {
     await click(sender, 'guarantee:50');
     await recipient.getByText(/Гарантія до 50/).waitFor();
     assert.equal(await h.locator('.adviceCard,.incoming').count(), 0);
-    await click(h, 'next');
+    await agree(ps);
     await ps[0].selectOption('[name=decision]', 'fraud');
     assert.equal(await ps[0].inputValue('[data-asset="0"]'), '1');
     await ps[0].selectOption('[name=decision]', '');
@@ -463,8 +489,6 @@ const scenarios = {
       await ps[0].screenshot({ path: `${process.env.SHOTS}/order.png` });
     for (const p of [ps[0], ps[2], ps[3]])
       await p.click('[data-action=order] .primary');
-    await h.getByText('Заявок: 4 / 4', { exact: false }).waitFor();
-    await click(h, 'next');
     await ps[0].waitForSelector('.newsFlash');
     await h.getByText('Хто кого переконав').waitFor();
     assert.equal(await h.locator('.rankItem .reputation').count(), 4);
@@ -497,9 +521,9 @@ const scenarios = {
     for (const [i, p] of ps.entries()) {
       await p.fill('[name=amount]', i % 2 ? '10' : '30');
       await p.click('[data-action=bid] button.primary');
-      await p.getByText('Ставку прийнято', { exact: false }).waitFor();
+      if (p !== ps.at(-1))
+        await p.getByText('Ставку прийнято', { exact: false }).waitFor();
     }
-    await click(h, 'next');
     await a.click('#offer summary');
     await a.selectOption('[name=claim]', '0');
     await a.click('[data-action=offer] button');
@@ -509,9 +533,9 @@ const scenarios = {
     for (const p of ps) {
       await p.selectOption('[name=pick]', '0');
       await p.click('[data-action=solve] button');
-      await p.getByText('Голос прийнято', { exact: false }).waitFor();
+      if (p !== ps.at(-1))
+        await p.getByText('Голос прийнято', { exact: false }).waitFor();
     }
-    await click(h, 'next');
   },
   async mind(h, ps) {
     await h.getByText('Я виграю мільйон.', { exact: false }).waitFor();
@@ -520,20 +544,21 @@ const scenarios = {
       await p.waitForSelector('[data-action=imitate]');
       if ((await p.innerText('main')).includes('Це про тебе')) focus = p;
       await p.fill('[name=text]', `Сир ${i}`);
+      assert.ok(!(await h.innerText('main')).includes('Сир 0'));
       await p.click('[data-action=imitate] button');
-      await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+      if (p !== ps.at(-1))
+        await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
     }
     assert.ok(focus);
-    assert.ok(!(await h.innerText('main')).includes('Сир 0'));
-    await click(h, 'next');
-    for (const p of ps.filter((p) => p !== focus)) {
+    const readers = ps.filter((p) => p !== focus);
+    for (const p of readers) {
       await p.waitForSelector('[data-action=recognize]');
       assert.equal(await p.locator('[name=pick]:disabled').count(), 1);
       await p.locator('[name=pick]:enabled').first().check();
       await p.click('[data-action=recognize] button');
-      await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+      if (p !== readers.at(-1))
+        await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
     }
-    await click(h, 'next');
     await h.getByText('ОРИГІНАЛ', { exact: false }).waitFor();
   },
   async butterfly(h, ps) {
@@ -550,14 +575,14 @@ const scenarios = {
       }
       await p.check('[name=pick][value="1"]');
       await p.click('[data-action=trap] button');
-      await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+      if (p !== ps.at(-1))
+        await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
     }
-    await click(h, 'next');
     for (const p of ps) await p.waitForSelector('.paper');
     const hands = await Promise.all(
       ps.map((p) => p.locator('.privateEvent').allTextContents()),
     );
-    await click(h, 'next');
+    await agree(ps);
     for (const [index, p] of ps.entries()) {
       await p.waitForSelector('.letterRow');
       assert.ok(hands[index].length > 0);
@@ -578,6 +603,7 @@ const scenarios = {
         ['1', '2', '3'],
       );
       await p.click('[data-action=chain] .primary');
+      if (p === ps.at(-1)) break;
       await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
       await p.getByText('А → Б → В', { exact: false }).waitFor();
       assert.deepEqual(
@@ -585,35 +611,42 @@ const scenarios = {
         hands[index],
       );
     }
-    await click(h, 'next');
-    await h.click('#review-0 summary');
-    const toggle = h.locator('[data-cmd^="adjust:0:0:"]');
+    await ps[0].click('#review-0 summary');
+    const toggle = ps[0].locator('[data-cmd^="adjust:0:0:"]');
     await toggle.click();
-    await ps[0].getByText('Рішення ведучого').waitFor();
-    await h.getByText('Скасувати зміну').waitFor();
+    await approve(ps);
+    await ps[0].getByText('Спільне рішення').waitFor();
+    await ps[0].getByText('Скасувати зміну').waitFor();
     await toggle.click();
-    await ps[0].getByText('Рішення ведучого').waitFor({ state: 'detached' });
+    await approve(ps);
+    await ps[0].getByText('Спільне рішення').waitFor({ state: 'detached' });
   },
   async parasite(h, ps) {
     for (const p of ps) await p.waitForSelector('.paper');
     assert.equal(await h.locator('.paper').count(), 0);
-    const invite = ps[0].url();
-    await ps[0].goto('about:blank');
-    await h.waitForSelector('[data-cmd="redial"]:disabled');
-    await ps[0].goto(invite);
-    await ps[0].waitForSelector('.paper');
-    await h.waitForSelector('[data-cmd="redial"]', { state: 'detached' });
-    await click(h, 'next');
+    const invite = ps[1].url();
+    await ps[1].goto('about:blank');
+    await h.getByText(/Поза мережею:/).waitFor();
+    await ps[1].goto(invite);
+    await ps[1].waitForSelector('.paper');
+    await h.getByText(/Поза мережею:/).waitFor({ state: 'detached' });
+    await agree(ps);
     for (const p of ps) {
       await p.selectOption('[name=hunter]', { index: 1 });
       await p.locator('[name=mission]').first().check();
       await p.click('[data-action=guess] button');
-      await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
+      if (p !== ps.at(-1))
+        await p.getByText('Відповідь прийнято', { exact: false }).waitFor();
     }
-    await click(h, 'next');
-    await click(h, 'credit:1');
-    await h.getByText('✓ Виконано').waitFor();
-    await click(h, 'next');
+    for (const p of ps) await click(p, 'confirmMission:yes');
+    await h.waitForSelector('main[data-phase=result]');
+    assert.equal(
+      await h
+        .locator('.line .spread')
+        .filter({ hasText: /✓ \+[123]/ })
+        .count(),
+      4,
+    );
   },
 };
 async function run(browser, mode) {
@@ -623,7 +656,7 @@ async function run(browser, mode) {
     p.setDefaultTimeout(10000);
     p.on('pageerror', (e) => {
       errors.push(e.message);
-      console.error(e.message);
+      console.error(e.stack);
     });
     p.on('dialog', (d) => d.accept());
     if (mode === 'twin' && path) {
@@ -641,7 +674,7 @@ async function run(browser, mode) {
     await p.goto(url + path);
     return p;
   }
-  const h = await open(1220);
+  const h = await open(mode === 'wordtrap' ? 1220 : 320);
   if (mode === 'mind')
     await h.evaluate(() =>
       localStorage.setItem(
@@ -681,13 +714,13 @@ async function run(browser, mode) {
     await h.selectOption('[name=variant]', 'teams');
     await h.selectOption('[name=rounds]', '3');
   }
-  if (mode === 'wordtrap') await h.fill('[name=creator]', 'Творець');
-  else await h.selectOption('[name=playStyle]', 'host');
+  await h.fill('[name=creator]', mode === 'wordtrap' ? 'Творець' : 'Гравець 1');
   await h.click('#setup button');
   const code = await h.innerText('.code');
-  const ps = [];
+  const ps = mode === 'wordtrap' ? [] : [h];
+  const board = mode === 'wordtrap' ? h : await open(1220, '?board=' + code);
   try {
-    for (let i = 0; i < 4; i++) {
+    for (let i = ps.length; i < 4; i++) {
       const p = await open([320, 360, 375, 390][i], '?code=' + code);
       ps.push(p);
       await p.fill('#nick', 'Гравець ' + (i + 1));
@@ -702,10 +735,11 @@ async function run(browser, mode) {
       for (const p of [h, ...ps]) await click(p, 'ready');
     } else {
       await h.getByText('4 онлайн', { exact: false }).waitFor();
-      await click(h, 'next');
+      await agree(ps);
     }
-    await ps[0].waitForSelector('.kicker');
-    for (const [i, p] of [h, ps[0]].entries()) {
+    for (const p of [board, ...ps])
+      await p.waitForSelector('main[data-phase]:not([data-phase=lobby])');
+    for (const [i, p] of [board, ps[0]].entries()) {
       assert.ok(
         await p.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -717,15 +751,15 @@ async function run(browser, mode) {
           fullPage: true,
         });
     }
-    await scenarios[mode](h, ps);
+    await scenarios[mode](board, ps);
     if (mode === 'funds' || mode === 'hotline' || mode === 'wordtrap') {
       assert.deepEqual(errors, []);
       console.log('OK', mode);
       return;
     }
-    for (const p of [h, ...ps])
+    for (const p of [board, ...ps])
       await p.getByRole('heading', { name: 'Рахунок', exact: true }).waitFor();
-    await click(h, 'next');
+    await agree(ps);
     await ps[0]
       .getByText(
         ['debate', 'mind'].includes(mode) ? 'Раунд 2 / 4' : 'Раунд 2 / 5',
@@ -735,11 +769,10 @@ async function run(browser, mode) {
     console.log('OK', mode);
   } finally {
     if (mode !== 'wordtrap') {
-      await h.click('#menu summary');
-      await click(h, 'close');
-      await h.waitForSelector('.collection');
+      await manage(h, 'close');
+      await board.waitForSelector('.collection');
     }
-    for (const p of [h, ...ps]) await p.close();
+    for (const p of [board, ...ps]) await p.close();
   }
 }
 (async () => {

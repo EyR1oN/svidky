@@ -120,6 +120,8 @@ function group(g) {
   return r.people.filter((p) => {
     if (!find(g, p.number)) return false;
     switch (g.phase) {
+      case 'opinionForecast':
+        return !!r.sides[p.number];
       case 'doubleChoose':
         return p.number === r.narrator;
       case 'doubleGuess':
@@ -158,6 +160,12 @@ function submitted(g, p) {
     n = p.number;
   if (g.skips?.turn === g.turn && g.skips.numbers.includes(n)) return true;
   switch (g.phase) {
+    case 'opinionWrite':
+      return Object.hasOwn(r.drafts, n);
+    case 'opinionVote':
+      return !!r.sides[n];
+    case 'opinionForecast':
+      return !!r.forecasts[n];
     case 'doubleGuess':
       return Object.hasOwn(r.answers, n);
     case 'doubleJudge':
@@ -396,7 +404,10 @@ export function complete(g) {
   if (['lobby', 'result'].includes(g.phase) && !isFinal(g) && !canStart(g))
     return false;
   const members = group(g);
-  if (['doubleChoose', 'doubleGuess'].includes(g.phase) && !members.length)
+  if (
+    ['doubleChoose', 'doubleGuess', 'opinionForecast'].includes(g.phase) &&
+    !members.length
+  )
     return true;
   if (
     g.mode === 'wordbid' &&

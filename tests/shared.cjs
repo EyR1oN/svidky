@@ -40,6 +40,7 @@ async function run(browser, mode) {
   try {
     const creator = await open('', 320);
     await click(creator, mode === 'witness' ? 'setup' : 'setup:' + mode);
+    assert.equal(await creator.locator('[name=playStyle]').count(), 0);
     await creator.fill('[name=creator]', 'Перший');
     await creator.click('#setup button');
     const code = await creator.innerText('.code');
@@ -338,6 +339,7 @@ async function run(browser, mode) {
           'wordtrap',
           'wordbid',
           'double',
+          'opinion',
         ])
       await run(browser, mode);
   } finally {

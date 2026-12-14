@@ -9,6 +9,7 @@ import { debate } from './debate.js';
 import { wordtrap, trapReady } from './wordtrap.js';
 import { wordbid } from './wordbid.js';
 import { double } from './double.js';
+import { opinion } from './opinion.js';
 export const games = {
   witness: {
     name: 'Свідки',
@@ -51,6 +52,7 @@ export const games = {
   wordtrap,
   wordbid,
   double,
+  opinion,
 };
 export function poster(key) {
   return `<svg class="poster" viewBox="0 0 130 130" aria-hidden="true"><circle cx="65" cy="65" r="57" fill="none" stroke="currentColor" opacity=".3" stroke-dasharray="3 6" stroke-width="3"/><g fill="#122337">${games[key].art}</g></svg>`;
@@ -164,12 +166,15 @@ export function partyScreen(g, me, button, esc) {
         `<div class="rankRow${self ? ' self' : ''}"><small>${index && board[index - 1][1] === value ? '=' : index + 1}</small><b>${name}${self ? ' · ' + (game.teams ? 'ви' : 'ти') : ''}</b><strong>${value}</strong></div>`,
     )
     .join('');
+  const scoreBar = `<section class="resultBar spread"><div><h2>${final ? 'Фінал' : 'Рахунок'}</h2>
+    <b>${outcome}</b>${personal ? `<small>${game.teams ? 'Ваша команда' : 'Твій рахунок'}: ${personal[1]}${earned !== undefined ? ` · ${earned < 0 ? '' : '+'}${earned} за раунд` : ''}</small>` : ''}</div>
+    ${final ? (host ? button('lobby', 'До лобі', 'primary') : '') : next('Наступний раунд')}</section>`;
+  const ranking = `<details id="ranking" ${final || standby ? 'open' : ''}><summary>Загальний рахунок · ${board.length}</summary>${rows}</details>`;
+  if (g.mode === 'opinion') return body + scoreBar + ranking;
   return (
     title +
-    `<section class="resultBar spread"><div><h2>${final ? 'Фінал' : 'Рахунок'}</h2>
-    <b>${outcome}</b>${personal ? `<small>${game.teams ? 'Ваша команда' : 'Твій рахунок'}: ${personal[1]}${earned !== undefined ? ` · ${earned < 0 ? '' : '+'}${earned} за раунд` : ''}</small>` : ''}</div>
-    ${final ? (host ? button('lobby', 'До лобі', 'primary') : '') : next('Наступний раунд')}</section>
-    <div class="resultGrid${final || standby ? ' finished' : ''}"><aside><details id="ranking" ${final || standby ? 'open' : ''}><summary>Загальний рахунок · ${board.length}</summary>${rows}</details></aside><div>${body}</div></div>`
+    scoreBar +
+    `<div class="resultGrid${final || standby ? ' finished' : ''}"><aside>${ranking}</aside><div>${body}</div></div>`
   );
 }
 function parasite({

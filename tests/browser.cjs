@@ -32,7 +32,7 @@ async function run(browser) {
   await host.getByText('6 000 раундів', { exact: false }).waitFor();
   await shot(host, 'home');
   await click(host, 'setup');
-  await host.selectOption('[name=playStyle]','host');
+  await host.fill('[name=creator]', 'Свідок 0');
   await host.selectOption('[name=level]', 'X');
   await host.click('#setup button');
   await click(host, 'copy');
@@ -42,15 +42,19 @@ async function run(browser) {
   await click(host, 'qr');
   await host.waitForSelector('#qr img:visible, #qr canvas:visible');
   await host.keyboard.press('Escape');
-  const pages = [];
-  for (let i = 0; i < 4; i++) {
-    const p = await open([360, 390, 320, 1200][i], i ? '?code=' + code : '');
+  const pages = [host];
+  for (let i = 1; i < 4; i++) {
+    const p = await open([0, 360, 320, 390][i], i === 1 ? '' : '?code=' + code);
     pages.push(p);
-    if (!i) {
+    if (i === 1) {
       await shot(p, 'mobile');
       // Only the final two expansion rounds remain for this group.
-      await p.evaluate(() => localStorage.setItem('sv2:history',
-        JSON.stringify(Array.from({ length: 5998 }, (_, id) => id))));
+      await p.evaluate(() =>
+        localStorage.setItem(
+          'sv2:history',
+          JSON.stringify(Array.from({ length: 5998 }, (_, id) => id)),
+        ),
+      );
       await click(p, 'entry');
       await p.fill('#code', code.toLowerCase());
       await p.click('#entry button');
@@ -58,7 +62,10 @@ async function run(browser) {
     await p.fill('#nick', 'Свідок ' + i);
     if (i === 2) {
       for (const t of [0, 1])
-        await p.locator(`[data-cmd="team:${t}"]`).getByText('Свідок ' + t).waitFor();
+        await p
+          .locator(`[data-cmd="team:${t}"]`)
+          .getByText('Свідок ' + t)
+          .waitFor();
       await shot(p, 'join');
     }
     await click(p, 'team:' + (i % 2));
@@ -68,36 +75,54 @@ async function run(browser) {
   await shot(host, 'lobby');
   await click(host, 'select:3');
   await click(host, 'move');
-  await host.waitForSelector('[data-cmd=next]:disabled');
+  await host.waitForSelector('[data-cmd=agree]:disabled');
   await click(host, 'shuffle');
-  await host.waitForSelector('[data-cmd=next]:enabled');
+  await host.waitForSelector('[data-cmd=agree]:enabled');
   await click(host, 'select:2');
   await pages[1].goto('about:blank');
   await host.getByText('Поза мережею').waitFor();
   await pages[1].goto(invite);
   await pages[1].waitForSelector('#profile');
   await host.getByText('4 онлайн').waitFor();
-  assert.equal(await host.locator('[data-cmd=move]').count(),0,'an old selection must not reappear after reconnect');
-  await click(host, 'next');
+  assert.equal(
+    await host.locator('[data-cmd=move]').count(),
+    0,
+    'an old selection must not reappear after reconnect',
+  );
+  for (const p of pages) await click(p, 'agree');
   const texts = [];
   for (const p of pages) {
     await p.waitForSelector('.paper');
     texts.push(...(await p.locator('.paper').allInnerTexts()));
   }
   assert.equal(new Set(texts.map((t) => t.split('\n').at(-1))).size, 12);
-  await shot(pages[0], 'study');
-  await click(host, 'pause');
-  await pages[0].waitForSelector('.paper', { state: 'detached' });
-  await click(host, 'pause');
-  await click(host, 'skip');
-  await host.getByText('Оберіть команду, яку допитувати першою', { exact: false }).waitFor();
+  await shot(pages[1], 'study');
+  await click(host, 'control:pause');
+  await pages[1].waitForSelector('.paper', { state: 'detached' });
+  await click(host, 'control:resume');
+  await host.waitForSelector('.paper');
+  await host.click('#roomTools summary');
+  await click(host, 'control:skip');
+  await host.waitForSelector('.talkcard.active');
   await shot(host, 'talk');
-  await click(host, 'talk:0');
+  const first = await host.getAttribute(
+    '.talkcard.active [data-talk-clock]',
+    'data-talk-clock',
+  );
   await host.getByText('Говорить зараз', { exact: false }).first().waitFor();
-  assert.ok(await host.locator('[data-cmd="talk:0"]').isDisabled());
-  await click(host,'talk:1');
-  await host.waitForSelector('[data-cmd="talk:1"].active');
-  assert.ok(await host.locator('[data-cmd="talk:0"]').isEnabled());
+  async function pass() {
+    for (const p of pages) await p.waitForSelector('main[data-phase=talk]');
+    const team = [];
+    for (const p of pages)
+      if (await p.locator('[data-cmd=agree]').count()) team.push(p);
+    assert.equal(team.length, 2);
+    for (const p of team) await click(p, 'agree');
+  }
+  await pass();
+  for (const p of pages)
+    await p.waitForSelector(
+      `.talkcard.active [data-talk-clock="${1 - Number(first)}"]`,
+    );
   await shot(host, 'talk-active');
   for (const p of [pages[0], pages[1]]) {
     await p.waitForFunction(() =>
@@ -106,9 +131,9 @@ async function run(browser) {
       ),
     );
   }
-  await click(host, 'next');
-  await host.getByText('Чекаємо на обов’язкові відповіді',{exact:false}).waitFor();
-  assert.equal(await host.locator('[data-cmd=force]').count(),0);
+  await pass();
+  await host.waitForSelector('#ballot');
+  assert.equal(await host.locator('[data-cmd=force]').count(), 0);
   for (const i of [0, 1, 2, 3]) {
     const p = pages[i];
     await p.waitForSelector('[data-cmd=submit]');
@@ -117,39 +142,63 @@ async function run(browser) {
     if (i === 2 || i === 3) await shot(p, 'answers-' + i);
     if (i === 2) {
       await p.click('a[href="#bonus"]');
-      await p.waitForFunction(() => document.querySelector('#bonus').getBoundingClientRect().top < innerHeight);
+      await p.waitForFunction(
+        () =>
+          document.querySelector('#bonus').getBoundingClientRect().top <
+          innerHeight,
+      );
     }
     for (const select of await p.locator('#own select, #bonus select').all())
       await select.selectOption({ index: 1 });
-    assert.equal(await p.isDisabled('[data-cmd=submit]'),false);
+    assert.equal(await p.isDisabled('[data-cmd=submit]'), false);
     await click(p, 'submit');
-    if (i < 3) await p.getByText('Твої відповіді прийнято', { exact: false }).waitFor();
-    if (!i) await host.getByText('Відповіли: 1 з 2', { exact: false }).waitFor();
+    if (i < 3)
+      await p.getByText('Твої відповіді прийнято', { exact: false }).waitFor();
+    if (!i)
+      await host.getByText('Відповіли: 1 з 2', { exact: false }).waitFor();
   }
-  for (const p of [host, ...pages])
-    await p.getByText('Розгадка раунду').waitFor();
-  const history = await host.evaluate(() => JSON.parse(localStorage.getItem('sv2:history')));
+  for (const p of pages) await p.getByText('Розгадка раунду').waitFor();
+  const history = await host.evaluate(() =>
+    JSON.parse(localStorage.getItem('sv2:history')),
+  );
   assert.equal(history.length, 1);
   assert.ok([5998, 5999].includes(history[0]));
   await shot(host, 'result');
   const original = await pages[0].innerText('.score');
   await host.click('#review-0 summary');
-  assert.equal(await pages[0].locator('.ruling').count(),0);
+  async function approve() {
+    for (const p of pages)
+      await p.getByRole('heading', { name: 'Спільне рішення' }).waitFor();
+    const voters = [];
+    for (const p of pages)
+      if (await p.locator('[data-cmd="ruleVote:yes"]').count()) voters.push(p);
+    assert.equal(voters.length, 2);
+    for (const p of voters) await click(p, 'ruleVote:yes');
+    await host
+      .getByRole('heading', { name: 'Спільне рішення' })
+      .waitFor({ state: 'detached' });
+  }
   await host.locator('[data-cmd^="adjust:0:0:"]:enabled').first().click();
-  await pages[0].getByText('Рішення ведучого').waitFor();
-  assert.notEqual(await pages[0].innerText('.score'),original);
-  await shot(host,'correction');
-  await click(host,'adjust:0:0:null');
-  await pages[0].getByText('Рішення ведучого').waitFor({state:'detached'});
-  assert.equal(await pages[0].innerText('.score'),original);
-  await click(host, 'next');
+  await approve();
+  await host
+    .locator('.gold')
+    .filter({ hasText: 'Спільне рішення' })
+    .first()
+    .waitFor();
+  assert.notEqual(await pages[0].innerText('.score'), original);
+  await shot(host, 'correction');
+  await click(host, 'adjust:0:0:null');
+  await approve();
+  await host.getByText('Спільне рішення').waitFor({ state: 'detached' });
+  assert.equal(await pages[0].innerText('.score'), original);
+  for (const p of pages) await click(p, 'agree');
   await pages[3].waitForSelector('.paper');
   await pages[2].goto('about:blank');
-  await host.getByRole('button',{name:'Запросити заміну в лобі'}).click();
-  await host.getByText('Переграємо раунд 2',{exact:false}).waitFor();
+  await host.getByText('Свідок 2 (офлайн)', { exact: false }).first().waitFor();
   await pages[2].goto(invite);
-  await host.waitForSelector('[data-cmd=next]:enabled');
-  await host.click('#menu summary');
+  await pages[2].waitForSelector('.paper');
+  await host.click('#roomTools summary');
+  assert.ok(await host.isEnabled('[data-cmd="control:restart"]'));
   await click(host, 'close');
   await pages[3].waitForSelector('#code');
   assert.deepEqual(errors, []);

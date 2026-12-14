@@ -1990,9 +1990,6 @@ main[data-view] h2 {
 main[data-phase='pitch'] button[data-cmd^='voteTopic:'] {
   margin-bottom: 10px;
 }
-#creatorSetup[hidden] {
-  display: none;
-}
 main[data-view='player'] .stageBody:not(:has(.panel)):empty {
   display: none;
 }
@@ -2195,7 +2192,11 @@ main[data-game='double'] .panel {
 .pairAnswer p {
   white-space: pre-wrap;
 }
-main[data-view='player']:is([data-phase='doubleJudge'], [data-phase='doubleConfirm']) .doublePair {
+main[data-view='player']:is(
+    [data-phase='doubleJudge'],
+    [data-phase='doubleConfirm']
+  )
+  .doublePair {
   position: sticky;
   top: 0;
   padding-block: 6px;
@@ -2239,4 +2240,268 @@ main[data-view] .pairMarks input {
   min-height: 0;
   margin: 0;
   accent-color: #d6b3ff;
+}
+/* Народна думка */
+main[data-game='opinion'] {
+  --op-blue: #84ccff;
+  --op-orange: #ffae79;
+}
+main[data-game='opinion'][data-view='player'] {
+  max-width: 740px;
+}
+.op-a {
+  --side: var(--op-blue);
+}
+.op-b {
+  --side: var(--op-orange);
+}
+[data-action='dilemma'] label[class],
+.opNumbers strong {
+  color: var(--side);
+}
+[data-action='dilemma'] input {
+  color: var(--text);
+}
+.opIdea:not(:empty) {
+  margin: 8px 0 12px;
+  color: var(--op-blue);
+}
+.opVote {
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.opVote legend,
+.opProgress {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.opProgress {
+  display: block;
+  margin-top: 12px;
+  text-align: center;
+}
+.opVote label {
+  position: relative;
+  margin: 0;
+  cursor: pointer;
+}
+.opVote input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.opOption {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 11px;
+  margin: 8px 0;
+  background: color-mix(in srgb, var(--side) 9%, #102338);
+  border: 1px solid color-mix(in srgb, var(--side) 60%, #102338);
+  border-radius: 14px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.opOption b {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: #0c2235;
+  background: var(--side);
+  font-size: 1.1rem;
+}
+.opOption small {
+  display: block;
+  color: var(--side);
+  margin-top: 3px;
+}
+.opVote input:checked + .opOption {
+  box-shadow: inset 0 0 0 2px var(--side);
+}
+.opVote input:checked + .opOption::after {
+  content: '✓';
+  margin-left: auto;
+  color: var(--side);
+}
+.opVote input:focus-visible + .opOption,
+.opRail:has(input:focus-visible) {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+.opNumbers,
+.opPersonal > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.opNumbers {
+  margin-top: 12px;
+}
+.opNumbers strong {
+  font-size: 1.4rem;
+  line-height: 1.3;
+}
+.opSlider {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 4px 0 12px;
+}
+.opSlider button {
+  flex: 0 0 44px;
+  font-size: 1.3rem;
+  padding: 0;
+}
+.opRail {
+  position: relative;
+  flex: 1;
+  height: 48px;
+  border-radius: 8px;
+}
+.opDots {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  align-items: center;
+}
+.opDots i {
+  flex: 1;
+  display: grid;
+  place-items: center;
+}
+.opDots i::before {
+  content: '';
+  width: min(80%, 26px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--op-orange);
+}
+.opDots i.blue::before {
+  background: var(--op-blue);
+}
+.opRail::before {
+  content: '';
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  width: 4px;
+  left: var(--cut);
+  transform: translateX(-50%);
+  background: white;
+  border-radius: 5px;
+  box-shadow: 0 0 0 2px #132639;
+  z-index: 1;
+  pointer-events: none;
+}
+.opRail input {
+  position: absolute;
+  inset: 0 -12px;
+  width: calc(100% + 24px);
+  max-width: none;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  appearance: none;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.opRail input::-webkit-slider-thumb {
+  appearance: none;
+  width: 24px;
+  height: 44px;
+}
+.opRail input::-moz-range-thumb {
+  width: 24px;
+  height: 44px;
+  border: none;
+}
+.opBoost {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  margin: 8px 0;
+  font-size: 0.94rem;
+}
+.opBoost input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--gold);
+}
+.opBoost small {
+  display: block;
+  font-weight: 400;
+}
+.opGroups {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.opGroup {
+  background: #102338;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.opGroup .opOption {
+  margin: 0;
+  border-radius: 12px 12px 0 0;
+}
+.opGroup .opOption strong {
+  margin-left: auto;
+  flex: none;
+  color: var(--side);
+  font-size: 0.9rem;
+}
+.opNames {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 9px;
+  color: var(--muted);
+}
+.opNames span {
+  padding: 3px 8px;
+  background: var(--card);
+  border-radius: 7px;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+.opNames .opSelf {
+  color: var(--side);
+  outline: 1px solid var(--side);
+}
+.opPersonal {
+  margin-top: 12px;
+  line-height: 1.65;
+  font-size: 0.95rem;
+}
+.opPersonal b {
+  white-space: nowrap;
+}
+.opPersonal div:last-child {
+  color: var(--gold);
+}
+@media (max-width: 520px) {
+  .opGroups {
+    grid-template-columns: 1fr;
+  }
+  .opGroup .opOption {
+    padding: 8px 10px;
+  }
+  .opNames {
+    padding: 8px 10px;
+  }
 }

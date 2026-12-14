@@ -5,6 +5,7 @@ import { selectChain } from './butterfly.js';
 import { trapReady } from './wordtrap.js';
 import { countHint } from './wordbid.js';
 import { pickCard } from './double.js';
+import { inspire, updateSplit } from './opinion.js';
 import {
   adminMenu,
   boardLink,
@@ -25,7 +26,15 @@ const $ = (id) => document.getElementById(id);
 let mode = 'witness';
 const game = () => (g?.legacy ? games[mode].classic : games[mode]);
 const usesCycles = () =>
-  ['hotline', 'debate', 'wordtrap', 'mind', 'wordbid', 'double'].includes(mode);
+  [
+    'hotline',
+    'debate',
+    'wordtrap',
+    'mind',
+    'wordbid',
+    'double',
+    'opinion',
+  ].includes(mode);
 const isTeam = () => game().teams || g?.variant === 'teams';
 const app = $('app');
 const esc = (value) =>
@@ -71,9 +80,45 @@ function save(key, value) {
 window.addEventListener('storage', (e) => {
   if (!e.key) memory.clear();
   else if (e.key.startsWith('sv2:')) memory.delete(e.key.slice(4));
-  if ((!e.key || e.key === 'sv2:host') && app.querySelector('.collection'))
+  if (
+    (!e.key || ['sv2:host', 'sv2:last'].includes(e.key)) &&
+    app.querySelector('.collection')
+  )
     home();
 });
+function playerToResume() {
+  try {
+    const code = sessionStorage.getItem('sv2:activeRoom');
+    if (code && read('id:' + code)) return code;
+  } catch {
+    // Use the most recent room if the tab has no storage.
+  }
+  return read('last', null);
+}
+function otherRooms(code) {
+  const rooms = read('recentRooms', []);
+  return Array.isArray(rooms)
+    ? rooms.filter((c) => c !== code && codeRE.test(c) && read('id:' + c))
+    : [];
+}
+function rememberPlayer(code) {
+  try {
+    sessionStorage.setItem('sv2:activeRoom', code);
+  } catch {
+    // Local storage is the fallback for other tabs.
+  }
+  save('recentRooms', [code, ...otherRooms(code)].slice(0, 10));
+  if (read('last') !== code) save('last', code);
+}
+function forgetPlayer(code) {
+  try {
+    if (sessionStorage.getItem('sv2:activeRoom') === code)
+      sessionStorage.removeItem('sv2:activeRoom');
+  } catch {}
+  const remaining = otherRooms(code);
+  save('recentRooms', remaining);
+  if (read('last') === code) save('last', remaining[0] ?? null);
+}
 function tabHost() {
   try {
     return JSON.parse(sessionStorage.getItem('sv2:activeHost'));
@@ -199,10 +244,12 @@ function home() {
   reset();
   mode = 'witness';
   const last = hostToResume();
+  const active = playerToResume();
   app.innerHTML = `<section class="spread welcome"><div>
     <span class="kicker">Ігри для голосового чату</span>
     <h1>Усі в зборі<em>?</em></h1>
-    <p>Грайте всі разом із телефонів. Для Discord можна відкрити окреме табло.</p>
+    <p>Кожен грає зі свого телефона чи комп’ютера. Запроси друзів кодом, посиланням або QR.</p>
+    ${active ? `<p>${button('resume', 'Повернутися до гри · ' + esc(active), 'quiet')}</p>` : ''}
     ${last ? `<p>${button('restore', 'Повернутися до табло · ' + esc(last.code), 'quiet')}</p>` : ''}
     </div>${button('entry', 'Приєднатися за кодом →', 'primary')}</section>
     <div class="catalogHead"><h2>Ігри <small id="found" aria-live="polite">${Object.keys(games).length}</small></h2>
@@ -211,12 +258,11 @@ function home() {
 function setup() {
   window.scrollTo(0, 0);
   app.innerHTML =
-    wrap(`${button('home', '← Усі ігри', 'quiet')}<p></p><span class="kicker">${game().size} гравців · без ведучого</span><h1>${game().name}</h1>
+    wrap(`${button('home', '← Усі ігри', 'quiet')}<p></p><span class="kicker">${game().size} гравців</span><h1>${game().name}</h1>
     <p>${game().description}</p>
     <form id="setup" class="panel stack">
-    ${!['wordtrap', 'wordbid', 'double'].includes(mode) ? `<label>Твоя участь<select name="playStyle"><option value="play">Граю разом з усіма</option><option value="host">Лише веду гру</option></select></label>` : ''}
-    <div id="creatorSetup"><label>Твій нік<input name="creator" minlength="2" maxlength="24" required value="${esc(nick)}" placeholder="Ти теж граєш"></label>
-    <small>Ти адміністратор. Можна взяти паузу, пропустити етап або передати права. Табло — в окремій вкладці.</small></div>
+    <div><label>Твій нік<input name="creator" minlength="2" maxlength="24" required value="${esc(nick)}" placeholder="Введи нік"></label>
+    <small>Ти граєш і керуєш кімнатою. Права можна передати іншому гравцеві.</small></div>
     ${mode === 'exchange' ? exchangeSetup(select) : ''}
     ${
       mode === 'chat'
@@ -236,7 +282,7 @@ function setup() {
         ? `<label>Складність · час на запам’ятовування<select name="level">${select(levels, 'M')}</select></label>
     <label>До скількох балів граємо?<select name="target">${select({ 12: '12 балів', 18: '18 балів', 24: '24 бали', 0: 'Без обмеження' }, 12)}</select></label>`
         : usesCycles()
-          ? `<label>Кількість кіл<select name="cycles">${select({ 1: '1 коло', 2: '2 кола', 3: '3 кола' }, 1)}</select></label><p>${mode === 'double' ? 'За коло кожен один раз пояснює пару, а решту раундів відгадує.' : mode === 'wordbid' ? 'За коло кожен двічі торгується: раз починає, раз відповідає. В інших раундах відгадує.' : mode === 'mind' ? 'За коло кожен один раз стане головним гравцем.' : mode === 'wordtrap' ? 'За коло кожен раз пояснює, раз відгадує, а решту раундів ставить пастки.' : mode === 'debate' ? 'Кожен бере участь у двох дискусіях за коло. Сторони визначає жереб.' : 'Одне коло — по одному дзвінку на гравця. Кожен встигне і зателефонувати, і відповісти.'}</p>`
+          ? `<label>Кількість кіл<select name="cycles">${select({ 1: '1 коло', 2: '2 кола', 3: '3 кола' }, 1)}</select></label><p>${mode === 'opinion' ? 'За коло кожен пропонує одну дилему. Після прогнозів усі побачать, хто що обрав.' : mode === 'double' ? 'За коло кожен один раз пояснює пару, а решту раундів відгадує.' : mode === 'wordbid' ? 'За коло кожен двічі торгується: раз починає, раз відповідає. В інших раундах відгадує.' : mode === 'mind' ? 'За коло кожен один раз стане головним гравцем.' : mode === 'wordtrap' ? 'За коло кожен раз пояснює, раз відгадує, а решту раундів ставить пастки.' : mode === 'debate' ? 'Кожен бере участь у двох дискусіях за коло. Сторони визначає жереб.' : 'Одне коло — по одному дзвінку на гравця. Кожен встигне і зателефонувати, і відповісти.'}</p>`
           : `<label>Раундів у партії<select name="rounds">${select({ 3: '3 · швидка гра', 5: '5 · стандарт', 10: '10 · довга гра', 15: '15 · марафон' }, 5)}</select></label>`
     }
     <button class="primary full">Створити лобі →</button></form>`);
@@ -245,7 +291,7 @@ function setup() {
 function entry(message = '') {
   reset();
   mode = 'witness';
-  const last = read('last', null);
+  const last = playerToResume();
   app.innerHTML = wrap(`<span class="kicker">Гравець</span><h1>Приєднатися</h1>
     ${message ? `<div class="notice">${esc(message)}</div>` : ''}
     <form class="panel" id="entry"><label>Код кімнати або посилання
@@ -383,6 +429,7 @@ function openSocket() {
       selected = null;
       dirty = false;
     }
+    const joined = data.me && !me;
     g = data;
     mode = g.mode || 'witness';
     if (changed) save('mode:' + room, mode);
@@ -390,7 +437,7 @@ function openSocket() {
     offset = g.now - Date.now();
     me = g.players.find((p) => p.number === g.me);
     if (me) {
-      save('last', room);
+      if (joined) rememberPlayer(room);
       if (!dirty || nick === me.nick) {
         nick = me.nick;
         dirty = false;
@@ -457,7 +504,7 @@ function openSocket() {
         home();
         notify('Кімнату закрито.');
       } else {
-        if (read('last') === room) save('last', null);
+        forgetPlayer(room);
         if (e.reason !== 'removed') save('id:' + room, null);
         entry(
           e.reason === 'removed'
@@ -518,17 +565,17 @@ function lobby() {
   const invite =
     hosting || g.shared
       ? `<section class="panel inviteCard"><div><small>Код кімнати</small><div class="code">${room}</div></div>
-    <div class="inviteActions">${button('copy', 'Копіювати посилання', 'primary')} ${button('qr', 'QR-код', 'quiet')}</div>${showBoard(room)}</section>${g.shared && mode !== 'wordtrap' ? groupControls(g, button, esc) : ''}`
+    <div class="inviteActions">${button('copy', 'Копіювати посилання', 'primary')} ${button('qr', 'QR-код', 'quiet')}</div>${mode === 'opinion' ? '' : showBoard(room)}</section>${g.shared && mode !== 'wordtrap' ? groupControls(g, button, esc) : ''}`
       : '';
   if (mode === 'wordtrap')
     return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн · Раундів: ${g.cycles * online}</p></div>${invite}
   ${trapReady(g, button, esc)}
-  <section class="panel"><p>Усі грають зі своїх телефонів. Не транслюйте приватні екрани.</p>
+  <section class="panel"><p>Тримайте свої картки в таємниці.</p>
   ${g.players.map((p) => `<div class="line spread"><b>${playerName(p)}${p === me ? ' · ти' : ''}</b><small>${g.ready.includes(p.number) ? '✓ Готовий' : ''}</small></div>`).join('')}
   <details id="profile"><summary>Змінити нік</summary><label>Нік<input id="nick" value="${esc(nick)}" maxlength="24"></label></details>
   </section>`;
   if (!isTeam())
-    return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн · ${mode === 'chat' ? `${g.chatMode === 'roles' ? 'Увійди в роль' : 'Інкогніто'} · ${g.minutes} хв · ` : ''}${mode === 'hotline' ? callLength(g.cycles, online) : usesCycles() ? `Раундів: ${g.cycles * online}` : g.rounds + ' раундів'}</p></div>${invite}
+    return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн · ${mode === 'chat' ? `${g.chatMode === 'roles' ? 'Увійди в роль' : 'Інкогніто'} · ${g.minutes} хв · ` : ''}${mode === 'opinion' ? `Кіл: ${g.cycles}` : mode === 'hotline' ? callLength(g.cycles, online) : usesCycles() ? `Раундів: ${g.cycles * online}` : g.rounds + ' раундів'}</p></div>${invite}
     <section class="panel">${g.players.map((p) => `<div class="line">${playerName(p)}${p === me ? ' (ти)' : ''}${g.ready?.includes(p.number) ? ' · ✓ Готовий' : ''}</div>`).join('') || '<p>Поділися кодом із друзями в Discord.</p>'}
     ${hosting ? `<div class="roomStart spread"><small class="${canPlay() ? 'cardReady' : ''}">${canPlay() ? 'Можна починати' : `Для старту потрібно ще ${game().min - online} онлайн`}</small>${button('next', 'Почати гру →', 'primary', !canPlay())}</div>` : `<p role="status">${g.shared ? 'Запроси друзів і підтвердь готовність.' : 'Ти в кімнаті. Гру почне ведучий.'}</p><details id="profile"><summary>Змінити нік</summary><label>Нік<input id="nick" value="${esc(nick)}" maxlength="24"></label></details>`}</section>`;
   const chosen = g.players.find((p) => p.number === selected && p.online);
@@ -904,7 +951,9 @@ function gameBar() {
     !g.legacy &&
     mode !== 'witness' &&
     mode !== 'exchange'
-      ? `<span class="kicker">Раунд ${g.round} / ${g.rounds}</span>`
+      ? mode === 'opinion' && g.cycle
+        ? `<span class="kicker">Коло ${g.cycle} / ${g.cycles}${g.position ? ` · Дилема ${g.position} / ${g.size}` : ''}</span>`
+        : `<span class="kicker">Раунд ${g.round} / ${g.rounds}</span>`
       : '';
   const timer =
     !hosting && g.timer && mode !== 'witness' && !g.legacy && !g.standby
@@ -1052,6 +1101,11 @@ function render() {
     distinctOptions(newForm);
     if (newForm.dataset.action === 'hint') countHint(newForm.elements.text);
     if (newForm.dataset.action === 'pickPair') pickCard(newForm);
+    if (newForm.dataset.action === 'forecast') {
+      if (newForm.elements.boost)
+        newForm.elements.boost.checked = !!previous?.has('boost');
+      updateSplit(newForm);
+    }
   }
   if (editing && $('nick')) {
     $('nick').focus({ preventScroll: true });
@@ -1095,6 +1149,7 @@ function render() {
     log.scrollTop = reading ? oldTop : log.scrollHeight;
     if (reading) log.dataset.read = oldLog.dataset.read;
     log.onscroll = () => {
+      if (!log.isConnected) return;
       if (log.scrollHeight - log.scrollTop - log.clientHeight <= 8) {
         log.dataset.read = log.dataset.sequence;
         $('chatJump').hidden = true;
@@ -1105,6 +1160,8 @@ function render() {
   tick();
 }
 app.oninput = (e) => {
+  if (e.target.type === 'range' && e.target.form?.dataset.action === 'forecast')
+    updateSplit(e.target.form);
   if (e.target.dataset.limit) countHint(e.target);
   if (e.target.dataset.asset !== undefined) updateOrders(g, e.target);
   if (e.target.name === 'amount' && mode === 'auction') updateBid(e.target);
@@ -1144,12 +1201,6 @@ function distinctOptions(form) {
 }
 app.onchange = (e) => {
   const el = e.target;
-  if (el.name === 'playStyle') {
-    const solo = el.value === 'play';
-    $('creatorSetup').hidden = !solo;
-    el.form.elements.creator.disabled = !solo;
-    return;
-  }
   if (el.name === 'decision' || el.name === 'proposal') updateOrders(g, el);
   if (el.id === 'partySize') {
     const size = +el.value;
@@ -1229,7 +1280,7 @@ app.onsubmit = async (e) => {
   if (form.id === 'entry') {
     const code = incoming($('code').value);
     if (!codeRE.test(code))
-      return notify('Введи шість символів із табло або встав посилання.');
+      return notify('Введи код кімнати з шести символів або встав посилання.');
     connect(code);
   } else if (form.id === 'setup') {
     const data = new FormData(form);
@@ -1241,7 +1292,7 @@ app.onsubmit = async (e) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mode,
-          ...(data.has('creator') ? { nick: data.get('creator') } : {}),
+          nick: data.get('creator'),
           ...(usesCycles() ? { cycles: +data.get('cycles') } : {}),
           ...(mode === 'chat'
             ? { chatMode: data.get('chatMode'), minutes: +data.get('minutes') }
@@ -1262,12 +1313,8 @@ app.onsubmit = async (e) => {
       if (!response.ok)
         return notify(result.error || 'Не вдалося створити кімнату.');
       save('mode:' + result.code, mode);
-      if (data.has('creator')) {
-        save('id:' + result.code, result.token);
-        return connect(result.code);
-      }
-      save('host', result);
-      connect(result.code, result.token);
+      save('id:' + result.code, result.token);
+      return connect(result.code);
     } catch {
       notify('Не вдалося створити кімнату. Перевір підключення.');
     } finally {
@@ -1285,6 +1332,18 @@ app.onclick = async (e) => {
   if (!btn) return;
   const [cmd, n, slot, value] = btn.dataset.cmd.split(':');
   switch (cmd) {
+    case 'inspire':
+      return inspire(btn.form);
+    case 'moveSplit':
+      return updateSplit(btn.form, Number(n));
+    case 'passDilemma':
+      if (
+        confirm(
+          'Не додавати дилему цього кола? Ти все одно голосуєш і прогнозуєш.',
+        )
+      )
+        send(cmd);
+      return;
     case 'pairCard':
       return pickCard(btn.form, n);
     case 'refreshPair': {
@@ -1417,7 +1476,7 @@ app.onclick = async (e) => {
     case 'entry':
       return entry();
     case 'resume':
-      return connect(read('last'));
+      return connect(playerToResume());
     case 'restore': {
       const last = hostToResume();
       return last ? connect(last.code, last.token) : home();
@@ -1566,7 +1625,7 @@ $('help').onclick = () => {
     '<form method="dialog"><button aria-label="Закрити" class="quiet">✕</button></form>';
   $('guide').innerHTML = app.querySelector('.collection')
     ? close +
-      '<h2 id="guideTitle">Як почати</h2><p>Створи кімнату, введи нік і надішли друзям код, QR або посилання. Кожен грає зі свого екрана. У Discord показуй лише вкладку «Табло».</p><p>Підтвердьте готовність. Етапи змінюються після відповідей або за таймером. У «Керуванні кімнатою» можна додати час, пропустити учасника або передати права. Якщо адміністратор відійшов, натисніть «Змінити» й оберіть іншого.</p>'
+      '<h2 id="guideTitle">Як почати</h2><p>Створи кімнату, введи нік і надішли друзям код, QR або посилання. Усі завдання й результати видно на власному екрані. Спільне табло необов’язкове.</p><p>Підтвердьте готовність. Етапи змінюються після відповідей або за таймером. У «Керуванні кімнатою» можна додати час, пропустити учасника або передати права. Якщо адміністратор відійшов, натисніть «Змінити» й оберіть іншого.</p>'
     : game().rules
       ? close + `<h2 id="guideTitle">${game().name}</h2>` + gameRules(game())
       : witnessGuide;
