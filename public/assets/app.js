@@ -4,6 +4,7 @@ import { refreshChat, revealChat } from './chat.js';
 import { selectChain } from './butterfly.js';
 import { trapReady } from './wordtrap.js';
 import { countHint } from './wordbid.js';
+import { pickCard } from './double.js';
 import {
   adminMenu,
   boardLink,
@@ -24,7 +25,7 @@ const $ = (id) => document.getElementById(id);
 let mode = 'witness';
 const game = () => (g?.legacy ? games[mode].classic : games[mode]);
 const usesCycles = () =>
-  ['hotline', 'debate', 'wordtrap', 'mind', 'wordbid'].includes(mode);
+  ['hotline', 'debate', 'wordtrap', 'mind', 'wordbid', 'double'].includes(mode);
 const isTeam = () => game().teams || g?.variant === 'teams';
 const app = $('app');
 const esc = (value) =>
@@ -213,7 +214,7 @@ function setup() {
     wrap(`${button('home', '← Усі ігри', 'quiet')}<p></p><span class="kicker">${game().size} гравців · без ведучого</span><h1>${game().name}</h1>
     <p>${game().description}</p>
     <form id="setup" class="panel stack">
-    ${!['wordtrap', 'wordbid'].includes(mode) ? `<label>Твоя участь<select name="playStyle"><option value="play">Граю разом з усіма</option><option value="host">Лише веду гру</option></select></label>` : ''}
+    ${!['wordtrap', 'wordbid', 'double'].includes(mode) ? `<label>Твоя участь<select name="playStyle"><option value="play">Граю разом з усіма</option><option value="host">Лише веду гру</option></select></label>` : ''}
     <div id="creatorSetup"><label>Твій нік<input name="creator" minlength="2" maxlength="24" required value="${esc(nick)}" placeholder="Ти теж граєш"></label>
     <small>Ти адміністратор. Можна взяти паузу, пропустити етап або передати права. Табло — в окремій вкладці.</small></div>
     ${mode === 'exchange' ? exchangeSetup(select) : ''}
@@ -235,7 +236,7 @@ function setup() {
         ? `<label>Складність · час на запам’ятовування<select name="level">${select(levels, 'M')}</select></label>
     <label>До скількох балів граємо?<select name="target">${select({ 12: '12 балів', 18: '18 балів', 24: '24 бали', 0: 'Без обмеження' }, 12)}</select></label>`
         : usesCycles()
-          ? `<label>Кількість кіл<select name="cycles">${select({ 1: '1 коло', 2: '2 кола', 3: '3 кола' }, 1)}</select></label><p>${mode === 'wordbid' ? 'За коло кожен двічі торгується: раз починає, раз відповідає. В інших раундах відгадує.' : mode === 'mind' ? 'За коло кожен один раз стане головним гравцем.' : mode === 'wordtrap' ? 'За коло кожен раз пояснює, раз відгадує, а решту раундів ставить пастки.' : mode === 'debate' ? 'Кожен бере участь у двох дискусіях за коло. Сторони визначає жереб.' : 'Одне коло — по одному дзвінку на гравця. Кожен встигне і зателефонувати, і відповісти.'}</p>`
+          ? `<label>Кількість кіл<select name="cycles">${select({ 1: '1 коло', 2: '2 кола', 3: '3 кола' }, 1)}</select></label><p>${mode === 'double' ? 'За коло кожен один раз пояснює пару, а решту раундів відгадує.' : mode === 'wordbid' ? 'За коло кожен двічі торгується: раз починає, раз відповідає. В інших раундах відгадує.' : mode === 'mind' ? 'За коло кожен один раз стане головним гравцем.' : mode === 'wordtrap' ? 'За коло кожен раз пояснює, раз відгадує, а решту раундів ставить пастки.' : mode === 'debate' ? 'Кожен бере участь у двох дискусіях за коло. Сторони визначає жереб.' : 'Одне коло — по одному дзвінку на гравця. Кожен встигне і зателефонувати, і відповісти.'}</p>`
           : `<label>Раундів у партії<select name="rounds">${select({ 3: '3 · швидка гра', 5: '5 · стандарт', 10: '10 · довга гра', 15: '15 · марафон' }, 5)}</select></label>`
     }
     <button class="primary full">Створити лобі →</button></form>`);
@@ -305,6 +306,12 @@ function openSocket() {
     }
     attempts = 0;
     const changed = g?.turn !== data.turn;
+    const newScore =
+      !changed &&
+      data.phase === 'doubleConfirm' &&
+      data.revision !== g.revision;
+    const noMore =
+      !changed && data.phase === 'doubleGuess' && data.noMore && !g.noMore;
     const newMotion = data.motion && !g?.motion;
     const myTurn =
       data.phase === 'discuss' &&
@@ -413,6 +420,8 @@ function openSocket() {
     } else if (sameChat) refreshChat(g, esc, ack);
     else render();
     if (newTip) notify('Тобі надійшла порада. Відкрий «Переговори».');
+    if (newScore) notify('Бали змінилися. Звірте їх і підтвердьте ще раз.');
+    if (noMore) notify('Підказки закінчилися. Можна дописати відповідь.');
     if (proof) notify('Тобі показали документ. Відкрий «Переговори».');
     if (raised) notify(`Гарантію збільшено до ${g.incoming.guarantee} ◉.`);
     if (changed || accepted || myTurn || newMotion) {
@@ -1042,6 +1051,7 @@ function render() {
       newForm.elements.namedItem(String(g.incoming.asset)).value = '0';
     distinctOptions(newForm);
     if (newForm.dataset.action === 'hint') countHint(newForm.elements.text);
+    if (newForm.dataset.action === 'pickPair') pickCard(newForm);
   }
   if (editing && $('nick')) {
     $('nick').focus({ preventScroll: true });
@@ -1275,6 +1285,21 @@ app.onclick = async (e) => {
   if (!btn) return;
   const [cmd, n, slot, value] = btn.dataset.cmd.split(':');
   switch (cmd) {
+    case 'pairCard':
+      return pickCard(btn.form, n);
+    case 'refreshPair': {
+      const first = btn.form.elements.first.value;
+      return send(cmd, { keep: first === '' ? null : Number(first) });
+    }
+    case 'pairPass':
+      if (confirm('Пропустити відповідь за 0 балів?')) send(cmd);
+      return;
+    case 'noMore':
+      return send(cmd);
+    case 'changeRating':
+      return send(cmd, { number: +n, value: +slot });
+    case 'reportPair':
+      return send(cmd, { value: !g.reported });
     case 'control': {
       const msg = controlMessage(g, n, slot);
       if (msg) send('control', msg);
@@ -1307,7 +1332,7 @@ app.onclick = async (e) => {
         )
       )
         return;
-      return send('agree', { value: !g.agreed });
+      return send('agree', { value: !g.agreed, revision: g.revision });
     case 'elect':
       return send('elect', { number: +n });
     case 'voteTopic':

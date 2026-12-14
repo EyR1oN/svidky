@@ -49,6 +49,124 @@ function room(mode, size = 4, options = {}) {
   };
 }
 
+test('double: private pair, one free-form answer, named review, unanimous confirmation of the latest scores', () => {
+  const r = room('double');
+  const { all, play, see, board, control } = r;
+  all();
+  const narrator = see().narrator;
+  const [a, b, c] = [1, 2, 3, 4].filter((n) => n !== narrator);
+  const cards = see(narrator).choices;
+  assert.equal(new Set(cards).size, 12);
+  assert.ok(!board().choices && !see(a).choices);
+  assert.throws(() => play(a, 'refreshPair', { keep: 0 }));
+  play(narrator, 'refreshPair', { keep: 2 });
+  const next = see(narrator).choices;
+  assert.deepEqual(
+    next.filter((w) => cards.includes(w)),
+    [cards[2]],
+  );
+  assert.throws(() => play(narrator, 'refreshPair', { keep: 0 }));
+  assert.throws(() => play(narrator, 'pickPair', { first: '1', second: '1' }));
+  play(narrator, 'pickPair', { first: '0', second: '3' });
+  assert.deepEqual(see(narrator).pair, [next[0], next[3]]);
+  assert.ok(!see(a).pair && !board().pair);
+  assert.throws(() => play(narrator, 'pairGuess', { text: 'відповідь' }));
+  assert.throws(() => play(a, 'noMore'));
+  play(a, 'pairGuess', { text: 'кіт / начальник — точно!' });
+  assert.equal(see(a).myAnswer, 'кіт / начальник — точно!');
+  assert.throws(() => play(a, 'pairGuess', { text: 'інша' }));
+  assert.ok(!see(narrator).answers && !board().answers);
+  play(narrator, 'noMore');
+  expire(r.g, 120000);
+  assert.equal(see(b).phase, 'doubleGuess');
+  assert.ok(see(b).noMore);
+  play(b, 'pairGuess', { text: 'одне слово' });
+  play(c, 'pairPass');
+  assert.equal(board().phase, 'doubleJudge');
+  assert.equal(board().answers[a], 'кіт / начальник — точно!');
+  assert.equal(board().answers[c], '');
+  assert.throws(() => play(a, 'pairRatings', { ['p' + a]: '2' }));
+  for (const n of [1, 2, 3, 4])
+    play(n, 'pairRatings', {
+      ['p' + a]: n === a ? '0' : '2',
+      ['p' + b]: n === b ? '0' : '1',
+    });
+  assert.equal(board().phase, 'doubleConfirm');
+  assert.deepEqual(board().preview, { [a]: 3, [b]: 1, [c]: 0, [narrator]: 2 });
+  assert.ok(!board().myRatings && !board().votes);
+  assert.deepEqual(r.g.points, {});
+  assert.throws(() => control(1, 'skip'));
+  const revision = see().revision;
+  play(a, 'agree', { value: true, revision });
+  play(b, 'changeRating', { number: a, value: 1 });
+  assert.equal(see(a).agreed, false);
+  assert.throws(() => play(c, 'agree', { value: true, revision }));
+  r.reload();
+  assert.equal(see(a).preview[a], 1);
+  const turn = see().turn;
+  for (const n of [a, b, c])
+    play(n, 'agree', { value: true, revision: see(n).revision });
+  assert.deepEqual(r.g.points, {});
+  play(narrator, 'agree', { value: true, revision: see().revision });
+  assert.equal(board().phase, 'result');
+  assert.deepEqual(r.g.points, { [a]: 1, [b]: 1, [c]: 0, [narrator]: 0 });
+  assert.throws(() => play(narrator, 'agree', { value: true, revision, turn }));
+});
+
+test('double: listeners can challenge a clue, including after one approval, without losing their own points', () => {
+  const { g, all, play, see, control } = room('double');
+  all();
+  const narrator = see().narrator;
+  const ids = [1, 2, 3, 4];
+  const [a, b, c] = ids.filter((n) => n !== narrator);
+  play(narrator, 'pickPair', { first: '1', second: '11' });
+  for (const n of [a, b, c]) play(n, 'pairGuess', { text: 'готель — лікарня' });
+  const ratings = Object.fromEntries([a, b, c].map((n) => ['p' + n, '2']));
+  for (const n of ids) play(n, 'pairRatings', ratings);
+  assert.equal(see().preview[narrator], 5);
+  assert.throws(() => play(narrator, 'reportPair', { value: true }));
+  play(narrator, 'agree', { value: true, revision: 1 });
+  play(a, 'reportPair', { value: true });
+  assert.equal(see(narrator).agreed, true);
+  play(b, 'reportPair', { value: true });
+  assert.equal(see().preview[narrator], 0);
+  assert.equal(see(narrator).agreed, false);
+  control(1, 'pause');
+  assert.throws(() => play(a, 'reportPair', { value: false }));
+  control(1, 'resume');
+  const away = ids.find((n) => n !== 1 && n !== narrator);
+  control(1, 'skipPlayer', { number: away });
+  for (const n of ids.filter((n) => n !== away))
+    play(n, 'agree', { value: true, revision: 2 });
+  assert.equal(g.phase, 'result');
+  assert.deepEqual(g.points, { [narrator]: 0, [a]: 3, [b]: 3, [c]: 3 });
+});
+
+test('double: full rotation, all pass, skip and replay preserve previous rounds', () => {
+  const { g, all, play, see, control } = room('double', 3);
+  const narrators = new Set();
+  const ids = [1, 2, 3];
+  for (const round of ids) {
+    all();
+    if (round === 2) control(1, 'restart');
+    assert.equal(g.round, round);
+    const n = see().narrator;
+    narrators.add(n);
+    if (round === 3) control(1, 'skip');
+    else {
+      play(n, 'pickPair', { first: '0', second: '1' });
+      for (const i of ids.filter((i) => i !== n)) play(i, 'pairPass');
+      assert.equal(g.phase, 'doubleConfirm');
+      for (const i of ids) play(i, 'agree', { value: true, revision: 1 });
+    }
+    assert.equal(g.phase, 'result');
+    assert.deepEqual(Object.values(g.points), [0, 0, 0]);
+  }
+  assert.equal(narrators.size, 3);
+  all();
+  assert.equal(g.phase, 'lobby');
+});
+
 test('a slow writer can finish after the suggested time, even across pause and reconnect', () => {
   const { g, play, all, control, see, board } = room('mind');
   all();

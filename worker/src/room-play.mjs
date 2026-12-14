@@ -120,6 +120,10 @@ function group(g) {
   return r.people.filter((p) => {
     if (!find(g, p.number)) return false;
     switch (g.phase) {
+      case 'doubleChoose':
+        return p.number === r.narrator;
+      case 'doubleGuess':
+        return p.number !== r.narrator;
       case 'wordBids':
         return p.number === r.bidder;
       case 'wordHint':
@@ -154,6 +158,10 @@ function submitted(g, p) {
     n = p.number;
   if (g.skips?.turn === g.turn && g.skips.numbers.includes(n)) return true;
   switch (g.phase) {
+    case 'doubleGuess':
+      return Object.hasOwn(r.answers, n);
+    case 'doubleJudge':
+      return !!r.votes[n];
     case 'wordHint':
       return n === r.giver ? !!r.hint : !!r.prediction;
     case 'wordGuess':
@@ -195,6 +203,7 @@ function submitted(g, p) {
   }
 }
 const manual = new Set([
+  'doubleConfirm',
   'lobby',
   'result',
   'study',
@@ -373,6 +382,11 @@ export function agree(g, p, m) {
     check(canStart(g), 'Бракує гравців онлайн.');
   if (g.phase === 'market')
     check(!Object.hasOwn(g.session.solves[p.team], p.number));
+  if (g.phase === 'doubleConfirm')
+    check(
+      m.revision === g.session.revision,
+      'Оцінки змінилися. Перевір бали ще раз.',
+    );
   if (g.confirmations?.turn !== g.turn)
     g.confirmations = { turn: g.turn, values: {} };
   g.confirmations.values[p.number] = m.value;
@@ -382,6 +396,8 @@ export function complete(g) {
   if (['lobby', 'result'].includes(g.phase) && !isFinal(g) && !canStart(g))
     return false;
   const members = group(g);
+  if (['doubleChoose', 'doubleGuess'].includes(g.phase) && !members.length)
+    return true;
   if (
     g.mode === 'wordbid' &&
     ['wordHint', 'wordGuess', 'wordBids'].includes(g.phase) &&

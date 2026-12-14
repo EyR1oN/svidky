@@ -2139,3 +2139,104 @@ main[data-view='player'] .stageBody:not(:has(.panel)):empty {
 main[data-game='wordbid'] .panel {
   overflow-wrap: anywhere;
 }
+main[data-game='double'] .panel {
+  overflow-wrap: anywhere;
+}
+.pairGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 10px;
+}
+.pairGrid .pairCard {
+  padding: 9px 4px;
+  min-height: 47px;
+  font-size: clamp(0.88rem, 2.5vw, 1rem);
+  overflow-wrap: anywhere;
+}
+.pairGrid .pairCard[aria-pressed='true'],
+.pairEdit button[aria-pressed='true'],
+.pairMarks label:has(:checked) {
+  color: #f6edff;
+  background: #583b78;
+  border-color: #d6b3ff;
+  box-shadow: inset 0 0 0 1px #d6b3ff;
+}
+.pairGrid .pairCard[aria-pressed='true']::before {
+  content: '✓ ';
+}
+@media (max-width: 540px) {
+  .pairGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+[data-cmd='refreshPair'] {
+  margin-top: 10px;
+}
+.doublePair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 0 0 12px;
+  color: #e8ccff;
+  font-size: clamp(1.1rem, 4vw, 1.6rem);
+}
+.doublePair b {
+  background: #392c51;
+  padding: 8px 12px;
+  border-radius: 11px;
+  max-width: 100%;
+}
+.pairAnswer .spread strong {
+  color: var(--a);
+}
+.pairAnswer p {
+  white-space: pre-wrap;
+}
+main[data-view='player']:is([data-phase='doubleJudge'], [data-phase='doubleConfirm']) .doublePair {
+  position: sticky;
+  top: 0;
+  padding-block: 6px;
+  z-index: 1;
+  background: var(--card);
+}
+.pairMarks,
+.pairEdit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  min-width: 0;
+  margin: 6px 0;
+  border: 0;
+}
+.pairMarks legend {
+  font-size: 0.88rem;
+  margin-bottom: 6px;
+  color: var(--muted);
+}
+.pairMarks label,
+.pairEdit button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 44px;
+  padding: 6px;
+  gap: 6px;
+  margin: 0;
+  border-radius: 10px;
+  border: 1px solid #54748a;
+  background: #112235;
+  cursor: pointer;
+}
+main[data-view] .pairMarks input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  accent-color: #d6b3ff;
+}

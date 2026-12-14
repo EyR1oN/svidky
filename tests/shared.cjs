@@ -101,7 +101,75 @@ async function run(browser, mode) {
     await admin.waitForSelector(
       `main:not([data-turn="${turn}"]) [data-cmd="control:pause"]`,
     );
-    if (mode === 'wordbid') {
+    if (mode === 'double') {
+      const listeners = [];
+      let narrator;
+      for (const p of ps) {
+        await p.waitForSelector(`main:not([data-turn="${turn}"]) .stageGuide`);
+        if (await p.locator('.pairCard').count()) narrator = p;
+        else listeners.push(p);
+      }
+      assert.equal(listeners.length, 3);
+      const kept = await narrator.innerText('[data-cmd="pairCard:3"]');
+      await click(narrator, 'pairCard:3');
+      await click(narrator, 'refreshPair');
+      await narrator.waitForSelector(
+        '[data-cmd="pairCard:0"][aria-pressed=true]',
+      );
+      assert.equal(await narrator.innerText('[data-cmd="pairCard:0"]'), kept);
+      await click(narrator, 'pairCard:5');
+      await narrator.click('[data-action=pickPair] button.primary');
+      await phase(board, 'doubleGuess');
+      await checkStage(ps, board);
+      assert.equal(await board.locator('.doublePair').count(), 0);
+      const answers = ['кіт — начальник', 'кіт/начальник', 'лікарня, готель'];
+      await listeners[0].fill('[data-action=pairGuess] input', answers[0]);
+      await click(narrator, 'noMore');
+      await listeners[0]
+        .getByText('Підказки закінчилися.', { exact: false })
+        .first()
+        .waitFor();
+      assert.equal(
+        await listeners[0].inputValue('[data-action=pairGuess] input'),
+        answers[0],
+      );
+      for (const [i, p] of listeners.entries()) {
+        if (i) await p.fill('[data-action=pairGuess] input', answers[i]);
+        await p.click('[data-action=pairGuess] button.primary');
+      }
+      await phase(board, 'doubleJudge');
+      await checkStage(ps, board);
+      for (const [i, p] of listeners.entries()) {
+        const row = board
+          .locator('.pairAnswer')
+          .filter({ hasText: answers[i] });
+        assert.ok(
+          (await row.innerText()).includes(
+            ps.indexOf(p) === 0 ? 'Перший' : `Гравець ${ps.indexOf(p) + 1}`,
+          ),
+        );
+      }
+      for (const p of ps) {
+        for (const el of await p.locator('.pairMarks input[value="2"]').all())
+          await el.check();
+        await p.click('[data-action=pairRatings] button.primary');
+      }
+      await phase(board, 'doubleConfirm');
+      await checkStage(ps, board);
+      await click(narrator, 'agree');
+      await narrator.waitForSelector('#readyStep button.quiet');
+      for (const p of listeners.slice(0, 2))
+        await p.locator('.pairEdit button').first().click();
+      await narrator.waitForSelector('#readyStep button.primary');
+      await narrator
+        .locator('.pairAnswer strong')
+        .first()
+        .filter({ hasText: '+0' })
+        .waitFor();
+      for (const p of ps) await click(p, 'agree');
+      await phase(board, 'result');
+      await narrator.getByText('+3 за раунд', { exact: false }).waitFor();
+    } else if (mode === 'wordbid') {
       const bidders = [];
       const guessers = [];
       for (const p of ps) {
@@ -269,6 +337,7 @@ async function run(browser, mode) {
           'twin',
           'wordtrap',
           'wordbid',
+          'double',
         ])
       await run(browser, mode);
   } finally {

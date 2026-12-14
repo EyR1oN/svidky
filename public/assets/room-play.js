@@ -1,4 +1,5 @@
 const transitions = {
+  doubleConfirm: 'Продовжити',
   lobby: 'Готовий грати',
   study: 'Я запам’ятав',
   talk: 'Передати слово',
@@ -42,6 +43,8 @@ function instruction(g, me) {
         'Один пояснює, інший відгадує. Решта ставить пастки на слова, які може сказати пара.',
       wordbid:
         'Двоє торгуються, хто пояснить слово коротше. Решта відгадує. Потім усі голосують, які відповіді зарахувати.',
+      double:
+        'Оповідач описує два слова в Discord. Кожен факт має підходити до обох. Решта мовчки записує здогадки.',
     }[g.mode];
   if (g.phase === 'result') {
     if (!g.shared) return 'Звірте бали. Далі гру продовжить ведучий.';
@@ -80,6 +83,18 @@ function instruction(g, me) {
   if (g.locked?.[me.team])
     return 'Команда вже назвала підозрюваного. Чекайте на розкриття справи.';
   switch (g.phase) {
+    case 'doubleChoose':
+      return n === g.narrator
+        ? 'Обери два слова, для яких придумаєш спільні факти. Не показуй екран.'
+        : 'Слухай уважно. Треба вгадати два поняття за спільними підказками.';
+    case 'doubleGuess':
+      return n === g.narrator
+        ? 'Ти пояснюєш. Наводь скільки завгодно фактів, але кожен має підходити до обох слів одночасно.'
+        : 'Запиши здогадки одним рядком. Після розкриття всі побачать твій нік і відповідь.';
+    case 'doubleJudge':
+      return 'Оціни кожну відповідь, зокрема свою, якщо ти відгадував. 0 — жодного, 1 — одне, 2 — обидва. Враховуй синоніми й описки.';
+    case 'doubleConfirm':
+      return 'Це попередній рахунок. Обговоріть розбіжності, за потреби зміни свою оцінку й натисни «Продовжити».';
     case 'wordBids':
       if (n === g.bidder)
         return g.limit
@@ -216,7 +231,8 @@ export function stageGuide(g, me, esc) {
   const cue = instruction(g, me);
   if (!cue) return '';
   const jump =
-    g.canAgree && ['result', 'brief', 'cards'].includes(g.phase)
+    g.canAgree &&
+    ['result', 'brief', 'cards', 'doubleConfirm'].includes(g.phase)
       ? '<a href="#readyStep">До готовності ↓</a>'
       : '';
   return `<div class="stageGuide" role="status">${esc(cue)} ${jump}</div>`;
@@ -270,7 +286,7 @@ export function adminMenu(g, room, button, esc) {
       ${player && g.phase === 'phone' && !g.paused && g.opened < 2 ? ctrl('evidence:' + g.opened, 'Відкрити доказ') : ''}
       ${player && g.phase === 'pitch' && !g.paused ? ctrl('reroll', 'Інша теза') : ''}
       ${player && g.motion ? ctrl('cancelVote', 'Скасувати голосування') : ''}
-      ${player && g.phase !== 'lobby' ? ctrl('skip', g.phase === 'result' ? (g.final ? 'До лобі' : 'Наступний раунд') : g.phase === 'talk' ? 'Завершити час команди' : 'Завершити етап') : ''}
+      ${player && !['lobby', 'doubleConfirm'].includes(g.phase) ? ctrl('skip', g.phase === 'result' ? (g.final ? 'До лобі' : 'Наступний раунд') : g.phase === 'talk' ? 'Завершити час команди' : 'Завершити етап') : ''}
       ${player && active ? ctrl('restart', 'Переграти раунд') : ''}
       ${g.phase !== 'lobby' ? button('lobby', 'Повернути всіх у лобі', 'quiet') : ''}
     </div><h3>Передати права або виключити</h3>${
@@ -320,6 +336,8 @@ export function groupControls(g, button, esc) {
         ? 'Потрібно по двоє онлайн у кожній команді.'
         : `Потрібно щонайменше ${g.mode === 'parasite' ? 4 : 3} гравців онлайн.`;
   } else if (g.final) note = 'Після згоди всіх рахунок обнулиться.';
+  else if (g.phase === 'doubleConfirm')
+    note = 'Після згоди всіх зарахуємо бали. Зміна балів скине підтвердження.';
   else if (g.phase === 'market')
     note = 'Якщо не голосуєш за версію, підтвердь пропуск.';
   else if (g.phase === 'talk') note = 'Підтверджує лише команда, що говорить.';
@@ -334,7 +352,10 @@ export function controlMessage(g, cmd, n) {
   const confirmText = {
     transfer: `Передати керування гравцю «${target}»? Ти втратиш права адміністратора.`,
     kick: `Виключити «${target}» з кімнати?`,
-    skipPlayer: `Пропустити відповідь «${target}» лише на цьому етапі? На наступному можна буде грати знову.`,
+    skipPlayer:
+      g.phase === 'doubleConfirm'
+        ? `Не чекати на підтвердження від «${target}»? Зроби це, лише якщо гравець відійшов.`
+        : `Пропустити відповідь «${target}» лише на цьому етапі? На наступному можна буде грати знову.`,
     start: 'Почати з гравцями онлайн, не чекаючи всіх підтверджень?',
     skip: g.final
       ? 'Обнулити рахунок і повернутися в лобі?'

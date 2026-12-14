@@ -58,8 +58,9 @@ export function create(config, host, now) {
     'wordtrap',
     'mind',
     'wordbid',
+    'double',
   ].includes(mode);
-  if (mode === 'wordbid')
+  if (mode === 'wordbid' || mode === 'double')
     valid(config.nick !== undefined, 'Введи нік, щоб грати разом.');
   if (byCycles)
     valid([1, 2, 3].includes(cycles), 'Обери від одного до трьох кіл.');
@@ -749,6 +750,10 @@ function control(g, p, m, now) {
   }
   if (command === 'skip') {
     valid(g.phase !== 'lobby', 'Гру ще не почали.');
+    valid(
+      g.phase !== 'doubleConfirm',
+      'Потрібна згода всіх. Пропусти лише відсутніх учасників.',
+    );
     if (g.paused) resumeRoom(g, now);
     return advance(g, now);
   }
