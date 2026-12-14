@@ -41,7 +41,7 @@ function unavailable(g) {
     (id) => !g.players.some((p) => p.number === id && p.online),
   );
 }
-function participants(g) {
+export function participants(g) {
   return g.players
     .filter(
       (x) =>
@@ -50,7 +50,7 @@ function participants(g) {
     )
     .map(({ nick, number, team }) => ({ nick, number, team }));
 }
-function ready(g, people) {
+export function ready(g, people) {
   const game = modes[g.mode];
   return (
     people.length >= game.min &&
@@ -88,7 +88,8 @@ export function partyAction(g, p, m, now) {
     check(
       !p &&
         (redial
-          ? unavailable(g).length > 0
+          ? unavailable(g).length > 0 ||
+            (g.shared && m.restart && !['lobby', 'result'].includes(g.phase))
           : m.type === 'next' && g.round < g.rounds),
     );
     const people = participants(g);
@@ -100,6 +101,14 @@ export function partyAction(g, p, m, now) {
     );
     if (redial && g.session?.speakers && g.stats?.queue && !g.stats.balancing)
       g.stats.queue.unshift(g.session.speakers);
+    if (redial && g.mode === 'exchange' && g.session.opening) {
+      const departed = g.market.accounts
+        .filter((a) => a.departed)
+        .map((a) => a.ids[0]);
+      g.market.accounts = g.session.opening;
+      for (const a of g.market.accounts)
+        if (departed.includes(a.ids[0])) a.departed = true;
+    }
     g.session = { people };
     if (!redial) g.round++;
     return game.start(g, g.session, now);

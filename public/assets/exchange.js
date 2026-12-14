@@ -33,7 +33,7 @@ export function configureExchange() {
   if (rounds.disabled) rounds.value = '5';
   rounds.closest('label').hidden = rounds.disabled;
   document.querySelector('.center>.kicker').textContent =
-    `${solo ? '3' : '4'}–20 гравців + ведучий`;
+    `${solo ? '3' : '4'}–20 гравців`;
 }
 export function marketPane(key) {
   for (const section of document.querySelectorAll('[data-market-pane]'))
@@ -69,7 +69,7 @@ export const exchange = {
     'Заявка одна на раунд. Плюс купує, мінус продає. Монети резервуються за максимальною ціною з комісією. Виручка доступна з наступного раунду. Нуль або відсутність заявки — пас.',
     'У фондах доступні монети й запаси розподіляються між гравцями онлайн на початку торгів. Невикористані частки залишаються у фонді. Твій ліміт видно на телефоні.',
     'Усі угоди виконуються одночасно за ціною після впливу попиту, до публікації новин. Далі ціну змінюють події, дефіцит, інерція й другий товар того ж сектора. У підсумку відкрий рядок активу для деталей.',
-    'Ведучий керує етапами. Таймер — орієнтир, заявки приймаються до закриття ведучим. У «Капіталізмі» можна один раз позичити 300 ◉ під 15 ◉ за раунд до кінця гри.',
+    'Без ведучого торги закриваються після всіх заявок або за таймером. Без заявки ти пропускаєш торги. У «Капіталізмі» можна один раз позичити 300 ◉ під 15 ◉ за раунд до кінця гри.',
   ],
   screen,
 };
@@ -347,7 +347,7 @@ function tips({ g, esc, button }) {
 }
 function ticket({ g, esc }) {
   if (g.order)
-    return `<section class="marketBox"><h3 class="accepted" role="status">✓ Заявку прийнято</h3>${incomingCard(g, esc)}${g.order.some(Boolean) ? g.order.map((q, i) => (q ? `<p>${esc(g.assets[i].name)} · ${q > 0 ? 'купити' : 'продати'} ${Math.abs(q)}</p>` : '')).join('') : 'Цей раунд — пас.'}<small>Угоди відбудуться, коли ведучий закриє торги.</small></section>`;
+    return `<section class="marketBox"><h3 class="accepted" role="status">✓ Заявку прийнято</h3>${incomingCard(g, esc)}${g.order.some(Boolean) ? g.order.map((q, i) => (q ? `<p>${esc(g.assets[i].name)} · ${q > 0 ? 'купити' : 'продати'} ${Math.abs(q)}</p>` : '')).join('') : 'Цей раунд — пас.'}<small>Угоди відбудуться після закриття торгів.</small></section>`;
   return `<form class="marketBox" data-action="order">${incomingCard(g, esc)}<h3>Твоя заявка · ${money(g.limits.cash)}</h3><small>− продати · + купити. ${g.variant === 'teams' ? 'Це твоя частка фонду. ' : ''}Усі нулі — пас.</small>
   <details id="feeInfo"><summary>Резерв і ціни</summary>Резервуємо максимальну ціну з комісією ${g.fee}%. Гроші за продаж можна витратити в наступному раунді.</details>
   ${g.assets

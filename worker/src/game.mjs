@@ -4,6 +4,23 @@ import { settings } from './party/exchange-rules.mjs';
 import { remember } from './party/common.mjs';
 import { releaseEvidence } from './party/hotline.mjs';
 import { expireTraps } from './party/wordtrap.mjs';
+import {
+  advanceParty,
+  canStart,
+  complete,
+  elect,
+  extendRoom,
+  groupAction,
+  isAdmin,
+  isFinal,
+  pauseRoom,
+  presence,
+  resumeRoom,
+  sharedState,
+  transfer,
+  ruleVote,
+  skipPlayer,
+} from './room-play.mjs';
 
 const teams = [0, 1];
 const grace = 300000;
@@ -85,13 +102,19 @@ export function create(config, host, now) {
     votes: [[], []],
     expires: now + 12 * 3600000,
   };
-  if (mode === 'wordtrap') {
+  if (mode === 'wordtrap' || config.nick !== undefined) {
+    game.shared = true;
     game.host = null;
     game.hostAway = null;
     game.trapReady = {};
     game.emptyUntil = now + grace;
     if (config.nick !== undefined) {
-      action(game, host, { type: 'join', nick: config.nick, turn: 0 }, now);
+      action(
+        game,
+        host,
+        { type: 'join', nick: config.nick, team: 0, turn: 0 },
+        now,
+      );
       disconnect(game, host, now);
     }
   }
@@ -106,6 +129,7 @@ function resetVotes(g) {
 }
 function finishIfReady(g, now) {
   if (
+    !g.paused &&
     g.phase === 'answers' &&
     g.players.every((p) => !p.clues?.length || p.voted)
   )
@@ -121,6 +145,15 @@ function noteInterruption(g, p) {
     if (!g.interrupted.includes(p.nick)) g.interrupted.push(p.nick);
   }
 }
+function advanceReadyRoom(g, now) {
+  if (
+    g.shared &&
+    ['lobby', 'result'].includes(g.phase) &&
+    g.motion?.turn !== g.turn &&
+    complete(g)
+  )
+    advance(g, now);
+}
 export function disconnect(g, id, now) {
   if (id === g.host) g.hostAway = now + grace;
   const p = g.players.find((x) => x.id === id);
@@ -128,16 +161,31 @@ export function disconnect(g, id, now) {
     noteInterruption(g, p);
     p.online = false;
     p.until = now + grace;
-    if (g.mode === 'wordtrap') {
-      if (!g.players.some((x) => x.online)) g.emptyUntil = now + grace;
-      expireTraps(g, now);
-    }
+    presence(g, now);
+    expireTraps(g, now);
+    advanceReadyRoom(g, now);
   }
 }
 export function expire(g, now) {
   releaseEvidence(g, now);
+  const count = g.players.length;
   for (const p of g.players.filter((p) => !p.online && p.until <= now))
     removePlayer(g, p);
+  presence(g, now);
+  if (
+    g.shared &&
+    !g.paused &&
+    g.mode !== 'wordtrap' &&
+    (g.timer?.end <= now ||
+      (g.phase === 'talk' &&
+        g.talk?.deadline != null &&
+        g.talk.deadline <= now) ||
+      (count !== g.players.length &&
+        g.phase !== 'lobby' &&
+        g.phase !== 'result' &&
+        complete(g)))
+  )
+    advance(g, now);
   finishIfReady(g, now);
   expireTraps(g, now);
   return (
@@ -147,6 +195,7 @@ export function expire(g, now) {
   );
 }
 function removePlayer(g, p) {
+  if (g.election) delete g.election[p.number];
   noteInterruption(g, p);
   g.players.splice(g.players.indexOf(p), 1);
   if (g.market && !teamMode(g)) {
@@ -206,7 +255,11 @@ export function migrate(g, now) {
       }
     }
   }
-  if (g.mode === 'wordtrap') modes.wordtrap.migrate(g, now);
+  if (g.mode === 'wordtrap') {
+    modes.wordtrap.migrate(g, now);
+    g.shared = true;
+    presence(g, now);
+  }
   if (modes[g.mode]) {
     delete g.hostSeen;
     for (const p of g.players) delete p.seen;
@@ -303,8 +356,8 @@ function finish(g, now) {
   updateWinner(g);
   begin(g, 'result', 0, now);
 }
-export function action(g, id, m, now) {
-  const host = !!g.host && id === g.host;
+function dispatch(g, id, m, now, system = false) {
+  const host = system || (!!g.host && id === g.host);
   const p = g.players.find((x) => x.id === id);
   if (m.type === 'resume') {
     valid(host || p, 'Сесію завершено. Увійди знову.');
@@ -317,7 +370,7 @@ export function action(g, id, m, now) {
           ...clampHistory(m.seen),
         ]);
     } else {
-      if (g.mode === 'wordtrap') delete g.emptyUntil;
+      if (g.shared) delete g.emptyUntil;
       p.online = true;
       p.until = null;
       if (!modes[g.mode])
@@ -327,10 +380,8 @@ export function action(g, id, m, now) {
   }
   if (m.type === 'leave' && p) {
     removePlayer(g, p);
-    if (g.mode === 'wordtrap') {
-      if (!g.players.some((x) => x.online)) g.emptyUntil = now + grace;
-      expireTraps(g, now);
-    }
+    presence(g, now);
+    expireTraps(g, now);
     finishIfReady(g, now);
     return;
   }
@@ -370,7 +421,10 @@ export function action(g, id, m, now) {
           ...(!modes[g.mode] ? { seen: clampHistory(m.seen) } : {}),
         });
       if (!p && modes[g.mode]) remember(g, m.seen);
-      if (g.mode === 'wordtrap') delete g.emptyUntil;
+      if (g.shared) {
+        delete g.emptyUntil;
+        if (!p) g.confirmations = null;
+      }
       return;
     }
     if (modes[g.mode] && !teamMode(g))
@@ -527,7 +581,7 @@ export function action(g, id, m, now) {
 function pendingOnline(g) {
   return g.players.some((p) => p.online && p.clues?.length && !p.voted);
 }
-export function view(g, id, now) {
+export function view(g, id, now, board = false) {
   const p = g.players.find((x) => x.id === id);
   const { names, level, target, phase, turn, round, scores, timer } = g;
   const state = {
@@ -558,9 +612,11 @@ export function view(g, id, now) {
     })),
     me: p?.number,
     host: !!g.host && id === g.host,
+    board,
     submitted: g.votes.map((votes) => votes.length),
   };
-  if (!p && !state.host) return state;
+  if (!p && !state.host && !board) return state;
+  if (g.shared) Object.assign(state, sharedState(g, p));
   if (modes[g.mode]) return partyView(g, p, state, now);
   if (g.replay) state.replay = true;
   if (state.host && phase === 'answers') state.pendingOnline = pendingOnline(g);
@@ -596,4 +652,186 @@ export function view(g, id, now) {
     };
   }
   return state;
+}
+export function boardView(g, now) {
+  return view(g, undefined, now, true);
+}
+
+// The system may run a stage transition, never a player's private action.
+function drive(g, type, now, extra = {}) {
+  return dispatch(g, undefined, { ...extra, type, turn: g.turn }, now, true);
+}
+function advance(g, now) {
+  if (g.mode === 'wordtrap') return modes.wordtrap.control(g, 'skip', now);
+  if (isFinal(g)) return drive(g, 'lobby', now);
+  if (g.mode !== 'witness') return advanceParty(g, now);
+  if (g.phase === 'study') {
+    startTalk(g, now);
+    return switchTalk(g, Math.floor(Math.random() * 2), now);
+  }
+  if (g.phase === 'talk') {
+    if (g.talk.active === g.talk.first) {
+      const second = 1 - g.talk.first;
+      g.talk.seconds[g.talk.first] = 0;
+      g.talk.active = null;
+      g.turn++;
+      return switchTalk(g, second, now);
+    }
+    g.talk = null;
+    return begin(g, 'answers', 0, now);
+  }
+  if (g.phase === 'answers') return finish(g, now);
+  return drive(g, 'next', now);
+}
+function kick(g, number, now) {
+  const target = g.players.find((x) => x.number === number);
+  valid(target && target.number !== g.admin, 'Обери іншого гравця.');
+  (g.excluded ??= []).push(target.id);
+  removePlayer(g, target);
+  if (g.shared && g.motion?.turn !== g.turn && complete(g)) advance(g, now);
+  finishIfReady(g, now);
+  expireTraps(g, now);
+}
+function control(g, p, m, now) {
+  const { command, number } = m;
+  if (command === 'pause' && g.handover) return pauseRoom(g, now);
+  valid(isAdmin(g, p.id), 'Керування доступне лише адміністратору.');
+  if (command === 'transfer') return transfer(g, number);
+  if (command === 'skipPlayer') {
+    valid(p.number !== number, 'Не можна пропустити власну відповідь.');
+    skipPlayer(g, number);
+    if (g.mode === 'wordtrap') return expireTraps(g, now);
+    if (complete(g)) advance(g, now);
+    return;
+  }
+  if (command === 'cancelVote') {
+    valid(g.motion?.turn === g.turn, 'Немає голосування.');
+    delete g.motion;
+    return;
+  }
+  if (command === 'kick') return kick(g, number, now);
+  if (command === 'pause') return pauseRoom(g, now);
+  if (command === 'resume') {
+    resumeRoom(g, now);
+    if (complete(g)) advance(g, now);
+    expireTraps(g, now);
+    return;
+  }
+  if (command === 'extend') return extendRoom(g);
+  if (command === 'lobby') {
+    valid(g.phase !== 'lobby', 'Ви вже в лобі.');
+    delete g.paused;
+    delete g.pausedTeam;
+    if (g.mode === 'wordtrap') return modes.wordtrap.control(g, 'lobby', now);
+    return drive(g, 'lobby', now);
+  }
+  if (command === 'start') {
+    valid(g.phase === 'lobby' && canStart(g), 'Перевір склад гравців.');
+    return advance(g, now);
+  }
+  if (command === 'restart') {
+    valid(
+      !['lobby', 'result'].includes(g.phase) && canStart(g),
+      'Для перегравання потрібен повний склад онлайн.',
+    );
+    if (g.mode === 'wordtrap') modes.wordtrap.control(g, 'restart', now);
+    else if (g.mode === 'witness') deal(g, now, true);
+    else drive(g, 'redial', now, { restart: true });
+    delete g.paused;
+    delete g.pausedTeam;
+    return;
+  }
+  if (command === 'skip') {
+    valid(g.phase !== 'lobby', 'Гру ще не почали.');
+    if (g.paused) resumeRoom(g, now);
+    return advance(g, now);
+  }
+  if (command === 'speaker') {
+    valid(
+      g.mode === 'twin' && g.phase === 'discuss' && !g.paused,
+      'Не час для пояснень.',
+    );
+    if (g.session.cursor + 1 >= g.session.order.length) return advance(g, now);
+    return drive(g, 'speaker', now, { index: g.session.cursor + 1 });
+  }
+  if (command === 'reroll') {
+    valid(
+      g.mode === 'debate' && g.phase === 'pitch' && !g.paused,
+      'Вибір теми завершено.',
+    );
+    drive(g, 'reroll', now);
+    g.session.topicVotes = {};
+    g.turn++;
+    return;
+  }
+  if (command === 'evidence') {
+    valid(
+      g.mode === 'hotline' && g.phase === 'phone' && !g.paused,
+      'Дзвінок не активний.',
+    );
+    return drive(g, 'evidence', now, { index: m.index });
+  }
+  valid(false, 'Невідома команда.');
+}
+export function action(g, id, m, now) {
+  if (g.excluded?.includes(id)) throw Error('Тебе виключено з кімнати.');
+  if (!g.shared) {
+    if (g.host === id && m.type === 'control') {
+      valid(m.turn === g.turn && !g.legacy, 'Онови сторінку.');
+      if (m.command === 'kick') return kick(g, m.number, now);
+      valid(m.command === 'transfer', 'Невідома команда.');
+      transfer(g, m.number);
+      g.shared = true;
+      g.host = null;
+      g.hostAway = null;
+      if (g.phase === 'talk' && g.talk?.active == null) {
+        const team = g.talk?.seconds.findIndex((n) => n > 0) ?? -1;
+        if (team < 0) begin(g, 'answers', 0, now);
+        else switchTalk(g, team, now);
+      }
+      if (g.timer?.left !== undefined) g.paused = true;
+      return;
+    }
+    return dispatch(g, id, m, now);
+  }
+  if (['join', 'resume', 'leave', 'edit'].includes(m.type)) {
+    dispatch(g, id, m, now);
+    if (m.type === 'edit' && m.team !== undefined) g.confirmations = null;
+    presence(g, now);
+    if (m.type === 'leave' && g.motion?.turn !== g.turn && complete(g))
+      advance(g, now);
+    return;
+  }
+  const p = g.players.find((x) => x.id === id);
+  valid(
+    p?.online && m.turn === g.turn,
+    'Перевір підключення або зачекай на оновлення етапу.',
+  );
+  if (m.type === 'elect') return elect(g, p, m.number);
+  if (m.type === 'control') return control(g, p, m, now);
+  valid(!g.paused, 'Гра на паузі.');
+  valid(
+    g.skips?.turn !== g.turn || !g.skips.numbers.includes(p.number),
+    'Ти пропускаєш цей етап.',
+  );
+  if (['proposeRule', 'ruleVote'].includes(m.type))
+    return ruleVote(g, p, m, (ruling) => drive(g, 'adjust', now, ruling));
+  valid(g.motion?.turn !== g.turn, 'Спочатку завершіть голосування.');
+  if (['move', 'swap', 'shuffle'].includes(m.type)) {
+    valid(
+      g.phase === 'lobby' && isAdmin(g, id) && (!modes[g.mode] || teamMode(g)),
+      'Лише адміністратор формує команди.',
+    );
+    drive(g, m.type, now, { a: m.a, b: m.b });
+    g.confirmations = null;
+    return;
+  }
+  const turn = g.turn;
+  if (
+    g.mode !== 'wordtrap' &&
+    ['agree', 'doneSpeaking', 'voteTopic', 'confirmMission'].includes(m.type)
+  )
+    groupAction(g, p, m, now);
+  else dispatch(g, id, m, now);
+  if (g.turn === turn && complete(g)) advance(g, now);
 }

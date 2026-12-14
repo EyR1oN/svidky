@@ -9,6 +9,7 @@ async function run(browser) {
     const page = await context.newPage();
     await page.goto(url);
     await page.click(`[data-cmd="setup:${mode}"]`);
+    await page.selectOption('[name=playStyle]','host');
     await page.click('#setup button');
     return { page, code: await page.innerText('.code') };
   }

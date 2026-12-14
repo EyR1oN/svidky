@@ -1,0 +1,425 @@
+import { check, one } from './party/common.mjs';
+import { modes, partyAction, participants, ready } from './party/index.mjs';
+
+const online = (g) => g.players.filter((p) => p.online);
+const find = (g, n) => g.players.find((p) => p.number === n);
+export const isAdmin = (g, id) =>
+  !!g.shared &&
+  g.players.some((p) => p.online && p.number === g.admin && p.id === id);
+export const isFinal = (g) =>
+  g.phase === 'result' &&
+  (g.mode === 'witness' ? g.winner != null : g.round >= g.rounds);
+
+export function transfer(g, number) {
+  check(
+    find(g, number)?.online && number !== g.admin,
+    'Обери іншого гравця онлайн.',
+  );
+  g.admin = number;
+  g.election = {};
+  delete g.handover;
+}
+
+export function presence(g, now) {
+  if (!g.shared) return;
+  const peers = online(g);
+  if (!peers.length) {
+    g.emptyUntil ??= now + 300000;
+    delete g.handover;
+    return;
+  }
+  delete g.emptyUntil;
+  const owner = find(g, g.admin);
+  if (owner?.online) delete g.handover;
+  else if (!owner || g.handover <= now) transfer(g, peers[0].number);
+  else g.handover ??= now + 20000;
+}
+
+export function elect(g, p, number) {
+  check(p.number !== g.admin && find(g, number)?.online && number !== g.admin);
+  const votes = (g.election ??= {});
+  if (votes[p.number] === number) delete votes[p.number];
+  else votes[p.number] = number;
+  const others = online(g).filter((x) => x.number !== g.admin);
+  if (
+    others.filter((x) => votes[x.number] === number).length >
+    others.length / 2
+  )
+    transfer(g, number);
+}
+
+export function roomDeadline(g) {
+  if (!g.shared) return Infinity;
+  return Math.min(
+    g.handover ?? Infinity,
+    g.paused
+      ? Infinity
+      : (g.timer?.end ??
+          (g.phase === 'talk' ? g.talk?.deadline : null) ??
+          Infinity),
+  );
+}
+
+export function pauseRoom(g, now) {
+  check(!g.paused && !['lobby', 'result'].includes(g.phase));
+  g.paused = true;
+  if (g.timer?.end) g.timer = { left: Math.max(0, g.timer.end - now) };
+  if (g.talk?.active != null) {
+    g.pausedTeam = g.talk.active;
+    g.talk.seconds[g.pausedTeam] = Math.max(0, g.talk.deadline - now) / 1000;
+    g.talk.active = null;
+    g.talk.deadline = null;
+  }
+}
+export function resumeRoom(g, now) {
+  check(g.paused);
+  delete g.paused;
+  if (g.timer?.left != null) g.timer = { end: now + g.timer.left };
+  if (g.pausedTeam != null) {
+    g.talk.active = g.pausedTeam;
+    g.talk.deadline = now + g.talk.seconds[g.pausedTeam] * 1000;
+    delete g.pausedTeam;
+  }
+}
+export function extendRoom(g) {
+  if (g.phase === 'talk') {
+    const team = g.pausedTeam ?? g.talk.active;
+    check(team != null);
+    g.talk.seconds[team] += 30;
+    if (!g.paused) g.talk.deadline += 30000;
+    return;
+  }
+  check(g.timer, 'Цей етап без таймера.');
+  if (g.timer.end) g.timer.end += 30000;
+  else g.timer.left += 30000;
+  if (g.phase === 'phone') g.session.duration += 30000;
+}
+
+// Readiness belongs to a specific turn. Ballot phases use server receipts
+// instead of asking people to confirm an already submitted action.
+function group(g) {
+  const r = g.session;
+  if (['lobby', 'result'].includes(g.phase)) return online(g);
+  if (g.mode === 'witness')
+    return g.players.filter(
+      (p) =>
+        p.clues?.length && (g.phase !== 'talk' || p.team === g.talk?.active),
+    );
+  return r.people.filter((p) => {
+    if (!find(g, p.number)) return false;
+    switch (g.phase) {
+      case 'discussion':
+      case 'ring':
+        return r.speakers.includes(p.number);
+      case 'rate':
+        return !r.speakers.includes(p.number);
+      case 'identify':
+        return p.number !== r.speakers[1];
+      case 'recognize':
+        return p.number !== r.focus;
+      case 'bonus':
+        return p.number === r.odd;
+      case 'discuss':
+        return p.number === r.order[r.cursor];
+      case 'bid':
+      case 'market':
+        return r.locked[p.team] === null;
+      default:
+        return true;
+    }
+  });
+}
+const flags = (g) =>
+  g.confirmations?.turn === g.turn ? g.confirmations.values : {};
+function submitted(g, p) {
+  const r = g.session,
+    n = p.number;
+  if (g.skips?.turn === g.turn && g.skips.numbers.includes(n)) return true;
+  switch (g.phase) {
+    case 'answers':
+      return p.voted;
+    case 'compose':
+    case 'respond':
+      return !!r.texts[n];
+    case 'recognize':
+      return !!r.votes[n];
+    case 'suspect':
+      return g.mode === 'parasite' ? !!r.links[n].guess : !!r.votes[n];
+    case 'review':
+      return Object.values(r.links).some((x) => x.target === n && x.decided);
+    case 'rate':
+      return !!r.ratings[n];
+    case 'identify':
+    case 'unmask':
+      return Object.hasOwn(r.answers, n);
+    case 'trade':
+      return !!r.orders[n];
+    case 'bonus':
+      return r.guess !== undefined;
+    case 'bid':
+      return Object.hasOwn(r.bids[p.team], n);
+    case 'market':
+      return Object.hasOwn(r.solves[p.team], n) || flags(g)[n];
+    case 'trap':
+      return Object.hasOwn(r.paths[1 - p.team].votes, n);
+    case 'chain':
+      return !!r.paths[p.team].chains[n];
+    case 'pitch':
+      return Object.hasOwn(r.topicVotes ?? {}, n);
+    default:
+      return !!flags(g)[n];
+  }
+}
+const manual = new Set([
+  'lobby',
+  'result',
+  'study',
+  'talk',
+  'ring',
+  'discussion',
+  'hunt',
+  'cards',
+  'brief',
+  'chatting',
+  'market',
+  'phone',
+]);
+export function canStart(g) {
+  if (g.mode === 'witness')
+    return [0, 1].every(
+      (t) => online(g).filter((p) => p.team === t).length >= 2,
+    );
+  return ready(g, participants(g));
+}
+export function sharedState(g, p) {
+  const state = {
+    shared: true,
+    admin: g.admin,
+    paused: !!g.paused,
+    handover: g.handover,
+  };
+  if (p) {
+    state.election = g.election?.[p.number];
+    state.support = online(g).filter(
+      (x) => x.number !== g.admin && g.election?.[x.number] === p.number,
+    ).length;
+    state.voters = online(g).filter((x) => x.number !== g.admin).length;
+  }
+  if (p && g.skips?.turn === g.turn && g.skips.numbers.includes(p.number))
+    state.skippedTurn = true;
+  if (g.mode === 'wordtrap') {
+    if (p?.number === g.admin) state.pending = modes.wordtrap.pending(g);
+    return { ...state, final: isFinal(g) };
+  }
+  if (g.motion?.turn === g.turn) {
+    const { title, votes, eligible } = g.motion;
+    state.motion = {
+      title,
+      total: eligible.length,
+      yes: Object.values(votes).filter(Boolean).length,
+      no: Object.values(votes).filter((x) => !x).length,
+    };
+    if (p && eligible.includes(p.number))
+      state.motion.mine = votes[p.number] ?? null;
+  }
+  const members = group(g);
+  const waiting = members.filter((x) => !submitted(g, x));
+  state.progress = {
+    total: members.length,
+    done: members.length - waiting.length,
+  };
+  if (
+    p?.number === g.admin &&
+    !['lobby', 'result', 'discuss'].includes(g.phase)
+  )
+    state.pending = waiting.map((x) => x.number);
+  // Never reveal which participant is secretly the double, or who has voted
+  // for whom. Review and voting counters contain no answers.
+  if (p && members.some((x) => x.number === p.number) && manual.has(g.phase)) {
+    state.canAgree =
+      g.phase !== 'market' ||
+      !Object.hasOwn(g.session.solves[p.team], p.number);
+    state.agreed = !!flags(g)[p.number];
+  }
+  if (g.phase === 'lobby' || g.phase === 'result') {
+    state.canStart = isFinal(g) || canStart(g);
+    state.final = isFinal(g);
+  }
+  if (g.phase === 'pitch') {
+    state.proposals = g.session.proposals.map((x) => x.text);
+    if (p) state.topicVote = g.session.topicVotes?.[p.number];
+  }
+  return state;
+}
+
+// Only public outcomes may be contested. Impartial voters decide personal
+// penalties, and a team cannot approve extra points for itself.
+export function ruleVote(g, p, m, apply) {
+  check(g.phase === 'result' && !g.legacy);
+  const r = g.session;
+  check(!r || r.people.some((x) => x.number === p.number));
+  if (m.type === 'proposeRule') {
+    check(g.motion?.turn !== g.turn, 'Спочатку завершіть поточне голосування.');
+    const { side, slot, value } = m;
+    let title, exclude, opponents;
+    check([0, 1].includes(side));
+    if (g.mode === 'witness') {
+      check([0, 1, 2].includes(slot) && [0, 1, 2, null].includes(value));
+      const row = g.rows[side][slot];
+      check((value !== 2 || row.own) && (value !== 1 || row.steal));
+      const points =
+        value ??
+        (row.own === row.correct ? 2 : row.steal === row.correct ? 1 : 0);
+      const recipient = points === 1 ? 1 - side : side;
+      opponents = points ? 1 - recipient : row.points === 1 ? 1 - side : side;
+      title = `${g.names[side]} · ${['Хто', 'Де', 'Подія'][slot]}: ${value ? `+${value} для ${g.names[recipient]}` : value === 0 ? 'зняти бали' : 'відновити початковий результат'}?`;
+    } else if (g.mode === 'butterfly') {
+      check(
+        [0, 1, 2].includes(slot) &&
+          typeof value === 'boolean' &&
+          r.paths[side].picks[slot],
+      );
+      opponents = value ? 1 - side : side;
+      title = `${g.names[side]} · ${value ? 'зарахувати' : 'не зараховувати'} ланку ${slot + 1}: ${r.paths[side].picks[slot]}?`;
+    } else {
+      check(typeof value === 'boolean');
+      if (g.mode === 'chat') {
+        const o = r.owners[slot];
+        check(
+          side === 0 &&
+            Number.isInteger(slot) &&
+            o?.active &&
+            o.performance &&
+            !!o.revoked === value,
+        );
+        exclude = o.number;
+      } else {
+        check(
+          g.mode === 'hotline' &&
+            side === 1 &&
+            r.bonus &&
+            !!r.revoked === value,
+        );
+        exclude = r.speakers[1];
+      }
+      title = `${value ? 'Повернути' : 'Зняти'} бонус: ${r.people.find((x) => x.number === exclude).nick}?`;
+    }
+    const eligible = online(g)
+      .filter(
+        (x) =>
+          x.number !== exclude &&
+          (opponents === undefined || x.team === opponents) &&
+          (!r || r.people.some((y) => y.number === x.number)),
+      )
+      .map((x) => x.number);
+    check(eligible.length, 'Немає учасників для голосування.');
+    g.motion = {
+      turn: g.turn,
+      title,
+      eligible,
+      votes: {},
+      ruling: { side, slot, value },
+    };
+    g.confirmations = null;
+    return;
+  }
+  const motion = g.motion;
+  check(
+    motion?.turn === g.turn &&
+      motion.eligible.includes(p.number) &&
+      typeof m.value === 'boolean',
+  );
+  motion.votes[p.number] = m.value;
+  const votes = Object.values(motion.votes);
+  if (votes.filter(Boolean).length * 2 > motion.eligible.length) {
+    apply(motion.ruling);
+    delete g.motion;
+  } else if (votes.filter((v) => !v).length * 2 >= motion.eligible.length)
+    delete g.motion;
+}
+export function agree(g, p, m) {
+  check(
+    manual.has(g.phase) &&
+      group(g).some((x) => x.number === p.number) &&
+      typeof m.value === 'boolean',
+  );
+  if (['lobby', 'result'].includes(g.phase) && !isFinal(g))
+    check(canStart(g), 'Бракує гравців онлайн.');
+  if (g.phase === 'market')
+    check(!Object.hasOwn(g.session.solves[p.team], p.number));
+  if (g.confirmations?.turn !== g.turn)
+    g.confirmations = { turn: g.turn, values: {} };
+  g.confirmations.values[p.number] = m.value;
+}
+export function complete(g) {
+  if (g.paused || g.mode === 'wordtrap' || g.phase === 'discuss') return false;
+  if (['lobby', 'result'].includes(g.phase) && !isFinal(g) && !canStart(g))
+    return false;
+  const members = group(g);
+  return members.length > 0 && members.every((p) => submitted(g, p));
+}
+export function skipPlayer(g, number) {
+  check(
+    !g.paused && !['lobby', 'result', 'discuss'].includes(g.phase),
+    'Зараз можна пропустити лише весь етап.',
+  );
+  if (g.mode === 'wordtrap') {
+    check(modes.wordtrap.pending(g).includes(number));
+    check(
+      g.phase === 'trapVote' || !g.session.speakers.includes(number),
+      'Для заміни пари переграйте раунд.',
+    );
+  } else {
+    const p = group(g).find((x) => x.number === number);
+    check(p && !submitted(g, p), 'Учасник уже відповів або не бере участі.');
+  }
+  if (g.skips?.turn !== g.turn) g.skips = { turn: g.turn, numbers: [] };
+  g.skips.numbers.push(number);
+}
+export function winningTopic(r) {
+  const votes = Object.values(r.topicVotes ?? {});
+  const count = [r.topic, ...r.proposals].map(
+    (_, i) => votes.filter((x) => x === i).length,
+  );
+  const best = Math.max(...count);
+  return best ? one(count.flatMap((v, i) => (v === best ? [i] : []))) : 0;
+}
+export function advanceParty(g, now) {
+  if (g.phase === 'pitch') {
+    const topic = winningTopic(g.session);
+    if (topic)
+      return partyAction(
+        g,
+        null,
+        { type: 'choose', pick: String(topic - 1) },
+        now,
+      );
+  }
+  return partyAction(g, null, { type: 'next', force: true }, now);
+}
+export function groupAction(g, p, m, now) {
+  const r = g.session;
+  const n = p.number;
+  if (m.type === 'agree') return agree(g, p, m);
+  check(r && r.people.some((x) => x.number === n));
+  if (m.type === 'voteTopic') {
+    check(
+      g.phase === 'pitch' &&
+        Number.isInteger(m.choice) &&
+        m.choice >= 0 &&
+        m.choice <= r.proposals.length,
+    );
+    (r.topicVotes ??= {})[n] = m.choice;
+  } else if (m.type === 'doneSpeaking') {
+    check(
+      g.phase === 'discuss' && r.order[r.cursor] === n && m.index === r.cursor,
+    );
+    if (++r.cursor >= r.order.length) return advanceParty(g, now);
+  } else if (m.type === 'confirmMission') {
+    check(g.phase === 'review' && typeof m.value === 'boolean');
+    const link = Object.values(r.links).find((x) => x.target === n);
+    check(link && !link.decided);
+    link.done = m.value;
+    link.decided = true;
+  } else check(false);
+}

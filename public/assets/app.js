@@ -4,6 +4,13 @@ import { refreshChat } from './chat.js';
 import { selectChain } from './butterfly.js';
 import { trapReady } from './wordtrap.js';
 import {
+  adminMenu,
+  boardLink,
+  showBoard,
+  groupControls,
+  controlMessage,
+} from './room-play.js';
+import {
   exchangeSetup,
   configureExchange,
   updateOrders,
@@ -100,6 +107,7 @@ const select = (values, choice) =>
     )
     .join('');
 let ws,
+  boardOnly = false,
   room,
   token,
   hosting,
@@ -166,6 +174,7 @@ function incoming(raw) {
   return text.toUpperCase();
 }
 function reset() {
+  boardOnly = false;
   delete app.dataset.phase;
   delete app.dataset.view;
   delete app.dataset.game;
@@ -190,7 +199,7 @@ function home() {
   app.innerHTML = `<section class="spread welcome"><div>
     <span class="kicker">Ігри для голосового чату</span>
     <h1>Усі в зборі<em>?</em></h1>
-    <p>Обирайте гру для Discord і приєднуйтесь із телефонів. «Словесна пастка» — без ведучого.</p>
+    <p>Грайте всі разом із телефонів. Для Discord можна відкрити окреме табло.</p>
     ${last ? `<p>${button('restore', 'Повернутися до табло · ' + esc(last.code), 'quiet')}</p>` : ''}
     </div>${button('entry', 'Приєднатися за кодом →', 'primary')}</section>
     <div class="catalogHead"><h2>Ігри <small id="found" aria-live="polite">${Object.keys(games).length}</small></h2>
@@ -199,10 +208,12 @@ function home() {
 function setup() {
   window.scrollTo(0, 0);
   app.innerHTML =
-    wrap(`${button('home', '← Усі ігри', 'quiet')}<p></p><span class="kicker">${game().size} гравців ${mode === 'wordtrap' ? '· без ведучого' : '+ ведучий'}</span><h1>${game().name}</h1>
+    wrap(`${button('home', '← Усі ігри', 'quiet')}<p></p><span class="kicker">${game().size} гравців · без ведучого</span><h1>${game().name}</h1>
     <p>${game().description}</p>
     <form id="setup" class="panel stack">
-    ${mode === 'wordtrap' ? `<label>Твій нік<input name="creator" minlength="2" maxlength="24" required value="${esc(nick)}" placeholder="Ти теж граєш"></label>` : ''}
+    ${mode !== 'wordtrap' ? `<label>Твоя участь<select name="playStyle"><option value="play">Граю разом з усіма</option><option value="host">Лише веду гру</option></select></label>` : ''}
+    <div id="creatorSetup"><label>Твій нік<input name="creator" minlength="2" maxlength="24" required value="${esc(nick)}" placeholder="Ти теж граєш"></label>
+    <small>Ти адміністратор. Можна взяти паузу, пропустити етап або передати права. Табло — в окремій вкладці.</small></div>
     ${mode === 'exchange' ? exchangeSetup(select) : ''}
     ${
       mode === 'chat'
@@ -239,18 +250,19 @@ function entry(message = '') {
     <button class="primary full">Знайти кімнату →</button></form>
     ${last ? button('resume', 'Повернутися · ' + esc(last), 'quiet') : ''}`);
 }
-function connect(code, hostToken) {
+function connect(code, hostToken, board = false) {
   reset();
   if (!codeRE.test(code)) return entry('Перевір код кімнати.');
   room = code;
-  hosting = !!hostToken;
-  token = hostToken || read('id:' + room, null) || uuid();
+  boardOnly = board;
+  hosting = !!hostToken || boardOnly;
+  token = boardOnly ? null : hostToken || read('id:' + room, null) || uuid();
   if (!hosting) save('id:' + room, token);
-  if (hosting) rememberTabHost({ code, token });
+  if (hostToken) rememberTabHost({ code, token });
   history.replaceState(
     hosting ? { code } : null,
     '',
-    hosting ? '/?role=host' : '/?code=' + code,
+    boardOnly ? '/?board=' + code : hosting ? '/?role=host' : '/?code=' + code,
   );
   openSocket();
 }
@@ -265,12 +277,16 @@ function openSocket() {
   const deadline = setTimeout(() => socket.close(), 10000);
   socket.onopen = () =>
     socket.send(
-      JSON.stringify({
-        type: 'auth',
-        host: hosting,
-        id: token,
-        seen: deckHistory(read('mode:' + room, null)),
-      }),
+      JSON.stringify(
+        boardOnly
+          ? { type: 'auth', board: true }
+          : {
+              type: 'auth',
+              host: hosting,
+              id: token,
+              seen: deckHistory(read('mode:' + room, null)),
+            },
+      ),
     );
   socket.onmessage = (e) => {
     if (ws !== socket) return;
@@ -303,7 +319,20 @@ function openSocket() {
       ((data.sent && !g.sent) ||
         (data.order && !g.order) ||
         (g.options && !data.options && data.phase === 'answers'));
+    const sameControl =
+      !changed &&
+      data.admin === g.admin &&
+      data.paused === g.paused &&
+      data.handover === g.handover &&
+      data.support === g.support &&
+      data.election === g.election &&
+      data.agreed === g.agreed &&
+      data.players.length === g.players.length &&
+      data.players.every((p, i) => p.online === g.players[i].online);
     const sameChat =
+      sameControl &&
+      data.progress?.done === g.progress?.done &&
+      data.skippedTurn === g.skippedTurn &&
       !changed &&
       data.phase === 'chatting' &&
       $('chatLog') &&
@@ -321,6 +350,8 @@ function openSocket() {
       formState(g) === formState(data);
     // Do not close an open native select when someone else votes.
     const keepBallot =
+      sameControl &&
+      data.skippedTurn === g.skippedTurn &&
       !changed &&
       data.options &&
       $('ballot') &&
@@ -340,7 +371,7 @@ function openSocket() {
     g = data;
     mode = g.mode || 'witness';
     if (changed) save('mode:' + room, mode);
-    if (changed && g.drawn) saveDraws(g.drawn);
+    if (!boardOnly && changed && g.drawn) saveDraws(g.drawn);
     offset = g.now - Date.now();
     me = g.players.find((p) => p.number === g.me);
     if (me) {
@@ -351,7 +382,7 @@ function openSocket() {
       }
       save('nick', me.nick);
     }
-    if (Number.isInteger(g.package))
+    if (!boardOnly && Number.isInteger(g.package))
       save('history', [...new Set([...seen(), g.package])]);
     if (keepForm) {
       for (const count of app.querySelectorAll('[data-live-count]')) {
@@ -379,6 +410,16 @@ function openSocket() {
     clearTimeout(deadline);
     if (ws !== socket) return;
     if (e.code === 4000) {
+      if (boardOnly) {
+        home();
+        notify('Табло закрито.');
+        return;
+      }
+      if (e.reason === 'transferred') {
+        if (tabHost()?.code === room) rememberTabHost(null);
+        if (read('host')?.code === room) save('host', null);
+        return connect(room, null, true);
+      }
       if (e.reason === 'replaced') {
         if (hosting && tabHost()?.code === room) rememberTabHost(null);
         home();
@@ -392,11 +433,13 @@ function openSocket() {
         notify('Кімнату закрито.');
       } else {
         if (read('last') === room) save('last', null);
-        save('id:' + room, null);
+        if (e.reason !== 'removed') save('id:' + room, null);
         entry(
-          e.reason === 'left'
-            ? 'Ти вийшов з кімнати.'
-            : 'Кімнату закрито або код неправильний.',
+          e.reason === 'removed'
+            ? 'Адміністратор виключив тебе з кімнати.'
+            : e.reason === 'left'
+              ? 'Ти вийшов з кімнати.'
+              : 'Кімнату закрито або код неправильний.',
         );
       }
       return;
@@ -411,6 +454,7 @@ function openSocket() {
   };
 }
 function send(type, extra = {}) {
+  if (boardOnly) return;
   if (ws?.readyState !== 1) return notify('Чекаємо на підключення.');
   ws.send(JSON.stringify({ type, turn: g.turn, ...extra }));
 }
@@ -445,10 +489,11 @@ function playerName(p) {
 }
 function lobby() {
   const online = g.players.filter((p) => p.online).length;
+  const managing = hosting || (g.shared && g.admin === g.me);
   const invite =
-    hosting || mode === 'wordtrap'
+    hosting || g.shared
       ? `<section class="panel spread"><div><small>Код кімнати</small><div class="code">${room}</div></div>
-    <div>${button('copy', 'Копіювати посилання', 'primary')} ${button('qr', 'QR-код', 'quiet')}</div></section>`
+    <div>${button('copy', 'Копіювати посилання', 'primary')} ${button('qr', 'QR-код', 'quiet')}</div>${showBoard(room)}</section>`
       : '';
   if (mode === 'wordtrap')
     return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн · Раундів: ${g.cycles * online}</p></div>${invite}
@@ -459,7 +504,7 @@ function lobby() {
   if (!isTeam())
     return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн · ${mode === 'chat' ? `${g.chatMode === 'roles' ? 'Увійди в роль' : 'Інкогніто'} · ${g.minutes} хв · ` : ''}${mode === 'hotline' ? callLength(g.cycles, online) : usesCycles() ? `Раундів: ${g.cycles * online}` : g.rounds + ' раундів'}</p></div>${invite}
     <section class="panel">${g.players.map((p) => `<div class="line">${playerName(p)}${p === me ? ' (ти)' : ''}</div>`).join('') || '<p>Поділися кодом із друзями в Discord.</p>'}
-    ${hosting ? `<div class="roomStart spread"><small class="${canPlay() ? 'cardReady' : ''}">${canPlay() ? 'Можна починати' : `Для старту потрібно ще ${game().min - online} онлайн`}</small>${button('next', 'Почати гру →', 'primary', !canPlay())}</div>` : `<p role="status">Ти в кімнаті. Гру почне ведучий.</p><details id="profile"><summary>Змінити нік</summary><label>Нік<input id="nick" value="${esc(nick)}" maxlength="24"></label></details>`}</section>`;
+    ${hosting ? `<div class="roomStart spread"><small class="${canPlay() ? 'cardReady' : ''}">${canPlay() ? 'Можна починати' : `Для старту потрібно ще ${game().min - online} онлайн`}</small>${button('next', 'Почати гру →', 'primary', !canPlay())}</div>` : `<p role="status">${g.shared ? 'Запроси друзів і підтвердь готовність.' : 'Ти в кімнаті. Гру почне ведучий.'}</p><details id="profile"><summary>Змінити нік</summary><label>Нік<input id="nick" value="${esc(nick)}" maxlength="24"></label></details>`}</section>`;
   const chosen = g.players.find((p) => p.number === selected && p.online);
   const cards = teams
     .map(
@@ -469,7 +514,7 @@ function lobby() {
       roster(t)
         .map((p) => {
           const text = `<span>${esc(p.nick)}${p === me ? ' (ти)' : ''}</span>${p.online ? '' : '<small>Поза мережею</small>'}`;
-          return hosting && p.online
+          return managing && p.online
             ? button(
                 'select:' + p.number,
                 text,
@@ -484,14 +529,14 @@ function lobby() {
   return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн</p></div>
     ${g.replay ? `<div class="notice">Переграємо раунд ${g.round} з новими підказками. Рахунок збережено: ${name(0)} ${g.scores[0]} : ${g.scores[1]} ${name(1)}. Потрібно по двоє онлайн у кожній команді.</div>` : ''}
     ${
-      hosting
+      managing
         ? `${invite}
     <div class="spread"><p>Перемішати всіх онлайн порівну між командами.</p>${button('shuffle', 'Перемішати гравців', '', online < 2)}</div>`
-        : ''
+        : invite
     }
     <div class="grid">${cards}</div>
     ${
-      hosting
+      managing
         ? `${
             chosen
               ? `<div class="panel"><b>${esc(chosen.nick)}</b><p>Для обміну натисни на гравця з іншої команди.</p>
@@ -500,8 +545,9 @@ function lobby() {
               : '<p>Натисни на гравця, щоб змінити його команду.</p>'
           }
       <div class="roomStart spread line"><span>${canPlay() ? (mode === 'witness' ? `${levels[g.level]} · ${g.target ? 'до ' + g.target + ' балів' : 'без ліміту'}` : `Раундів: ${g.rounds}`) : 'Для старту потрібно по двоє в кожній команді.'}</span>
-      ${button('next', mode === 'witness' ? 'Роздати уламки всім →' : 'Почати гру →', 'primary', !canPlay())}</div>`
-        : `<p role="status">Твоя команда — ${name(me.team)}. Ведучий почне гру.</p>
+      ${hosting ? button('next', mode === 'witness' ? 'Роздати уламки всім →' : 'Почати гру →', 'primary', !canPlay()) : ''}</div>
+      ${!hosting ? `<details id="profile"><summary>Змінити нік</summary><label>Нік<input id="nick" value="${esc(nick)}" maxlength="24"></label></details>` : ''}`
+        : `<p role="status">Твоя команда — ${name(me.team)}. ${g.shared ? 'Підтвердь готовність.' : 'Ведучий почне гру.'}</p>
       <details id="profile"><summary>Змінити нік або команду</summary>
       <label>Нік · зберігається автоматично<input id="nick" value="${esc(nick)}" maxlength="24"></label>
       ${button('switch', 'Перейти в «' + name(1 - me.team) + '»')}</details>`
@@ -534,9 +580,9 @@ function answers() {
     </div><div class="formEnd"><small id="ownProgress" role="status"></small>${button('submit', 'Підтвердити відповіді', 'primary full')}</div></div>`;
 }
 function witnessReview(rows, team) {
-  if (!hosting) return '';
+  if (!hosting && !g.shared) return '';
   return `<details class="ruling" id="review-${team}"><summary>Скоригувати результат</summary>
-  <p>Обери, кому зарахувати кожен пункт. Зміни одразу бачать усі.</p>
+  <p>${g.shared ? 'Запропонуй зміну. Її мають підтримати суперники.' : 'Обери, кому зарахувати кожен пункт. Зміни одразу бачать усі.'}</p>
   ${rows
     .map((r, i) => {
       const choice = (value, text, disabled = false) =>
@@ -571,7 +617,7 @@ function results() {
         ) => `<div class="line"><small>${slots[i]}</small><br><strong>${esc(r.correct)}</strong>
     <br>${name(t)}: ${esc(r.ownTie ? 'Нічия' : r.own || '—')} ${r.points === 2 ? '✓ +2' : ''}
     <br>Перехоплення · ${name(1 - t)}: ${esc(r.stealTie ? 'Нічия' : r.steal || '—')} ${r.points === 1 ? '✓ +1' : ''}
-    ${r.adjusted ? '<br><small class="gold">Рішення ведучого</small>' : ''}</div>`,
+    ${r.adjusted ? `<br><small class="gold">${g.shared ? 'Спільне рішення' : 'Рішення ведучого'}</small>` : ''}</div>`,
       )
       .join('')}${witnessReview(rows, t)}</section>`,
       )
@@ -640,7 +686,7 @@ function playing() {
               ? 'Передати слово'
               : 'Таймер зупинено';
       const inner = `<span class="team">${name(t)}</span><span class="clock" data-talk-clock="${t}">${fmt(talk.left[t])}</span><small>${status}</small>`;
-      return hosting
+      return hosting && !boardOnly
         ? button(
             'talk:' + t,
             inner,
@@ -649,22 +695,25 @@ function playing() {
           )
         : `<div class="talkcard ${teamClass(t)}${active ? ' active' : ''}">${inner}</div>`;
     };
-    const instruction =
-      !hosting && me
-        ? talk.active === null
-          ? talk.first === null
-            ? 'Ведучий зараз обере першу команду.'
-            : 'Чекайте на рішення ведучого.'
-          : me.team === talk.active
-            ? 'Перекажіть підказки з пам’яті. Визначте, хто, де і що трапилося.'
-            : 'Слухайте суперників. За їхні пропущені відповіді можна отримати бали.'
-        : talk.active === null
-          ? talk.first === null
-            ? 'Оберіть команду, яку допитувати першою. Її таймер почнеться одразу.'
-            : talk.left.some(Boolean)
-              ? 'Обери команду, яка має час, або переходь до відповідей.'
-              : 'Час обох команд минув. Натисни «Далі».'
-          : 'Час іде для підсвіченої команди. Можна перемкнути команду або натиснути «Далі».';
+    const instruction = g.paused
+      ? 'Допит на паузі.'
+      : boardOnly
+        ? 'Слухайте команду, чий таймер зараз працює.'
+        : !hosting && me
+          ? talk.active === null
+            ? talk.first === null
+              ? 'Ведучий зараз обере першу команду.'
+              : 'Чекайте на рішення ведучого.'
+            : me.team === talk.active
+              ? 'Перекажіть підказки з пам’яті. Визначте, хто, де і що трапилося.'
+              : 'Слухайте суперників. За їхні пропущені відповіді можна отримати бали.'
+          : talk.active === null
+            ? talk.first === null
+              ? 'Оберіть команду, яку допитувати першою. Її таймер почнеться одразу.'
+              : talk.left.some(Boolean)
+                ? 'Обери команду, яка має час, або переходь до відповідей.'
+                : 'Час обох команд минув. Натисни «Далі».'
+            : 'Час іде для підсвіченої команди. Можна перемкнути команду або натиснути «Далі».';
     return (
       heading +
       `<section class="panel"><div class="spread"><h2>Допит</h2></div>
@@ -708,7 +757,7 @@ function tick() {
           0,
           Math.ceil((g.talk.deadline - Date.now() - offset) / 1000),
         );
-      if (!left && g.talk.active === t) {
+      if (!left && g.talk.active === t && !g.shared) {
         g.talk.left[t] = 0;
         g.talk.active = null;
         g.talk.deadline = null;
@@ -786,7 +835,9 @@ function captureForms() {
 }
 function gameBar() {
   const self = hosting
-    ? 'Табло ведучого'
+    ? boardOnly
+      ? 'Публічне табло'
+      : 'Табло ведучого'
     : esc(me.nick) + (isTeam() ? ` · ${name(me.team)}` : '');
   const round =
     g.phase !== 'lobby' &&
@@ -821,6 +872,24 @@ function progress() {
     label.textContent = `Заповнено: ${total - missing.size} з ${total}`;
     label.classList.toggle('complete', !missing.size);
   }
+}
+function boardScreen() {
+  const empty = () => '';
+  let content;
+  if (g.phase === 'lobby')
+    content = `<section class="panel"><h2>Приєднуйтесь за кодом</h2><div class="code">${room}</div>${g.players.map((p) => `<div class="line">${playerName(p)}</div>`).join('')}</section>`;
+  else if (mode === 'witness') content = playing();
+  else content = partyScreen({ ...g, host: true }, null, empty, esc);
+  const progress = g.progress
+    ? `<p>Участь: ${g.progress.done} / ${g.progress.total}</p>`
+    : '';
+  return (
+    gameBar() +
+    (g.paused ? '<p class="notice">Гра на паузі</p>' : '') +
+    content +
+    progress +
+    `<small>Лише перегляд · кімната ${room}</small>`
+  );
 }
 function render() {
   const saved = new Map([...interruptedForms, ...captureForms()]);
@@ -861,6 +930,14 @@ function render() {
   const oldPane = sameTurn
     ? app.querySelector('[data-market-pane]:not([hidden])')?.dataset.marketPane
     : null;
+  if (boardOnly) {
+    app.innerHTML = boardScreen();
+    for (const el of app.querySelectorAll('form,button,.ruling')) el.remove();
+    if (sameTurn) for (const id of expanded) if ($(id)) $(id).open = true;
+    if ($('chatLog')) $('chatLog').scrollTop = $('chatLog').scrollHeight;
+    tick();
+    return;
+  }
   app.innerHTML =
     (!hosting && !g.hostOnline
       ? '<div class="notice">Ведучий відновлює зв’язок. Чекаємо до 5 хвилин.</div>'
@@ -868,13 +945,21 @@ function render() {
     (!hosting && !me
       ? join()
       : gameBar() +
+        (g.shared ? adminMenu(g, room, button, esc) : '') +
+        (g.skippedTurn
+          ? '<p class="notice">Ти пропускаєш цей етап. З наступного знову граєш.</p>'
+          : '') +
+        `<div class="stageBody" ${g.paused || g.skippedTurn ? 'inert' : ''}>` +
         (g.phase === 'lobby'
           ? (mode === 'exchange' ? exchangeLobby(g) : '') + lobby()
           : mode === 'witness'
             ? playing()
             : partyScreen(g, me, button, esc)) +
+        '</div>' +
+        groupControls(g, button, esc) +
+        (hosting ? adminMenu(g, room, button, esc) : '') +
         `<div class="spread line roomFooter"><small>Кімната ${room}</small>
-    ${hosting ? `<details id="menu"><summary>Керування кімнатою</summary>${g.replay ? button('lobby', 'Обнулити рахунок', 'quiet') : g.phase !== 'lobby' ? button('lobby', 'Повернути всіх у лобі', 'quiet') : ''} ${button('close', 'Закрити кімнату', 'quiet danger')}</details>` : button('leave', 'Вийти з кімнати', 'quiet')}</div>`);
+    ${hosting ? '' : button('leave', 'Вийти з кімнати', 'quiet')}</div>`);
   if (sameTurn) for (const id of expanded) if ($(id)) $(id).open = true;
   if (!sameTurn && $('ranking') && window.innerWidth >= 900)
     $('ranking').open = true;
@@ -984,6 +1069,12 @@ function distinctOptions(form) {
 }
 app.onchange = (e) => {
   const el = e.target;
+  if (el.name === 'playStyle') {
+    const solo = el.value === 'play';
+    $('creatorSetup').hidden = !solo;
+    el.form.elements.creator.disabled = !solo;
+    return;
+  }
   if (el.name === 'decision' || el.name === 'proposal') updateOrders(g, el);
   if (el.id === 'partySize') {
     const size = +el.value;
@@ -1056,7 +1147,7 @@ app.onsubmit = async (e) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mode,
-          ...(mode === 'wordtrap' ? { nick: data.get('creator') } : {}),
+          ...(data.has('creator') ? { nick: data.get('creator') } : {}),
           ...(usesCycles() ? { cycles: +data.get('cycles') } : {}),
           ...(mode === 'chat'
             ? { chatMode: data.get('chatMode'), minutes: +data.get('minutes') }
@@ -1077,7 +1168,7 @@ app.onsubmit = async (e) => {
       if (!response.ok)
         return notify(result.error || 'Не вдалося створити кімнату.');
       save('mode:' + result.code, mode);
-      if (mode === 'wordtrap') {
+      if (data.has('creator')) {
         save('id:' + result.code, result.token);
         return connect(result.code);
       }
@@ -1100,6 +1191,31 @@ app.onclick = async (e) => {
   if (!btn) return;
   const [cmd, n, slot, value] = btn.dataset.cmd.split(':');
   switch (cmd) {
+    case 'control': {
+      const msg = controlMessage(g, n, slot);
+      if (msg) send('control', msg);
+      return;
+    }
+    case 'copyBoard':
+      try {
+        await navigator.clipboard.writeText(boardLink(room));
+        notify('Посилання на табло скопійовано.');
+      } catch {
+        prompt('Посилання на табло', boardLink(room));
+      }
+      return;
+    case 'agree':
+      return send('agree', { value: !g.agreed });
+    case 'elect':
+      return send('elect', { number: +n });
+    case 'voteTopic':
+      return send('voteTopic', { choice: +n });
+    case 'doneSpeaking':
+      return send('doneSpeaking', { index: +n });
+    case 'confirmMission':
+      return send('confirmMission', { value: n === 'yes' });
+    case 'ruleVote':
+      return send('ruleVote', { value: n === 'yes' });
     case 'share':
       return send('share', { document: n, to: Number(slot) });
     case 'guarantee':
@@ -1126,7 +1242,7 @@ app.onclick = async (e) => {
       $('chatLog').scrollTop = $('chatLog').scrollHeight;
       return;
     case 'adjust':
-      return send('adjust', {
+      return send(g.shared ? 'proposeRule' : 'adjust', {
         side: +n,
         slot: slot === '' ? null : +slot,
         value: JSON.parse(value),
@@ -1226,7 +1342,8 @@ app.onclick = async (e) => {
         send('next');
       return;
     case 'lobby':
-      if (confirm('Повернути всіх у лобі й обнулити рахунок?')) send(cmd);
+      if (confirm('Повернути всіх у лобі й обнулити рахунок?'))
+        g.shared ? send('control', { command: 'lobby' }) : send(cmd);
       return;
     case 'close':
       if (confirm('Закрити кімнату для всіх?')) send(cmd);
@@ -1322,7 +1439,7 @@ $('help').onclick = () => {
     '<form method="dialog"><button aria-label="Закрити" class="quiet">✕</button></form>';
   $('guide').innerHTML = app.querySelector('.collection')
     ? close +
-      '<h2 id="guideTitle">Як почати</h2><p>Ведучий обирає гру, створює кімнату й показує табло в Discord. Гравці відкривають посилання або вводять код на телефонах. У «Словесній пастці» всі грають без ведучого й не показують екрани.</p>'
+      '<h2 id="guideTitle">Як почати</h2><p>Створи кімнату, введи нік і надішли друзям код, QR або посилання. Кожен грає зі свого екрана. У Discord показуй лише вкладку «Табло».</p><p>Підтвердьте готовність. Етапи змінюються після відповідей або за таймером. У «Керуванні кімнатою» можна додати час, пропустити учасника або передати права. Якщо адміністратор відійшов, натисніть «Змінити» й оберіть іншого.</p>'
     : game().rules
       ? close + `<h2 id="guideTitle">${game().name}</h2>` + gameRules(game())
       : witnessGuide;
@@ -1335,7 +1452,9 @@ $('brand').onclick = (e) => {
 const params = new URLSearchParams(location.search);
 const initial = incoming(params.get('code') || '');
 const lastHost = read('host', null);
-if (codeRE.test(initial)) connect(initial);
+const publicCode = incoming(params.get('board') || '');
+if (codeRE.test(publicCode)) connect(publicCode, null, true);
+else if (codeRE.test(initial)) connect(initial);
 else if (params.get('role') === 'player') entry();
 else if (params.get('role') === 'host') {
   const code = history.state?.code;

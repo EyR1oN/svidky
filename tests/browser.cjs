@@ -32,6 +32,7 @@ async function run(browser) {
   await host.getByText('6 000 раундів', { exact: false }).waitFor();
   await shot(host, 'home');
   await click(host, 'setup');
+  await host.selectOption('[name=playStyle]','host');
   await host.selectOption('[name=level]', 'X');
   await host.click('#setup button');
   await click(host, 'copy');

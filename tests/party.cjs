@@ -673,6 +673,7 @@ async function run(browser, mode) {
     await h.selectOption('[name=rounds]', '3');
   }
   if (mode === 'wordtrap') await h.fill('[name=creator]', 'Творець');
+  else await h.selectOption('[name=playStyle]','host');
   await h.click('#setup button');
   const code = await h.innerText('.code');
   const ps = [];

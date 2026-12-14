@@ -121,6 +121,7 @@ function start(g, r, now) {
     g.players.some((x) => x.number === p.number),
   );
   r.orders = {};
+  r.opening = structuredClone(m.accounts);
   r.tips = {};
   r.posts = [];
   r.effects = {};

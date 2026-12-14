@@ -48,7 +48,7 @@ export const wordtrap = {
     'Після сигналу таймера кожен голосує, чи відгадала пара. Треба більше «Так», ніж «Ні». За нічиєї відгадка не зараховується.',
     'Кожен автор позначеної пастки отримує +2 один раз, решта — 0. Без спрацювань за відгадку обом у парі по +2. Якщо не відгадали й пастки не спрацювали — усім 0.',
   ],
-  screen({ g, mine, nick, esc, button, panel, form }) {
+  screen({ g, mine, nick, esc, button, panel, form, timer }) {
     const role = g.speakers.indexOf(mine);
     const pair = `<div class="trapPair">${g.speakers.map((n, i) => `<div class="${i ? 'b' : 'a'}"><small>${i ? 'Відгадує' : 'Пояснює'}</small><strong class="team">${nick(n)}${n === mine ? ' · ти' : ''}</strong></div>`).join('')}</div>`;
     const card = g.word
@@ -56,6 +56,17 @@ export const wordtrap = {
       : '';
     const title = (text) => `<h2>${text}</h2>${pair}${card}`;
     const ready = trapReady(g, button, esc);
+    if (g.board && g.phase !== 'result') {
+      const heading = {
+        planting: 'Ставимо пастки',
+        inspectTraps: 'Перевірка мінерів',
+        explaining: 'Пояснення',
+        trapVote: 'Голосування',
+      }[g.phase];
+      return panel(
+        `<h2>${heading}</h2>${pair}${timer}${g.ready ? `Готові: ${g.ready.length} з ${g.required.length}` : g.phase === 'trapVote' ? `Голосів: ${g.count}` : 'Слухайте пару. Пастки приховано.'}`,
+      );
+    }
     const entry = ({ number, text, removedBy, hit, markedBy }) => {
       const inspect = g.phase === 'inspectTraps';
       const controls = inspect

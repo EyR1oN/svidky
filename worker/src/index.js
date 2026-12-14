@@ -1,4 +1,13 @@
-import { action, create, disconnect, expire, migrate, view } from './game.mjs';
+import {
+  action,
+  create,
+  disconnect,
+  expire,
+  migrate,
+  view,
+  boardView,
+} from './game.mjs';
+import { isAdmin, roomDeadline } from './room-play.mjs';
 import { evidenceAt } from './party/hotline.mjs';
 import { trapDeadline } from './party/wordtrap.mjs';
 
@@ -77,6 +86,7 @@ export class GameRoom {
         g.expires,
         evidenceAt(g),
         trapDeadline(g),
+        roomDeadline(g),
         g.emptyUntil || Infinity,
         g.hostAway || Infinity,
         ...g.players.map((p) => p.until || Infinity),
@@ -93,7 +103,15 @@ export class GameRoom {
     this.persist();
     for (const s of this.ctx.getWebSockets()) {
       const a = s.deserializeAttachment();
+      if (a?.board) {
+        if (!minersOnly) send(s, boardView(this.game, Date.now()));
+        continue;
+      }
       if (!a?.id) continue;
+      if (this.game.excluded?.includes(a.id)) {
+        end(s, 'removed');
+        continue;
+      }
       const state = view(this.game, a.id, Date.now());
       if (!minersOnly || state.entries) send(s, state);
     }
@@ -127,6 +145,7 @@ export class GameRoom {
       now = Date.now();
     const before = g?.players.length;
     const turn = g?.turn;
+    const admin = g?.admin;
     const evidence = g?.session?.opened;
     if (!g || expire(g, now)) return this.close();
     // Expiry can complete a vote before this message is validated. A stale
@@ -134,10 +153,12 @@ export class GameRoom {
     if (
       before !== g.players.length ||
       evidence !== g.session?.opened ||
-      turn !== g.turn
+      turn !== g.turn ||
+      admin !== g.admin
     )
       this.broadcast();
     // Auth and join may include all 6,000 played IDs (28,891 characters).
+    if (a?.board) return;
     const invalid = () => {
       if (a?.id) {
         disconnect(g, a.id, now);
@@ -154,6 +175,10 @@ export class GameRoom {
     }
     if (!m || typeof m.type !== 'string') return;
     if (!a) {
+      if (m.type === 'auth' && m.board === true) {
+        s.serializeAttachment({ board: true });
+        return send(s, boardView(g, now));
+      }
       if (
         m.type !== 'auth' ||
         typeof m.id !== 'string' ||
@@ -161,6 +186,7 @@ export class GameRoom {
       )
         return end(s, 'invalid');
       if (m.host && m.id !== g.host) return end(s, 'closed');
+      if (g.excluded?.includes(m.id)) return end(s, 'removed');
       a = { id: m.id };
       for (const other of this.ctx.getWebSockets()) {
         if (other.deserializeAttachment()?.id === a.id) end(other, 'replaced');
@@ -170,13 +196,19 @@ export class GameRoom {
         return send(s, view(g, a.id, now));
       m = { type: 'resume', seen: m.seen };
     } else if (m.type === 'resume' || m.type === 'auth') return;
-    if (m.type === 'close' && a.id === g.host) return this.close();
+    if (
+      m.type === 'close' &&
+      (a.id === g.host || (isAdmin(g, a.id) && m.turn === g.turn))
+    )
+      return this.close();
+    const wasHost = g.host === a.id;
     try {
       action(g, a.id, m, now);
     } catch (e) {
       return send(s, { error: e.message });
     }
     if (m.type === 'leave') end(s, 'left');
+    if (wasHost && g.shared) end(s, 'transferred');
     if (m.type === 'react' && g.mode === 'chat') {
       // Reactions stay private until the reveal.
       this.persist();

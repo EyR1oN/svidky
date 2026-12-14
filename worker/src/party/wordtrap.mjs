@@ -18,9 +18,12 @@ const key = (text) =>
     .trim();
 const inRound = (r, n) => r.people.some((p) => p.number === n);
 const online = (g) => g.players.filter((p) => p.online);
-const participants = (g) =>
+const participants = (g, includeSkipped = false) =>
   online(g).filter(
-    (p) => !g.session || g.phase === 'result' || inRound(g.session, p.number),
+    (p) =>
+      (!g.session || g.phase === 'result' || inRound(g.session, p.number)) &&
+      (includeSkipped ||
+        !(g.skips?.turn === g.turn && g.skips.numbers.includes(p.number))),
   );
 
 function plan(g) {
@@ -28,7 +31,7 @@ function plan(g) {
   if (g.phase === 'result')
     return g.round >= g.rounds || online(g).length < 3 ? 'lobby' : 'again';
   if (!['planting', 'inspectTraps'].includes(g.phase)) return null;
-  const players = participants(g);
+  const players = participants(g, true);
   if (players.length < 3) return online(g).length >= 3 ? 'restart' : 'lobby';
   if (g.session.speakers.some((n) => !players.some((p) => p.number === n)))
     return 'restart';
@@ -77,6 +80,10 @@ function agree(g, p, m, now) {
   if (m.value) ready[p.number] = step;
   else delete ready[p.number];
   if (!players.every((x) => ready[x.number] === step)) return;
+  advance(g, now, step);
+}
+function advance(g, now, step) {
+  const r = g.session;
   g.trapReady = {};
   switch (step) {
     case 'start':
@@ -96,12 +103,13 @@ function agree(g, p, m, now) {
       return phase(g, 'lobby', now);
   }
 }
-function finishVote(g) {
+function finishVote(g, force = false) {
   const r = g.session;
   const votes = Object.values(r.votes);
   if (
-    !votes.length ||
-    participants(g).some((p) => !Object.hasOwn(r.votes, p.number))
+    !force &&
+    (!votes.length ||
+      participants(g).some((p) => !Object.hasOwn(r.votes, p.number)))
   )
     return;
   r.yes = votes.filter(Boolean).length;
@@ -126,11 +134,11 @@ function finishVote(g) {
 }
 export function trapDeadline(g) {
   return g.mode === 'wordtrap' && g.phase === 'explaining'
-    ? g.timer.end
+    ? (g.timer.end ?? Infinity)
     : Infinity;
 }
 export function expireTraps(g, now) {
-  if (g.mode !== 'wordtrap') return;
+  if (g.mode !== 'wordtrap' || g.paused) return;
   if (now >= trapDeadline(g)) phase(g, 'trapVote', now);
   if (g.phase === 'trapVote') finishVote(g);
   else if (g.phase !== 'explaining') {
@@ -147,6 +155,28 @@ export function expireTraps(g, now) {
 }
 export const wordtrap = {
   min: 3,
+  pending(g) {
+    if (!['planting', 'inspectTraps', 'trapVote'].includes(g.phase)) return [];
+    return participants(g)
+      .filter((p) =>
+        g.phase === 'trapVote'
+          ? !Object.hasOwn(g.session.votes, p.number)
+          : g.trapReady[p.number] !== plan(g),
+      )
+      .map((p) => p.number);
+  },
+  control(g, command, now) {
+    if (command === 'lobby') return advance(g, now, 'lobby');
+    if (command === 'restart') return advance(g, now, 'restart');
+    if (g.phase === 'explaining') return phase(g, 'trapVote', now);
+    if (g.phase === 'trapVote') return finishVote(g, true);
+    const step = plan(g);
+    check(
+      step !== 'lobby' || (g.phase === 'result' && g.round >= g.rounds),
+      'Потрібно троє онлайн або поверніться у лобі.',
+    );
+    return advance(g, now, step);
+  },
   migrate(g, now) {
     if (g.host === null) return;
     g.host = null;
@@ -221,7 +251,7 @@ export const wordtrap = {
   },
   view(g, p, state) {
     const r = g.session,
-      id = p.number;
+      id = p?.number;
     const step = plan(g);
     if (step) {
       const active = participants(g);
@@ -236,6 +266,20 @@ export const wordtrap = {
     if (g.phase === 'result') {
       state.standings = r.standings ?? standings(g);
       state.drawn = r.drawn;
+    }
+    if (!p) {
+      state.speakers = r.speakers;
+      if (g.phase === 'trapVote') state.count = Object.keys(r.votes).length;
+      if (g.phase === 'result')
+        Object.assign(state, {
+          word: r.word,
+          groups: r.groups,
+          outcome: r.outcome,
+          earned: r.earned,
+          yes: r.yes,
+          no: r.no,
+        });
+      return state;
     }
     if (!inRound(r, id)) return { ...state, standby: true };
     state.speakers = r.speakers;

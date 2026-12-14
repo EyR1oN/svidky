@@ -60,11 +60,12 @@ export const mind = {
       const online = (n) => g.players.some((p) => p.number === n && p.online);
       const authors = Object.keys(r.texts).map(Number);
       check(
-        r.texts[r.focus] || !online(r.focus),
+        m.force || r.texts[r.focus] || !online(r.focus),
         'Дочекайся справжньої відповіді.',
       );
       check(
-        authors.length >= 3 ||
+        m.force ||
+          authors.length >= 3 ||
           !r.texts[r.focus] ||
           !r.people.some((p) => online(p.number) && !r.texts[p.number]),
         'Потрібні хоча б дві підробки.',

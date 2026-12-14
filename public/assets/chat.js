@@ -4,7 +4,7 @@ const icons = [...'🐝🦊🐼🐯🐳🐙🦉🦁🐸🐧🐹🐰🐵🐢🐬�
 const author = (g, i, esc) =>
   `<b style="color:hsl(${(i * 137 + 40) % 360} 85% 78%)">${icons[i]} ${esc(g.profiles[i])}</b>`;
 function reaction(g, index, alias) {
-  if (g.host || g.sent || g.alias === alias || g.owners) return '';
+  if (g.board || g.host || g.sent || g.alias === alias || g.owners) return '';
   return `<button type="button" class="laugh" data-cmd="react:${index}" aria-label="Відзначити репліку ${index + 1}" aria-pressed="${g.likes.includes(index)}">😂</button>`;
 }
 const reactions = (g) =>
@@ -66,6 +66,7 @@ export function refreshChat(g, esc, ack = false) {
     log.dataset.read = sequence;
   }
   const jump = document.getElementById('chatJump');
+  if (g.board) return;
   const unread = sequence - Number(log.dataset.read);
   jump.hidden = unread <= 0;
   jump.textContent = `Нові повідомлення: ${unread} ↓`;
@@ -84,7 +85,7 @@ export const chat = {
   rules: [
     'Вимкніть мікрофони на 3, 5 або 7 хвилин. Пишіть від імені персонажа, не називаючи роль. Для будь-яких балів за раунд потрібно хоча б 3 повідомлення й 40 символів сумарно без пробілів.',
     'Інкогніто: +1 за кожного вгаданого друга, +2 якщо тебе впізнало менше половини тих, хто відповів. Без чужих голосів бонусу немає.',
-    'Увійди в роль: ніки відкриті. За кожну вгадану роль +1. Якщо твою роль вгадала більшість, але не всі, отримуєш +4. Серед двох відповідей достатньо однієї правильної. В інших випадках +1, якщо впізнав хоч хтось, інакше 0. Ведучий може зняти бонус за порушення.',
+    'Увійди в роль: ніки відкриті. За кожну вгадану роль +1. Якщо твою роль вгадала більшість, але не всі, отримуєш +4. Серед двох відповідей достатньо однієї правильної. В інших випадках +1, якщо впізнав хоч хтось, інакше 0. За порушення інші гравці можуть зняти бонус голосуванням.',
     'Познач 😂 до трьох чужих реплік до підтвердження відповідей. Кожен прихильник дає +1 незалежно від кількості його реакцій. Єдина найпопулярніша репліка отримує ще +2. Реакції приховані до підсумків.',
   ],
   screen({
@@ -145,7 +146,7 @@ export const chat = {
               ) =>
                 `<div class="line">${author(g, i, esc)} ${roles ? '' : '→ ' + nick(number)} ${number === mine ? '(ти)' : g.myMap ? (g.myMap[i] === (roles ? persona : number) ? '✓' : '✕') : ''}<p>${esc(persona)}</p><small>Вгадано: ${correct} · впізнали: ${hits}/${total}</small>
                 ${active ? `<p>За роль +${revoked ? 0 : performance} · 😂 +${laughs} ${highlight ? '· 🏆 +2' : ''} · <b>Разом +${earned}</b></p>` : '<p>0 балів · замало повідомлень або символів</p>'}
-                ${host && active && performance ? `<details class="ruling" id="review-${i}"><summary>Скоригувати результат</summary><p>Не відіграно або названо роль? Решта балів збережеться.</p>${button(`adjust:0:${i}:${!!revoked}`, revoked ? 'Повернути бонус' : 'Зняти бонус', 'quiet')}</details>` : ''}</div>`,
+                ${(host || g.shared) && active && performance ? `<details class="ruling" id="review-${i}"><summary>Скоригувати результат</summary><p>Не відіграно або названо роль? ${g.shared ? 'Постав на голосування.' : ''} Решта балів збережеться.</p>${button(`adjust:0:${i}:${!!revoked}`, revoked ? 'Повернути бонус' : 'Зняти бонус', 'quiet')}</details>` : ''}</div>`,
             )
             .join('') +
           history,

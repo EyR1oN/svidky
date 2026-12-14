@@ -35,7 +35,7 @@ export const games = {
     rules: [
       'На телефоні побачиш ціль і завдання. Під час спільної розмови підведи цю людину до потрібних слів або дії. Не показуй картку й не проси виконати завдання прямо.',
       'Після розмови вкажи, хто полював на тебе і якою була місія. За кожну правильну здогадку — 1 бал.',
-      'За місію — від 1 до 3 балів залежно від складності, навіть якщо тебе викрили. Ведучий зараховує дію, лише якщо її спровокував мисливець. Випадковий збіг не рахується.',
+      'За місію — від 1 до 3 балів залежно від складності, навіть якщо тебе викрили. Підтвердь дію, лише якщо тебе спровокував мисливець. Випадковий збіг не рахується.',
     ],
   },
   butterfly,
@@ -89,8 +89,7 @@ export function partyScreen(g, me, button, esc) {
     `<label>${title}<select name="${key}" required><option value="">Обери…</option>${choices.map(([id, text]) => `<option value="${esc(id)}">${esc(text)}</option>`).join('')}</select></label>`;
   const form = (cmd, body, text = 'Підтвердити') =>
     `<form data-action="${cmd}">${body}<div class="formEnd"><small class="formProgress"></small><button class="primary full">${text}</button></div></form>`;
-  const waiting =
-    '<p class="accepted" role="status">✓ Відповідь прийнято. Чекаємо на ведучого.</p>';
+  const waiting = `<p class="accepted" role="status">✓ Відповідь прийнято. ${g.shared ? 'Чекаємо на інших.' : 'Чекаємо на ведучого.'}</p>`;
   const timer =
     g.timer && (host || g.legacy)
       ? `<div class="spread"><span class="clock" id="clock"></span>${host ? `<div>${button('pause', g.timer.end ? 'Пауза' : 'Продовжити', 'quiet')} ${button('extend', '+30 с', 'quiet')}</div>` : ''}</div>`
@@ -224,6 +223,21 @@ function parasite({
         : '')
     );
   const review = g.phase === 'review';
+  if (review && g.shared) {
+    const hunter = players.find((p) => g.links[p.number].target === mine);
+    const link = hunter && g.links[hunter.number];
+    return panel(
+      `<h2>Перевірка місій</h2><p>Кожен підтверджує дію, до якої його підштовхнули. Випадкові збіги не рахуються.</p>
+      ${link ? `<div class="paper"><small>На тебе полює ${nick(hunter.number)}</small>${esc(link.mission)}</div>` + (link.decided ? waiting : `<div class="row">${button('confirmMission:yes', 'Виконано', 'primary')}${button('confirmMission:no', 'Ні', 'quiet')}</div>`) : ''}
+      <p>Перевірено: ${g.progress.done} з ${g.progress.total}</p>` +
+        players
+          .map(
+            (p) =>
+              `<div class="line">${nick(p.number)} → ${nick(g.links[p.number].target)} · ${esc(g.links[p.number].mission)}</div>`,
+          )
+          .join(''),
+    );
+  }
   return panel(
     `<h2>Ланцюг місій</h2><p>${review ? (host ? 'Запитай, як мисливець спровокував дію. Познач виконані місії.' : 'Розкажи, як ти підштовхнув ціль до дії. Рішення ухвалює ведучий.') : 'Місія +1–3 · викриття +1 за кожну здогадку'}</p>` +
       players

@@ -75,12 +75,14 @@ export const twin = {
     if (g.phase === 'discuss') {
       const index = g.order?.indexOf(g.speaking) ?? -1;
       const controls =
-        host && index >= 0
-          ? `<div class="spread">
+        g.shared && mine === g.speaking
+          ? button('doneSpeaking:' + index, 'Я закінчив →', 'primary full')
+          : host && index >= 0
+            ? `<div class="spread">
         ${button(`speaker:${index - 1}`, '← Назад', 'quiet', index === 0)}
         ${index + 1 < g.order.length ? button(`speaker:${index + 1}`, 'Наступний гравець →', 'primary') : ''}
         ${button('next', 'Голосувати', index + 1 === g.order.length ? 'primary' : 'quiet')}</div>`
-          : next('Голосувати');
+            : next('Голосувати');
       return (
         panel(
           `<div class="spread"><h2>${index < 0 ? 'Обговорення' : mine === g.speaking ? 'Твоя черга!' : 'Пояснює ' + nick(g.speaking)}</h2>${timer}</div>

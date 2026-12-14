@@ -68,7 +68,8 @@ export const debate = {
     check(g.phase === 'rate');
     const jury = Object.values(r.ratings);
     check(
-      jury.length ||
+      m.force ||
+        jury.length ||
         !r.people.some(
           (p) =>
             !r.speakers.includes(p.number) &&

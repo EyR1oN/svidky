@@ -1,0 +1,451 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  create,
+  action,
+  view,
+  boardView,
+  disconnect,
+  expire,
+  migrate,
+} from '../worker/src/game.mjs';
+import { GameRoom } from '../worker/src/index.js';
+
+function room(mode, size = 4, options = {}) {
+  let g = create(
+    { mode, nick: 'Гравець 1', names: ['Кіт', 'Пес'], rounds: 3, ...options },
+    'private-1',
+    0,
+  );
+  const play = (n, type, data = {}, now = 100) =>
+    action(g, `private-${n}`, { type, turn: g.turn, ...data }, now);
+  const see = (n = 1) =>
+    JSON.parse(JSON.stringify(view(g, `private-${n}`, 100)));
+  const board = () => JSON.parse(JSON.stringify(boardView(g, 100)));
+  const control = (n, command, data = {}, now) =>
+    play(n, 'control', { command, ...data }, now);
+  const all = (
+    ids = g.players.filter((p) => p.online).map((p) => p.number),
+  ) => {
+    const turn = g.turn;
+    for (const n of ids) play(n, 'agree', { value: true, turn });
+  };
+  play(1, 'resume');
+  for (let n = 2; n <= size; n++)
+    play(n, 'join', { nick: `Гравець ${n}`, team: (n - 1) % 2 });
+  return {
+    get g() {
+      return g;
+    },
+    play,
+    control,
+    all,
+    see,
+    board,
+    reload() {
+      g = migrate(structuredClone(g), 1000);
+    },
+  };
+}
+
+test('player administrator, transfer, stale controls and read-only independent board', () => {
+  const r = room('mind');
+  const { play, control, see, board } = r;
+  assert.equal(see().admin, 1);
+  assert.equal(see().me, 1);
+  assert.equal(see().host, false);
+  assert.throws(() => control(2, 'start'));
+  assert.throws(() => control(1, 'transfer', { number: 99 }));
+  control(1, 'transfer', { number: 2 });
+  assert.throws(() => control(1, 'start'));
+  r.reload();
+  assert.equal(see().admin, 2);
+  control(2, 'start');
+  play(1, 'imitate', { text: 'Мій секрет' });
+  assert.ok(!JSON.stringify(board()).includes('Мій секрет'));
+  assert.ok(!JSON.stringify(see(2)).includes('Мій секрет'));
+  assert.ok(!JSON.stringify(board()).includes('private-'));
+  const server = Object.create(GameRoom.prototype);
+  server.game = r.g;
+  server.game.expires = Date.now() + 900000;
+  server.game.timer.end = Date.now() + 60000;
+  server.broadcast = () => {};
+  let a, data;
+  const socket = {
+    deserializeAttachment: () => a,
+    serializeAttachment: (x) => (a = x),
+    send: (s) => (data = JSON.parse(s)),
+    close() {},
+  };
+  server.webSocketMessage(
+    socket,
+    JSON.stringify({ type: 'auth', board: true }),
+  );
+  assert.equal(data.board, true);
+  server.webSocketMessage(
+    socket,
+    JSON.stringify({ type: 'control', command: 'skip', turn: r.g.turn }),
+  );
+  assert.equal(r.g.phase, 'compose');
+  assert.equal(r.g.players.length, 4);
+});
+test('removing the last unready player during pause advances only on resume', () => {
+  const { all, control, g } = room('parasite');
+  all();
+  all([1, 2, 3]);
+  control(1, 'pause');
+  control(1, 'kick', { number: 4 });
+  assert.equal(g.phase, 'hunt');
+  control(1, 'resume');
+  assert.equal(g.phase, 'suspect');
+});
+test('a separate host can remove a guest and hand off to a player', () => {
+  const { control, see, play } = room('chat', 5, { nick: undefined });
+  assert.throws(() => control(2, 'kick', { number: 4 }));
+  control(1, 'kick', { number: 4 });
+  assert.throws(() => play(5, 'resume'));
+  control(1, 'transfer', { number: 2 });
+  assert.equal(see(3).admin, 2);
+  assert.throws(() => control(1, 'start'));
+  control(3, 'start');
+  assert.equal(see(3).phase, 'chatting');
+});
+test('handoff on disconnect, reconnect and majority replacement of an idle admin', () => {
+  const r = room('chat');
+  const { control, see, play } = r;
+  disconnect(r.g, 'private-1', 500);
+  expire(r.g, 1500);
+  assert.equal(see(2).admin, 1);
+  play(1, 'resume', {}, 1800);
+  expire(r.g, 30000);
+  assert.equal(see(2).admin, 1);
+  disconnect(r.g, 'private-1', 31000);
+  expire(r.g, 52000);
+  assert.equal(see(2).admin, 2);
+  play(1, 'resume', {}, 53000);
+  control(2, 'start');
+  control(2, 'pause');
+  play(3, 'elect', { number: 3 });
+  assert.equal(see().admin, 2);
+  play(4, 'elect', { number: 3 });
+  assert.equal(see().admin, 3);
+  assert.throws(() => control(2, 'resume'));
+  control(3, 'resume');
+  play(3, 'leave');
+  assert.notEqual(see().admin, 3);
+});
+test('hostless timed call: pause freezes evidence and actions, extend and skip to results', () => {
+  const { g, play, control, see, board, all } = room('hotline');
+  all();
+  all(see().speakers);
+  assert.equal(g.phase, 'phone');
+  assert.ok(!board().charge && !board().motive && !board().evidence);
+  control(1, 'pause', {}, 10100);
+  expire(g, 200000);
+  assert.equal(g.session.opened, 0);
+  assert.throws(() => control(2, 'resume'));
+  control(1, 'extend', {}, 200001);
+  control(1, 'resume', {}, 200100);
+  assert.equal(g.timer.end, 310100);
+  expire(g, 220100);
+  assert.equal(g.session.opened, 1);
+  expire(g, 310100);
+  assert.equal(g.phase, 'identify');
+  control(1, 'pause', {}, 311100);
+  assert.throws(() =>
+    play(see().speakers[0], 'identify', { pick: '1' }, 311110),
+  );
+  control(1, 'resume', {}, 311200);
+  control(1, 'skip', {}, 311300);
+  assert.equal(g.phase, 'result');
+});
+test('wordtrap: pause and extend prevent expiry, skip AFK ready/vote, no private board data', () => {
+  const { g, play, control, see, board } = room('wordtrap');
+  control(1, 'start');
+  const miner = [1, 2, 3, 4].find((n) => !see().speakers.includes(n));
+  play(miner, 'plant', { text: 'Моя міна' });
+  control(1, 'skip');
+  control(1, 'skip');
+  assert.ok(!board().word && !board().entries);
+  control(1, 'pause', {}, 1000);
+  expire(g, 65000);
+  assert.equal(g.phase, 'explaining');
+  assert.throws(() =>
+    play(miner, 'heard', { number: miner, hit: true }, 65001),
+  );
+  control(1, 'extend', {}, 65002);
+  control(1, 'resume', {}, 65003);
+  assert.equal(g.timer.end, 154103);
+  control(1, 'skip', {}, 66000);
+  play(1, 'voteWord', { guessed: true }, 67000);
+  control(1, 'skip', {}, 68000);
+  assert.equal(board().outcome, 'pair');
+});
+test('a skipped miner returns at inspection, even in a three-player room', () => {
+  const { control, see, play } = room('wordtrap', 3);
+  control(1, 'start');
+  const [a, b] = see().speakers;
+  const miner = 6 - a - b;
+  if (a !== 1) control(1, 'transfer', { number: a });
+  play(a, 'ready', { value: true, plan: 'inspect' });
+  play(b, 'ready', { value: true, plan: 'inspect' });
+  control(a, 'skipPlayer', { number: miner });
+  assert.equal(see().phase, 'inspectTraps');
+  assert.ok(see(miner).required.includes(miner));
+});
+test('last unready guest disconnects: start only when enough players remain', () => {
+  for (const size of [3, 4]) {
+    const { g, all } = room('mind', size);
+    all(g.players.slice(1).map((p) => p.number));
+    disconnect(g, 'private-1', 500);
+    assert.equal(g.phase, size === 4 ? 'compose' : 'lobby');
+    if (size === 4)
+      assert.deepEqual(
+        g.session.people.map((p) => p.number),
+        [2, 3, 4],
+      );
+  }
+});
+
+const modes = [
+  'witness',
+  'parasite',
+  'mind',
+  'wordtrap',
+  'chat',
+  'twin',
+  'debate',
+  'hotline',
+  'butterfly',
+  'auction',
+  'exchange',
+];
+for (const mode of modes)
+  test(`${mode}: administrator can recover a paused round, skip AFK phases, advance and return to lobby`, () => {
+    const r = room(mode);
+    const { control, board, play, see } = r;
+    control(1, 'start');
+    const first = see().phase;
+    assert.ok(
+      !board().me &&
+        !board().clues &&
+        !board().wallet &&
+        !board().tips &&
+        !board().secret &&
+        !board().word &&
+        !board().hand,
+    );
+    const epoch = see().turn;
+    control(1, 'pause');
+    assert.throws(() => play(2, 'agree', { value: true }));
+    control(1, 'transfer', { number: 2 });
+    r.reload();
+    assert.ok(see(2).paused);
+    control(2, 'restart');
+    assert.equal(see().phase, first);
+    assert.equal(see().round, 1);
+    assert.ok(see().turn > epoch && !see().paused);
+    for (let i = 0; i < 15 && see().phase !== 'result'; i++) {
+      const turn = see().turn;
+      control(2, 'skip');
+      assert.ok(see().turn > turn, mode);
+      board();
+    }
+    assert.equal(see().phase, 'result');
+    control(2, 'skip');
+    assert.equal(see().round, 2);
+    control(2, 'lobby');
+    assert.equal(see().phase, 'lobby');
+    assert.equal(see().admin, 2);
+  });
+test('automatic witness interrogation, active team consent and independent pause', () => {
+  const { g, all, play, see, board, control } = room('witness');
+  all();
+  assert.equal(g.phase, 'study');
+  assert.ok(see().clues && !board().clues);
+  expire(g, g.timer.end);
+  const first = g.talk.first;
+  const team = g.players.filter((p) => p.team === first).map((p) => p.number);
+  assert.throws(() => play(first ? 1 : 2, 'agree', { value: true }));
+  all(team);
+  assert.equal(g.talk.active, 1 - first);
+  const end = g.talk.deadline;
+  control(1, 'pause', {}, end - 12000);
+  expire(g, end + 1);
+  assert.equal(g.phase, 'talk');
+  control(1, 'extend', {}, end + 2);
+  control(1, 'resume', {}, end + 5);
+  assert.equal(g.talk.deadline, end + 42005);
+  expire(g, g.talk.deadline);
+  assert.equal(g.phase, 'answers');
+  for (let i = 1; i <= 4; i++)
+    play(i, 'submit', { picks: g.case.sides.map((s) => s.key) });
+  assert.equal(board().phase, 'result');
+  play(1, 'proposeRule', { side: 0, slot: 0, value: 0 });
+  assert.throws(() => play(2, 'ruleVote', { value: true }));
+  play(1, 'ruleVote', { value: true });
+  play(3, 'ruleVote', { value: true });
+  assert.deepEqual(g.scores, [4, 6]);
+});
+test('twin: ownership follows speaking order; only double sees bonus', () => {
+  const { g, all, play, see, board } = room('twin');
+  all();
+  for (let n = 1; n <= 4; n++) play(n, 'respond', { text: `слово ${n}` });
+  assert.equal(g.phase, 'discuss');
+  for (const [index, n] of see().order.entries()) {
+    assert.equal(see().speaking, n);
+    assert.throws(() => play((n % 4) + 1, 'doneSpeaking', { index }));
+    play(n, 'doneSpeaking', { index });
+  }
+  assert.equal(g.phase, 'suspect');
+  for (let n = 1; n <= 4; n++)
+    play(n, 'suspect', { pick: String((n % 4) + 1) });
+  assert.equal(g.phase, 'bonus');
+  assert.ok(!board().optionsList);
+  play(g.session.odd, 'bonus', { pick: '1' });
+  assert.equal(g.phase, 'result');
+});
+test('debate: secret vote, both speakers finish, listener ratings settle', () => {
+  const { g, play, all, see, board } = room('debate');
+  all();
+  play(3, 'propose', { text: 'Вареники — валюта.' });
+  for (const n of [1, 2, 3]) play(n, 'voteTopic', { choice: 1 });
+  assert.equal(board().topicVote, undefined);
+  play(4, 'voteTopic', { choice: 0 });
+  assert.equal(see().topic, 'Вареники — валюта.');
+  all(see().speakers);
+  assert.equal(g.phase, 'rate');
+  for (const n of [1, 2, 3, 4].filter((id) => !g.session.speakers.includes(id)))
+    play(n, 'rate', { idea0: '4', idea1: '4', case0: '4', case1: '5' });
+  assert.equal(g.phase, 'result');
+});
+test('exchange: restart undoes credit, orders and limited powers, not previous balances', () => {
+  const { g, all, play, control, see } = room('exchange', 4, {
+    variant: 'credit',
+  });
+  all();
+  all();
+  for (let n = 1; n <= 4; n++) play(n, 'order', { orders: { 0: 1 } });
+  assert.equal(g.phase, 'result');
+  all();
+  const w = see().wallet;
+  play(1, 'borrow');
+  control(1, 'restart');
+  assert.equal(see().round, 2);
+  assert.equal(see().wallet.cash, w.cash);
+  assert.equal(see().wallet.debt, w.debt);
+  assert.deepEqual(see().wallet.stock, w.stock);
+  assert.equal(see().wallet.role[0], w.role[0]);
+});
+test('removing an AFK player blocks the old connection, not the remaining room', () => {
+  const { g, control, play } = room('chat');
+  control(1, 'start');
+  control(1, 'kick', { number: 4 });
+  assert.throws(() => play(4, 'resume'));
+  assert.throws(() => play(4, 'say', { text: 'ні' }));
+  control(1, 'restart');
+  assert.equal(g.session.people.length, 3);
+});
+test('can skip just one AFK answer, which returns in the very next stage', () => {
+  const { play, control, see, all } = room('mind');
+  all();
+  const f = see().focus;
+  const away = [2, 3, 4].find((id) => id !== f);
+  for (const n of [1, 2, 3, 4].filter((n) => n !== away))
+    play(n, 'imitate', { text: 'Пиріг ' + n });
+  assert.throws(() => control(away, 'skipPlayer', { number: 1 }));
+  control(1, 'skipPlayer', { number: away });
+  assert.equal(see(away).phase, 'recognize');
+  for (const n of [1, 2, 3, 4].filter((n) => n !== f))
+    play(n, 'recognize', { pick: String(see(f).own) });
+  assert.equal(see(away).points[away], 2);
+});
+test('chat: ordinary players can pause during handover; admin cannot read aliases, reveal on quorum', () => {
+  const { g, control, play, see, board, all } = room('chat');
+  all();
+  for (const n of [1, 2, 3, 4]) play(n, 'say', { text: `Репліка ${n}` });
+  assert.ok(!board().alias && !board().owners && !board().persona);
+  assert.ok(!see().owners);
+  disconnect(g, 'private-1', 500);
+  control(2, 'pause', {}, 600);
+  expire(g, 21000);
+  assert.equal(see(2).admin, 2);
+  control(2, 'resume', {}, 22000);
+  play(1, 'resume', {}, 23000);
+  expire(g, g.timer.end);
+  assert.equal(g.phase, 'unmask');
+  for (const id of [1, 2, 3, 4]) {
+    const others = [1, 2, 3, 4].filter((n) => n !== id);
+    const choices = {};
+    for (let i = 0; i < 4; i++)
+      if (i !== see(id).alias) choices['p' + i] = String(others.shift());
+    play(id, 'unmask', choices);
+  }
+  assert.equal(g.phase, 'result');
+});
+test('auction: wait and solve count separately; locked team need not submit', () => {
+  const { g, play, all, see, board } = room('auction');
+  all();
+  for (const n of [1, 2, 3, 4]) play(n, 'bid', { amount: '12' });
+  assert.equal(g.phase, 'market');
+  assert.ok(!board().intel);
+  for (const n of [1, 3]) play(n, 'solve', { pick: '0' });
+  all([2, 4]);
+  assert.equal(g.phase, 'bid');
+  for (const n of [2, 4]) play(n, 'bid', { amount: '15' });
+  assert.equal(g.phase, 'market');
+  for (const n of [2, 4]) play(n, 'solve', { pick: '1' });
+  assert.equal(see().phase, 'result');
+});
+test('parasite: each target confirms its own mission, not the hunter', () => {
+  const { g, play, see, all, board } = room('parasite');
+  all();
+  assert.ok(!board().secret && !see().links);
+  all();
+  for (const n of [1, 2, 3, 4])
+    play(n, 'guess', { hunter: (n % 4) + 1, mission: see(n).choices[0] });
+  assert.equal(g.phase, 'review');
+  const target = see().links[1].target;
+  play(target, 'confirmMission', { value: true });
+  assert.throws(() => play(target, 'confirmMission', { value: false }));
+  for (const n of [1, 2, 3, 4].filter((n) => n !== target))
+    play(n, 'confirmMission', { value: false });
+  assert.equal(g.phase, 'result');
+  assert.ok(see().links[1].done);
+});
+test('butterfly: concealed hands, unanimous transition and opponent-approved correction', () => {
+  const { g, play, see, all, board } = room('butterfly');
+  all();
+  for (const n of [1, 2, 3, 4]) play(n, 'trap', { pick: '0' });
+  assert.equal(g.phase, 'cards');
+  assert.ok(!board().hand && !board().deck);
+  all();
+  for (const n of [1, 2, 3, 4]) play(n, 'chain', { a: '0', b: '1', c: '2' });
+  const previous = see().solutions[0].credited[0];
+  play(1, 'proposeRule', { side: 0, slot: 0, value: !previous });
+  const eligible = previous ? [1, 3] : [2, 4];
+  assert.throws(() => play((eligible[0] % 2) + 1, 'ruleVote', { value: true }));
+  for (const n of eligible) play(n, 'ruleVote', { value: true });
+  assert.equal(see().solutions[0].credited[0], !previous);
+});
+test('hotline: players can overturn a bonus only by majority; new timer starts on next round', () => {
+  const { g, play, see, all, board } = room('hotline');
+  all();
+  all(see().speakers);
+  expire(g, g.timer.end);
+  const [a, b] = see().speakers;
+  const voters = [1, 2, 3, 4].filter((n) => n !== b);
+  for (const n of voters)
+    play(n, 'identify', {
+      pick: String(see(n).choices.indexOf(see(b).motive)),
+    });
+  assert.equal(see().points[b], 1);
+  play(a, 'proposeRule', { side: 1, slot: null, value: false });
+  assert.throws(() => play(b, 'ruleVote', { value: true }));
+  play(voters[0], 'ruleVote', { value: true });
+  assert.equal(see().points[b], 1);
+  play(voters[1], 'ruleVote', { value: true });
+  assert.equal(board().points[b], 0);
+  all();
+  assert.equal(see().round, 2);
+});

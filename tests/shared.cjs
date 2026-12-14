@@ -1,0 +1,156 @@
+const { chromium } = require('playwright-core');
+const assert = require('node:assert/strict');
+const url = process.argv[2] || 'http://127.0.0.1:8794/';
+const click = (p, cmd) => p.click(`[data-cmd="${cmd}"]`);
+const phase = (p, name) => p.waitForSelector(`main[data-phase="${name}"]`);
+async function tools(p) {
+  await p.waitForSelector('#roomTools');
+  if (!(await p.locator('#roomTools').evaluate((el) => el.open)))
+    await p.click('#roomTools summary');
+}
+async function run(browser, mode) {
+  const errors = [];
+  const pages = [];
+  async function open(path, width) {
+    const p = await browser.newPage({ viewport: { width, height: 840 } });
+    pages.push(p);
+    p.setDefaultTimeout(8000);
+    p.on('pageerror', (e) => errors.push(e.message));
+    p.on('dialog', (d) => d.accept());
+    await p.goto(url + path);
+    return p;
+  }
+  try {
+    const creator = await open('', 320);
+    await click(creator, mode === 'witness' ? 'setup' : 'setup:' + mode);
+    await creator.fill('[name=creator]', 'Перший');
+    await creator.click('#setup button');
+    const code = await creator.innerText('.code');
+    const board = await open('?board=' + code, 1280);
+    await board.getByText('Публічне табло', { exact: true }).waitFor();
+    const ps = [creator];
+    for (let i = 1; i < 4; i++) {
+      const p = await open('?code=' + code, 350 + 10 * i);
+      ps.push(p);
+      await p.fill('#nick', 'Гравець ' + (i + 1));
+      if (await p.locator('#join .grid').count())
+        await click(p, 'team:' + (i % 2));
+      await p.click('#join button.primary');
+      await p.waitForSelector('#profile');
+    }
+    await creator.getByText('4 онлайн', { exact: false }).waitFor();
+    const ready = mode === 'wordtrap' ? 'ready' : 'agree';
+    for (const p of ps) await click(p, ready);
+    await creator.waitForSelector('main:not([data-phase=lobby])[data-phase]');
+    const initial = await creator.getAttribute('main', 'data-phase');
+    await phase(board, initial);
+    assert.equal(
+      await board
+        .locator(
+          'main button,main form,.trapSecret,.phoneSecret,.chatIdentity,.signal,#clues .paper',
+        )
+        .count(),
+      0,
+    );
+    await click(creator, 'control:pause');
+    await board.getByText('Гра на паузі', { exact: true }).waitFor();
+    await tools(creator);
+    await click(creator, 'control:transfer:2');
+    const admin = ps[1];
+    await admin.waitForSelector('[data-cmd="control:resume"]');
+    await creator.waitForSelector('[data-cmd="control:resume"]', {
+      state: 'detached',
+    });
+    await click(admin, 'control:resume');
+    await admin.waitForSelector('[data-cmd="control:pause"]');
+    await tools(admin);
+    const turn = await admin.getAttribute('main', 'data-turn');
+    await click(admin, 'control:restart');
+    await admin.waitForSelector(
+      `main:not([data-turn="${turn}"]) [data-cmd="control:pause"]`,
+    );
+    await tools(admin);
+    await click(admin, 'control:skip');
+    await board.waitForSelector(
+      `main:not([data-phase="${initial}"])[data-phase]`,
+    );
+    if (mode === 'witness')
+      assert.equal(await board.locator('[data-talk-clock]').count(), 2);
+    for (
+      let i = 0;
+      i < 13 && (await board.getAttribute('main', 'data-phase')) !== 'result';
+      i++
+    ) {
+      const current = await board.getAttribute('main', 'data-turn');
+      await admin.waitForSelector(`main[data-turn="${current}"]`);
+      await tools(admin);
+      await click(admin, 'control:skip');
+      await board.waitForSelector(`main:not([data-turn="${current}"])`);
+      assert.equal(await board.locator('main button,main form').count(), 0);
+    }
+    await phase(board, 'result');
+    await tools(admin);
+    await click(admin, 'lobby');
+    await phase(creator, 'lobby');
+    for (const p of pages)
+      assert.ok(
+        await p.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+    let closing = admin;
+    if (mode === 'chat') {
+      for (const p of ps) await click(p, 'agree');
+      await phase(board, 'chatting');
+      await admin.close();
+      await click(creator, 'control:pause');
+      await board.getByText('Гра на паузі', { exact: true }).waitFor();
+      await creator.waitForSelector('[data-cmd="control:resume"]', {
+        timeout: 30000,
+      });
+      // The new admin is still connected but idle. Elect another while paused.
+      for (const p of ps.slice(2)) {
+        await tools(p);
+        await click(p, 'elect:3');
+      }
+      closing = ps[2];
+      await click(closing, 'control:resume');
+      await board.getByText('Гра на паузі', { exact: true }).waitFor({
+        state: 'detached',
+      });
+    }
+    await tools(closing);
+    await click(closing, 'close');
+    await board.waitForSelector('.collection');
+    assert.deepEqual(errors, []);
+    console.log('OK shared', mode);
+  } finally {
+    await Promise.all(pages.map((p) => p.close()));
+  }
+}
+(async () => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  try {
+    for (const mode of process.argv.slice(3).length
+      ? process.argv.slice(3)
+      : [
+          'witness',
+          'mind',
+          'chat',
+          'debate',
+          'parasite',
+          'hotline',
+          'auction',
+          'butterfly',
+          'exchange',
+          'twin',
+          'wordtrap',
+        ])
+      await run(browser, mode);
+  } finally {
+    await browser.close();
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

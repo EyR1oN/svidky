@@ -1847,3 +1847,68 @@ main[data-view] h2 {
     transition: none;
   }
 }
+.controlStrip {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.controlStrip details {
+  margin: 0;
+  flex: 1;
+  background: var(--card);
+  border-radius: 12px;
+  padding: 0 14px;
+}
+.controlStrip summary {
+  font-size: 0.93rem;
+  color: var(--a);
+}
+.controlStrip:has([open]) {
+  flex-wrap: wrap;
+}
+.controlStrip details[open] {
+  flex-basis: 100%;
+  padding-bottom: 14px;
+}
+.roomActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 16px 0;
+}
+.roomActions button {
+  flex: auto;
+}
+.controlStrip .line button {
+  margin: 4px;
+}
+.boardLink {
+  display: inline-block;
+  font-weight: bold;
+  color: var(--a);
+  padding: 12px 0;
+}
+.consensus {
+  margin: 10px 0;
+  background: var(--card);
+  padding: 14px;
+  border-radius: 16px;
+}
+.consensus small {
+  display: block;
+  margin-bottom: 10px;
+}
+.stageBody[inert] {
+  opacity: 0.55;
+}
+main[data-phase='pitch'] button[data-cmd^='voteTopic:'] {
+  margin-bottom: 10px;
+}
+#creatorSetup[hidden] {
+  display: none;
+}
+main[data-view='player'] .stageBody:not(:has(.panel)):empty {
+  display: none;
+}
