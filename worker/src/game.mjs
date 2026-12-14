@@ -52,7 +52,15 @@ export function create(config, host, now) {
   const { level = 'M', target = 0, mode = 'witness', rounds = 5 } = config;
   const party = mode !== 'witness';
   const cycles = config.cycles ?? 1;
-  const byCycles = ['hotline', 'debate', 'wordtrap', 'mind'].includes(mode);
+  const byCycles = [
+    'hotline',
+    'debate',
+    'wordtrap',
+    'mind',
+    'wordbid',
+  ].includes(mode);
+  if (mode === 'wordbid')
+    valid(config.nick !== undefined, 'Введи нік, щоб грати разом.');
   if (byCycles)
     valid([1, 2, 3].includes(cycles), 'Обери від одного до трьох кіл.');
   valid(

@@ -101,7 +101,70 @@ async function run(browser, mode) {
     await admin.waitForSelector(
       `main:not([data-turn="${turn}"]) [data-cmd="control:pause"]`,
     );
-    if (mode === 'twin' || mode === 'mind') {
+    if (mode === 'wordbid') {
+      const bidders = [];
+      const guessers = [];
+      for (const p of ps) {
+        await p.waitForSelector(
+          `main:not([data-turn="${turn}"]) [data-cmd="control:pause"],main:not([data-turn="${turn}"]) .stageGuide`,
+        );
+        if (await p.locator('.bidSecret').count()) bidders.push(p);
+        else guessers.push(p);
+      }
+      assert.equal(bidders.length, 2);
+      const word = await bidders[0].innerText('.bidSecret strong');
+      assert.equal(await board.locator('.bidSecret').count(), 0);
+      const [a, b] = (await bidders[0].locator('.bidOptions').count())
+        ? bidders
+        : bidders.reverse();
+      for (const [p, n] of [
+        [a, 7],
+        [b, 3],
+        [a, 0],
+      ]) {
+        await p.check(`.bidOptions input[value="${n}"]`);
+        await p.click('[data-action=wordBid] button.primary');
+      }
+      await phase(board, 'wordHint');
+      await checkStage(ps, board);
+      await b.fill('[data-action=hint] input', 'нова тестпідказка');
+      assert.match(await b.innerText('[data-action=hint] output'), /2 \/ 3/);
+      await b.click('[data-action=hint] button.primary');
+      await b.waitForSelector('.accepted');
+      assert.equal(await a.locator('.bidHint').count(), 0);
+      await a.check('[data-action=predict] input[value=yes]');
+      await a.click('[data-action=predict] button.primary');
+      await phase(board, 'wordGuess');
+      await checkStage(ps, board);
+      assert.match(await board.innerText('.bidHint'), /нова тестпідказка/);
+      for (const [i, guesser] of guessers.entries()) {
+        assert.equal(await guesser.locator('.bidSecret').count(), 0);
+        await guesser.fill(
+          '[data-action=wordGuess] input',
+          i ? word : word + 'ь',
+        );
+        await guesser.click('[data-action=wordGuess] button.primary');
+      }
+      await phase(board, 'wordVote');
+      await checkStage(ps, board);
+      assert.equal(await board.innerText('.bidSecret strong'), word);
+      for (const p of ps) {
+        assert.equal(
+          await p.locator('[data-action=wordVote] fieldset').count(),
+          2,
+        );
+        for (const radio of await p
+          .locator('[data-action=wordVote] input[value=yes]')
+          .all())
+          await radio.check();
+        await p.click('[data-action=wordVote] button.primary');
+      }
+      await phase(board, 'result');
+      await b.getByText('+6 за раунд', { exact: false }).waitFor();
+      await a.getByText('+1 за раунд', { exact: false }).waitFor();
+      for (const p of guessers)
+        await p.getByText('+2 за раунд', { exact: false }).waitFor();
+    } else if (mode === 'twin' || mode === 'mind') {
       const form = mode === 'twin' ? 'respond' : 'imitate';
       for (const [index, p] of ps.entries()) {
         await p.waitForSelector(
@@ -205,6 +268,7 @@ async function run(browser, mode) {
           'exchange',
           'twin',
           'wordtrap',
+          'wordbid',
         ])
       await run(browser, mode);
   } finally {

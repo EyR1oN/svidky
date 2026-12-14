@@ -10,6 +10,7 @@ import { chat } from './chat.mjs';
 import { twin } from './twin.mjs';
 import { debate } from './debate.mjs';
 import { wordtrap } from './wordtrap.mjs';
+import { wordbid } from './wordbid.mjs';
 import { mind as oldMind } from './legacy-mind.mjs';
 import { hotline as oldHotline } from './legacy-hotline.mjs';
 const legacy = { mind: oldMind, hotline: oldHotline };
@@ -24,6 +25,7 @@ export const modes = {
   twin,
   debate,
   wordtrap,
+  wordbid,
 };
 export const teamMode = (g) => modes[g.mode]?.teams || g.variant === 'teams';
 function unavailable(g) {

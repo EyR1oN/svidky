@@ -7,6 +7,7 @@ import { chat } from './chat.js';
 import { twin } from './twin.js';
 import { debate } from './debate.js';
 import { wordtrap, trapReady } from './wordtrap.js';
+import { wordbid } from './wordbid.js';
 export const games = {
   witness: {
     name: 'Свідки',
@@ -47,6 +48,7 @@ export const games = {
   twin,
   debate,
   wordtrap,
+  wordbid,
 };
 export function poster(key) {
   return `<svg class="poster" viewBox="0 0 130 130" aria-hidden="true"><circle cx="65" cy="65" r="57" fill="none" stroke="currentColor" opacity=".3" stroke-dasharray="3 6" stroke-width="3"/><g fill="#122337">${games[key].art}</g></svg>`;
@@ -163,7 +165,7 @@ export function partyScreen(g, me, button, esc) {
   return (
     title +
     `<section class="resultBar spread"><div><h2>${final ? 'Фінал' : 'Рахунок'}</h2>
-    <b>${outcome}</b>${personal ? `<small>${game.teams ? 'Ваша команда' : 'Твій рахунок'}: ${personal[1]}${earned !== undefined ? ` · +${earned} за раунд` : ''}</small>` : ''}</div>
+    <b>${outcome}</b>${personal ? `<small>${game.teams ? 'Ваша команда' : 'Твій рахунок'}: ${personal[1]}${earned !== undefined ? ` · ${earned < 0 ? '' : '+'}${earned} за раунд` : ''}</small>` : ''}</div>
     ${final ? (host ? button('lobby', 'До лобі', 'primary') : '') : next('Наступний раунд')}</section>
     <div class="resultGrid${final || standby ? ' finished' : ''}"><aside><details id="ranking" ${final || standby ? 'open' : ''}><summary>Загальний рахунок · ${board.length}</summary>${rows}</details></aside><div>${body}</div></div>`
   );

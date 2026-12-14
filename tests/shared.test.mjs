@@ -279,6 +279,7 @@ const modes = [
   'parasite',
   'mind',
   'wordtrap',
+  'wordbid',
   'chat',
   'twin',
   'debate',

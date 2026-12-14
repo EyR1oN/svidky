@@ -3,6 +3,7 @@ import { callLength } from './hotline.js';
 import { refreshChat, revealChat } from './chat.js';
 import { selectChain } from './butterfly.js';
 import { trapReady } from './wordtrap.js';
+import { countHint } from './wordbid.js';
 import {
   adminMenu,
   boardLink,
@@ -23,7 +24,7 @@ const $ = (id) => document.getElementById(id);
 let mode = 'witness';
 const game = () => (g?.legacy ? games[mode].classic : games[mode]);
 const usesCycles = () =>
-  ['hotline', 'debate', 'wordtrap', 'mind'].includes(mode);
+  ['hotline', 'debate', 'wordtrap', 'mind', 'wordbid'].includes(mode);
 const isTeam = () => game().teams || g?.variant === 'teams';
 const app = $('app');
 const esc = (value) =>
@@ -212,7 +213,7 @@ function setup() {
     wrap(`${button('home', '← Усі ігри', 'quiet')}<p></p><span class="kicker">${game().size} гравців · без ведучого</span><h1>${game().name}</h1>
     <p>${game().description}</p>
     <form id="setup" class="panel stack">
-    ${mode !== 'wordtrap' ? `<label>Твоя участь<select name="playStyle"><option value="play">Граю разом з усіма</option><option value="host">Лише веду гру</option></select></label>` : ''}
+    ${!['wordtrap', 'wordbid'].includes(mode) ? `<label>Твоя участь<select name="playStyle"><option value="play">Граю разом з усіма</option><option value="host">Лише веду гру</option></select></label>` : ''}
     <div id="creatorSetup"><label>Твій нік<input name="creator" minlength="2" maxlength="24" required value="${esc(nick)}" placeholder="Ти теж граєш"></label>
     <small>Ти адміністратор. Можна взяти паузу, пропустити етап або передати права. Табло — в окремій вкладці.</small></div>
     ${mode === 'exchange' ? exchangeSetup(select) : ''}
@@ -234,7 +235,7 @@ function setup() {
         ? `<label>Складність · час на запам’ятовування<select name="level">${select(levels, 'M')}</select></label>
     <label>До скількох балів граємо?<select name="target">${select({ 12: '12 балів', 18: '18 балів', 24: '24 бали', 0: 'Без обмеження' }, 12)}</select></label>`
         : usesCycles()
-          ? `<label>Кількість кіл<select name="cycles">${select({ 1: '1 коло', 2: '2 кола', 3: '3 кола' }, 1)}</select></label><p>${mode === 'mind' ? 'За коло кожен один раз стане головним гравцем.' : mode === 'wordtrap' ? 'За коло кожен раз пояснює, раз відгадує, а решту раундів ставить пастки.' : mode === 'debate' ? 'Кожен бере участь у двох дискусіях за коло. Сторони визначає жереб.' : 'Одне коло — по одному дзвінку на гравця. Кожен встигне і зателефонувати, і відповісти.'}</p>`
+          ? `<label>Кількість кіл<select name="cycles">${select({ 1: '1 коло', 2: '2 кола', 3: '3 кола' }, 1)}</select></label><p>${mode === 'wordbid' ? 'За коло кожен двічі торгується: раз починає, раз відповідає. В інших раундах відгадує.' : mode === 'mind' ? 'За коло кожен один раз стане головним гравцем.' : mode === 'wordtrap' ? 'За коло кожен раз пояснює, раз відгадує, а решту раундів ставить пастки.' : mode === 'debate' ? 'Кожен бере участь у двох дискусіях за коло. Сторони визначає жереб.' : 'Одне коло — по одному дзвінку на гравця. Кожен встигне і зателефонувати, і відповісти.'}</p>`
           : `<label>Раундів у партії<select name="rounds">${select({ 3: '3 · швидка гра', 5: '5 · стандарт', 10: '10 · довга гра', 15: '15 · марафон' }, 5)}</select></label>`
     }
     <button class="primary full">Створити лобі →</button></form>`);
@@ -1040,6 +1041,7 @@ function render() {
     )
       newForm.elements.namedItem(String(g.incoming.asset)).value = '0';
     distinctOptions(newForm);
+    if (newForm.dataset.action === 'hint') countHint(newForm.elements.text);
   }
   if (editing && $('nick')) {
     $('nick').focus({ preventScroll: true });
@@ -1093,6 +1095,7 @@ function render() {
   tick();
 }
 app.oninput = (e) => {
+  if (e.target.dataset.limit) countHint(e.target);
   if (e.target.dataset.asset !== undefined) updateOrders(g, e.target);
   if (e.target.name === 'amount' && mode === 'auction') updateBid(e.target);
   if (e.target.id === 'nick') {

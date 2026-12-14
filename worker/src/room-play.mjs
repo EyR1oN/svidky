@@ -120,6 +120,12 @@ function group(g) {
   return r.people.filter((p) => {
     if (!find(g, p.number)) return false;
     switch (g.phase) {
+      case 'wordBids':
+        return p.number === r.bidder;
+      case 'wordHint':
+        return r.speakers.includes(p.number);
+      case 'wordGuess':
+        return !r.speakers.includes(p.number);
       case 'discussion':
       case 'ring':
         return r.speakers.includes(p.number);
@@ -148,6 +154,12 @@ function submitted(g, p) {
     n = p.number;
   if (g.skips?.turn === g.turn && g.skips.numbers.includes(n)) return true;
   switch (g.phase) {
+    case 'wordHint':
+      return n === r.giver ? !!r.hint : !!r.prediction;
+    case 'wordGuess':
+      return !!r.answers[n];
+    case 'wordVote':
+      return !!r.votes[n];
     case 'answers':
       return p.voted;
     case 'compose':
@@ -370,6 +382,17 @@ export function complete(g) {
   if (['lobby', 'result'].includes(g.phase) && !isFinal(g) && !canStart(g))
     return false;
   const members = group(g);
+  if (
+    g.mode === 'wordbid' &&
+    ['wordHint', 'wordGuess', 'wordBids'].includes(g.phase) &&
+    (!members.length ||
+      (g.phase === 'wordHint' &&
+        !g.session.hint &&
+        (!find(g, g.session.giver) ||
+          (g.skips?.turn === g.turn &&
+            g.skips.numbers.includes(g.session.giver)))))
+  )
+    return true;
   return members.length > 0 && members.every((p) => submitted(g, p));
 }
 export function skipPlayer(g, number) {

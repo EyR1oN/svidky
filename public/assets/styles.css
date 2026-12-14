@@ -1996,3 +1996,146 @@ main[data-phase='pitch'] button[data-cmd^='voteTopic:'] {
 main[data-view='player'] .stageBody:not(:has(.panel)):empty {
   display: none;
 }
+.bidSecret {
+  margin: 12px 0;
+  padding: 12px;
+  text-align: center;
+  background: #143c40;
+  color: #bafff3;
+  border-radius: 12px;
+}
+.bidSecret strong,
+.bidHint {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: clamp(1.45rem, 6vw, 2rem);
+  font-weight: 800;
+}
+.bidOptions {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0;
+  margin: 10px 0;
+  border: 0;
+  min-width: 0;
+}
+.bidOptions legend {
+  margin-bottom: 10px;
+  font-weight: 700;
+}
+.bidOptions label,
+.bidDecision label {
+  position: relative;
+  margin: 0;
+  cursor: pointer;
+}
+.bidOptions input,
+.bidDecision input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+.bidOptions span,
+.bidDecision span {
+  display: grid;
+  padding: 10px 0;
+  text-align: center;
+  font-size: 1.25rem;
+  border: 2px solid #54748a;
+  background: #112235;
+  border-radius: 10px;
+}
+.bidOptions small {
+  color: var(--a);
+  font-size: 0.85rem;
+}
+.bidOptions input:checked + span,
+.bidDecision input:checked + span {
+  background: #174e4d;
+  border-color: var(--a);
+}
+.bidOptions input:focus-visible + span,
+.bidDecision input:focus-visible + span {
+  outline: 3px solid var(--gold);
+}
+.bidOptions label:last-child {
+  grid-column: 1 / -1;
+}
+.bidOptions label:last-child span {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+}
+.bidDecision {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-width: 0;
+  border: none;
+  padding: 0;
+  margin: 18px 0;
+  gap: 8px;
+}
+.bidDecision legend {
+  padding: 0 0 8px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.bidDecision span {
+  font-size: 0.92rem;
+  height: 100%;
+  align-content: center;
+}
+.bidDecision label:last-child input:checked + span {
+  background: #593335;
+  border-color: #ffab98;
+}
+[data-phase='wordVote'] .bidHint {
+  margin: 6px 0;
+  padding: 8px 12px;
+  font-size: 1rem;
+}
+[data-phase='wordVote'] .bidSecret {
+  margin: 6px 0;
+  padding: 6px;
+}
+[data-phase='wordVote'] .bidSecret strong {
+  font-size: 1.25rem;
+}
+[data-phase='wordVote'] .bidDecision {
+  margin-block: 12px;
+}
+[data-game='wordbid'] .bidHint small {
+  display: block;
+  margin-bottom: 4px;
+}
+@media (max-width: 420px) {
+  .bidOptions {
+    gap: 4px;
+  }
+  .bidOptions small {
+    font-size: 0.7rem;
+  }
+  .bidOptions span {
+    padding-block: 6px;
+  }
+  .bidOptions {
+    row-gap: 0;
+  }
+  .bidOptions label:last-child span {
+    font-size: 1rem;
+    min-height: 44px;
+  }
+}
+[data-action='hint'] .urgent {
+  color: #ffab98;
+}
+main[data-game='wordbid'] .panel {
+  overflow-wrap: anywhere;
+}
