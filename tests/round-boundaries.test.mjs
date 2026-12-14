@@ -91,7 +91,7 @@ for (const mode of ['hotline', 'debate', 'wordtrap'])
       ).number;
       if (mode === 'wordtrap')
         for (const p of see().people.filter((p) => !pair.includes(p.number)))
-          play(p.number, 'plant', { text: `перевірка ${p.number}` });
+          play(p.number, 'plant', { text: `тестпастка${p.number}` });
       next();
       next();
       if (mode === 'wordtrap') next();

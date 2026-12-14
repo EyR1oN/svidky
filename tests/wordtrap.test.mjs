@@ -143,7 +143,7 @@ test('all copies are manually removable and restorable; excluded miners can stil
   all();
   const [c, d, e] = r.miners();
   for (const n of [c, d, e])
-    play(n, 'plant', { text: n === e ? 'холод' : 'мороз' });
+    play(n, 'plant', { text: n === e ? 'тестпастка1' : 'тестпастка2' });
   all();
   for (const n of [c, d, e]) play(c, 'exclude', { number: n, removed: true });
   r.reload();
@@ -193,7 +193,7 @@ test('wordtrap: time expiry persists and publishes a vote, even on a late mark',
   const r = room(3);
   r.all();
   const [id] = r.miners();
-  r.play(id, 'plant', { text: 'Мороз' });
+  r.play(id, 'plant', { text: 'тестпастка1' });
   r.all();
   r.all();
   const server = Object.create(GameRoom.prototype);
