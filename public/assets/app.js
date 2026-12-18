@@ -1000,7 +1000,7 @@ function boardScreen() {
     content = `<section class="panel"><h2>Приєднуйтесь за кодом</h2><div class="code">${room}</div>${g.players.map((p) => `<div class="line">${playerName(p)}</div>`).join('')}</section>`;
   else if (mode === 'witness') content = playing();
   else content = partyScreen({ ...g, host: true }, null, empty, esc);
-  const progress = g.progress
+  const progress = g.progress && !g.adminAdvance
     ? `<p>Участь: ${g.progress.done} / ${g.progress.total}</p>`
     : '';
   return (
@@ -1092,9 +1092,11 @@ function render() {
   for (const newForm of app.querySelectorAll('form[data-action]')) {
     newForm.dataset.turn = g.turn;
     const previous = saved.get(g.turn + ':' + newForm.dataset.action);
-    for (const [key, value] of previous || [])
-      if (newForm.elements.namedItem(key))
-        newForm.elements.namedItem(key).value = value;
+    for (const [key, value] of previous || []) {
+      const field = newForm.elements.namedItem(key);
+      if (field?.type === 'checkbox') field.checked = true;
+      else if (field) field.value = value;
+    }
     // Another member of this fund accepted while this draft was still open.
     if (
       newForm.dataset.action === 'order' &&
@@ -1107,8 +1109,6 @@ function render() {
     if (newForm.dataset.action === 'hint') countHint(newForm.elements.text);
     if (newForm.dataset.action === 'pickPair') pickCard(newForm);
     if (newForm.dataset.action === 'forecast') {
-      if (newForm.elements.boost)
-        newForm.elements.boost.checked = !!previous?.has('boost');
       updateSplit(newForm);
     }
   }
@@ -1430,8 +1430,6 @@ app.onclick = async (e) => {
       return send(cmd, { index: +n });
     case 'react':
       return send(cmd, { index: +n, on: !g.likes.includes(+n) });
-    case 'evidence':
-      return send(cmd, { index: +n });
     case 'latest':
       $('chatLog').scrollTop = $('chatLog').scrollHeight;
       return;

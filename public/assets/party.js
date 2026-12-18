@@ -166,9 +166,17 @@ export function partyScreen(g, me, button, esc) {
         `<div class="rankRow${self ? ' self' : ''}"><small>${index && board[index - 1][1] === value ? '=' : index + 1}</small><b>${name}${self ? ' · ' + (game.teams ? 'ви' : 'ти') : ''}</b><strong>${value}</strong></div>`,
     )
     .join('');
+  let advance = '';
+  if (g.adminAdvance) {
+    if (mine === g.admin && !g.board && !g.motion)
+      advance = final
+        ? button('lobby', 'Повернути всіх у лобі', 'primary')
+        : button('control:skip', 'Наступний раунд →', 'primary', !g.canStart);
+  } else if (!final) advance = next('Наступний раунд');
+  else if (host) advance = button('lobby', 'До лобі', 'primary');
   const scoreBar = `<section class="resultBar spread"><div><h2>${final ? 'Фінал' : 'Рахунок'}</h2>
     <b>${outcome}</b>${personal ? `<small>${game.teams ? 'Ваша команда' : 'Твій рахунок'}: ${personal[1]}${earned !== undefined ? ` · ${earned < 0 ? '' : '+'}${earned} за раунд` : ''}</small>` : ''}</div>
-    ${final ? (host ? button('lobby', 'До лобі', 'primary') : '') : next('Наступний раунд')}</section>`;
+    ${advance}</section>`;
   const ranking = `<details id="ranking" ${final || standby ? 'open' : ''}><summary>Загальний рахунок · ${board.length}</summary>${rows}</details>`;
   if (g.mode === 'opinion') return body + scoreBar + ranking;
   return (

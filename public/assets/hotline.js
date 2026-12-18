@@ -9,9 +9,10 @@ export const hotline = {
     'Тебе звинувачують у чомусь абсурдному. Виправдайся так, щоб друзі здогадалися про твій мотив. Але не всі!',
   rules: [
     'За коло кожен раз звинувачує і раз виправдовується. Спочатку один бачить, що сталося, а інший — лише свій таємний мотив.',
-    'Коли обидва готові, обвинувач телефонує в Discord і озвучує претензію. Через 30 і 60 секунд він отримає нові докази.',
+    'Коли обидва готові, обвинувач озвучує претензію в Discord і ставить уточнювальні запитання. Решта слухає.',
     'Виправдовуйся відповідно до мотиву, але не називай його прямо. За це інші гравці можуть зняти бонус голосуванням. На дзвінок є 90 секунд.',
     'Вгадайте мотив із шести варіантів. Обвинувачу +2 за правильну відповідь, слухачам +1. Той, хто виправдовується, не голосує.',
+    'Слухачі можуть відзначити вдалий допит разом із вибором мотиву. Якщо його відзначило більше половини слухачів, які проголосували, обвинувач отримує ще +2 незалежно від власної відповіді. Після голосування видно, хто який мотив обрав.',
     'За виправдання: ніхто не вгадав — 0, більшість, але не всі — 4, решта випадків — 1. Коли голосували двоє, за одне влучання даємо 4.',
   ],
   screen(ctx) {
@@ -32,21 +33,27 @@ export const hotline = {
     const [a, b] = g.speakers;
     const pair = `<div class="callPair"><div class="lineUser"><small>${mine === a ? 'Ти звинувачуєш' : 'Звинувачує'}</small><strong>${nick(a)}</strong></div><span aria-hidden="true">📞</span><div class="lineUser answering"><small>${mine === b ? 'Ти виправдовуєшся' : 'Виправдовується'}</small><strong>${nick(b)}</strong></div></div>`;
     const header = `<section class="panel callPanel ${g.phase}">${pair}${timer}</section>`;
-    const proof = (g.evidence ?? [])
-      .map(
-        (line, i) =>
-          `<div class="line"><b>Доказ ${i + 1}</b><p>${esc(line)}</p></div>`,
-      )
-      .join('');
-    if (g.phase === 'result')
+    if (g.phase === 'result') {
+      const ballots = [...g.breakdown].sort(
+        (x, y) => Number(y.text === g.motive) - Number(x.text === g.motive),
+      );
+      const missed = players.filter(({number})=>number!==b&&!ballots.some(x=>x.voters.includes(number)));
+      const distribution = ballots.map(({text,voters})=>`<div class="callChoice${text===g.motive?' correct':''}">
+        <b>${text===g.motive?'✓ ':''}${esc(text)}</b>
+        <div>${voters.map(n=>`<span class="${n===mine?'self':''}">${nick(n)}${n===mine?' · ти':''}</span>`).join('')||'<small>Ніхто не обрав</small>'}</div></div>`).join('');
       return (
         header +
-        panel(`<h2>Справжній мотив</h2><div class="paper">${esc(g.motive)}</div>
-      <p>Вгадали: ${g.hits} з ${g.count} · ${g.revoked ? (g.shared ? 'бонус знято голосуванням' : 'бонус знято ведучим') : `за виправдання +${g.earned[b]}`}</p>
-      ${g.guess ? `<p>Твій вибір: ${esc(g.guess)} · +${g.earned[mine]}</p>` : ''}
+        panel(`<h2>Справжній мотив</h2><small>Вгадали: ${g.hits} з ${g.count}</small>
+      ${distribution}
+      ${missed.length?`<p>Без відповіді: ${missed.map(p=>nick(p.number)).join(', ')}</p>`:''}
+      <h3>Бали за дзвінок</h3>
+      <p><b>${nick(a)}</b> · за мотив +${g.earned[a]-g.callerBonus} · за допит +${g.callerBonus}
+      ${g.listeners?`<br><small>Вдалий допит: ${g.approvals} з ${g.listeners} слухачів</small>`:''}</p>
+      <p><b>${nick(b)}</b> · ${g.revoked ? 'бонус знято голосуванням' : `за виправдання +${g.earned[b]}`}</p>
       ${(host || g.shared) && g.bonus ? `<details id="review-1" class="ruling"><summary>Скоригувати результат</summary><p>Мотив назвали прямо? ${g.shared ? 'Рішення ухвалять інші гравці голосуванням.' : ''}</p>${button('adjust:1::' + !!g.revoked, g.revoked ? 'Повернути бонус' : 'Зняти бонус', 'quiet')}</details>` : ''}
-      <details id="caseFile"><summary>Звинувачення й докази</summary>${esc(g.charge)}${proof}</details>`)
+      <details id="caseFile"><summary>Згадати запитання</summary>${esc(g.charge)}</details>`)
       );
+    }
     if (g.phase === 'identify')
       return (
         header +
@@ -60,7 +67,8 @@ export const hotline = {
                   ? '<p class="accepted" role="status">✓ Вибір прийнято</p>'
                   : form(
                       'identify',
-                      `<fieldset class="picks"><legend>Обери один варіант</legend>${g.choices.map((s, i) => `<label><input type="radio" name="pick" required value="${i}"><span>${esc(s)}</span></label>`).join('')}</fieldset>`,
+                      `<fieldset class="picks"><legend>Обери один варіант</legend>${g.choices.map((s, i) => `<label><input type="radio" name="pick" required value="${i}"><span>${esc(s)}</span></label>`).join('')}</fieldset>
+                      ${mine===a?'':`<label class="callPraise"><input type="checkbox" name="praise" value="yes"><span>Вдалий допит · ${nick(a)}<small>Необов’язково. За підтримки більшості слухачів обвинувачу +2.</small></span></label>`}`,
                       'Зафіксувати вибір',
                     )),
         )
@@ -73,17 +81,14 @@ export const hotline = {
           ring
             ? '<h2>На зв’язку двоє</h2><p>Дочекайся, поки обоє прочитають картки. Починає обвинувач.</p>' +
                 next('Почати дзвінок')
-            : `<h2>Розмова триває</h2><p>Обвинувач отримав доказів: ${g.opened} з 2. Автоматично через 30 і 60 с.</p><div class="spread">${g.opened < 2 ? button(`evidence:${g.opened}`, 'Відкрити наступний доказ', 'quiet') : ''}${next('Вгадати мотив')}</div>`,
+            : `<h2>Розмова триває</h2><p>Слухайте виправдання й спробуйте визначити мотив.</p>${next('Вгадати мотив')}`,
         )
       );
     if (mine === a)
       return (
         header +
         `<section class="paper phoneSecret"><small>ТИ ЗВИНУВАЧУЄШ</small><h2>${esc(g.charge)}</h2></section>` +
-        (ring
-          ? panel('Дочекайся старту. Починай з «Алло!» й озвуч претензію.')
-          : `<div role="status" class="callEvidence">${proof || '<p class="taskCue">Починай дзвінок! Перший доказ з’явиться тут через 30 секунд.</p>'}</div>
-         <p>${proof ? 'Озвуч новий доказ. ' : ''}Став запитання, щоб з’ясувати мотив.</p>`)
+        (ring ? panel('Почни з «Алло!», коли запуститься таймер. За вгаданий мотив +2, за вдалий допит ще +2.') : '')
       );
     if (mine === b)
       return (

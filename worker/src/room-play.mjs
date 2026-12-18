@@ -104,13 +104,13 @@ export function extendRoom(g) {
   check(g.timer && !suggested(g), 'Цей етап не має ліміту часу.');
   if (g.timer.end) g.timer.end += 30000;
   else g.timer.left += 30000;
-  if (g.phase === 'phone') g.session.duration += 30000;
 }
 
 // Readiness belongs to a specific turn. Ballot phases use server receipts
 // instead of asking people to confirm an already submitted action.
 function group(g) {
   const r = g.session;
+  if (adminAdvance(g)) return [];
   if (g.phase === 'result' && g.mode === 'exchange') return participants(g);
   if (['lobby', 'result'].includes(g.phase)) return online(g);
   if (g.mode === 'witness')
@@ -233,6 +233,11 @@ export function canStart(g) {
     );
   return ready(g, participants(g));
 }
+function adminAdvance(g) {
+  return (
+    g.shared && g.phase === 'result' && ['wordbid', 'hotline'].includes(g.mode)
+  );
+}
 export function sharedState(g, p) {
   const state = {
     shared: true,
@@ -267,6 +272,15 @@ export function sharedState(g, p) {
     };
     if (p && eligible.includes(p.number))
       state.motion.mine = votes[p.number] ?? null;
+  }
+  if (adminAdvance(g)) {
+    // Already-open auction tabs read the vote counter before rendering results.
+    if (g.mode === 'wordbid')
+      state.progress = {
+        done: Object.keys(g.session.votes).length,
+        total: g.session.people.length,
+      };
+    return { ...state, adminAdvance: true, final: isFinal(g) };
   }
   const members = group(g);
   const waiting = members.filter((x) => !submitted(g, x));
@@ -384,6 +398,7 @@ export function ruleVote(g, p, m, apply) {
     delete g.motion;
 }
 export function agree(g, p, m) {
+  check(!adminAdvance(g), 'Далі гру продовжить адміністратор.');
   check(
     manual.has(g.phase) &&
       group(g).some((x) => x.number === p.number) &&

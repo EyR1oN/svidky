@@ -139,8 +139,6 @@ export function partyAction(g, p, m, now) {
       check(left > 0);
       g.timer = g.timer.end ? { left } : { end: now + left };
     } else {
-      if (g.mode === 'hotline' && g.phase === 'phone' && !g.legacy)
-        g.session.duration += 30000;
       g.timer = g.timer.end
         ? { end: now + left + 30000 }
         : { left: left + 30000 };

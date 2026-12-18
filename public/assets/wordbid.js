@@ -111,7 +111,6 @@ export const wordbid = {
     const hint = g.hint
       ? `<div class="paper bidHint"><small>Підказка · ${nick(g.giver)}</small>${esc(g.hint)}</div>`
       : '';
-    const progress = `<small>Готові: <span data-live-count="ready">${g.progress.done}</span> з ${g.progress.total}</small>`;
     const accepted = (text) =>
       `<p class="accepted" role="status">✓ ${text}</p>`;
     if (g.phase === 'wordBids')
@@ -123,6 +122,7 @@ export const wordbid = {
     const history = `<details id="duelHistory"><summary>Хід торгів</summary>${bids}</details>`;
     if (g.phase === 'result')
       return panel(header + hint + report(ctx) + history);
+    const progress = `<small>Готові: <span data-live-count="ready">${g.progress.done}</span> з ${g.progress.total}</small>`;
     if (g.phase === 'wordHint') {
       const [win, loss] = g.stakes[g.limit];
       let body = `<p>${nick(g.giver)} пише підказку. ${nick(g.rival)} робить прогноз.</p>`;

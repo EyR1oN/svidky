@@ -1242,23 +1242,47 @@ main .speakers {
 .speakers .panel:not(.onAir):has(+ .onAir) {
   background: var(--ink);
 }
-.callEvidence .line {
-  padding: 12px 14px;
-  background: var(--card);
-  border-radius: 14px;
-  margin-bottom: 10px;
+.callPraise, .callChoice {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 8px 0;
+  padding: 10px 12px;
 }
-.callEvidence .line:last-child {
-  border-left: 4px solid var(--gold);
-  background: #3a3326;
+.callPraise {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  cursor: pointer;
 }
-.callEvidence .line:last-child b {
-  color: var(--gold);
+.callPraise input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--gold);
 }
-.callEvidence .line p {
-  color: var(--text);
-  margin: 6px 0 0;
+.callPraise small {
+  display: block;
+  font-weight: 400;
 }
+.callChoice.correct, .callPraise:has(:checked) {
+  border-color: var(--a);
+  background: #143c40;
+}
+.callChoice > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.callChoice span {
+  padding: 2px 8px;
+  background: var(--ink);
+  border-radius: 7px;
+  font-size: .9rem;
+}
+.callChoice .self {color: var(--gold)}
 .trapReady {
   margin-top: 14px;
   padding: 10px 0;

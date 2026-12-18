@@ -326,17 +326,15 @@ const scenarios = {
             : 1
         ];
       const defender = actors.find((p) => p !== accuser);
-      await manage(ps[0], 'control:evidence:0');
-      await accuser.getByText('Доказ 1', { exact: true }).waitFor();
-      assert.equal(
-        await defender.getByText('Доказ 1', { exact: true }).count(),
-        0,
-      );
+      assert.equal(await ps[0].locator('[data-cmd^="control:evidence"]').count(), 0);
+      assert.equal(await accuser.locator('.callEvidence').count(), 0);
       await agree(ps);
       const voters = ps.filter((p) => p !== defender);
       for (const p of voters) {
         await p.waitForSelector('[data-action=identify]');
         assert.equal(await p.locator('.picks input').count(), 6);
+        if (p === accuser) assert.equal(await p.locator('[name=praise]').count(),0);
+        else await p.check('[name=praise]');
         if (i === 1 && !actors.includes(p) && process.env.SHOTS)
           await p.screenshot({
             path: `${process.env.SHOTS}/listen.png`,
@@ -353,6 +351,12 @@ const scenarios = {
           await p.getByText('✓ Вибір прийнято').waitFor();
       }
       await h.getByText('Справжній мотив').waitFor();
+      await accuser.getByText('+4 за раунд',{exact:false}).waitFor();
+      for(const p of [...ps,h]){
+        await p.waitForSelector('.callChoice.correct');
+        assert.equal(await p.locator('.callChoice').count(),6);
+        assert.equal(await p.locator('.callChoice.correct span').count(),3);
+      }
       if (i === 1) {
         await ps[0].click('#review-1 summary');
         await click(ps[0], 'adjust:1::false');
@@ -366,7 +370,7 @@ const scenarios = {
           .getByText('бонус знято голосуванням', { exact: false })
           .waitFor({ state: 'detached' });
       }
-      if (i < ps.length) await agree(ps);
+      if (i < ps.length) await click(ps[0], 'control:skip');
     }
     assert.equal(callers.size, ps.length);
     assert.equal(operators.size, ps.length);
@@ -376,7 +380,7 @@ const scenarios = {
         path: `${process.env.SHOTS}/reveal.png`,
         fullPage: true,
       });
-    await agree(ps);
+    await click(ps[0], 'lobby');
     await h.waitForSelector('.code');
   },
   async funds(h, ps) {

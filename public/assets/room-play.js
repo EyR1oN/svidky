@@ -49,6 +49,16 @@ function instruction(g, me) {
         'Кожен створює дилему, голосує й прогнозує вибір друзів. Після прогнозів усі побачать імена під відповідями.',
     }[g.mode];
   if (g.phase === 'result') {
+    if (g.adminAdvance) {
+      if (g.motion) return '';
+      if (!g.canStart)
+        return 'Для наступного раунду потрібно щонайменше троє онлайн.';
+      if (n === g.admin) return '';
+      const owner = g.players.find((p) => p.number === g.admin);
+      return g.final
+        ? 'Партію завершено. Повернути всіх у лобі може адміністратор.'
+        : `Наступний раунд почне ${owner?.nick ?? 'адміністратор'}.`;
+    }
     if (g.mode === 'opinion') return '';
     if (!g.shared) return 'Звірте бали.';
     if (g.canStart === false && !g.final)
@@ -185,7 +195,7 @@ function instruction(g, me) {
       return speaker < 0
         ? 'Слухай виправдання. Після сигналу вибереш мотив.'
         : speaker === 0
-          ? 'Почни з «Алло!» й озвуч претензію. Зачитуй нові докази, щойно вони з’являться.'
+          ? 'Озвуч претензію. Слухай відповідь і став уточнювальні запитання.'
           : 'Пояснюй вчинок уголос. Натякай на мотив, але не називай його прямо.';
     case 'identify':
       return speaker === 1
@@ -277,6 +287,7 @@ export function adminMenu(g, room, button, esc) {
   const players = g.players.filter((p) => p.number !== g.admin);
   const canAdvance =
     player &&
+    !g.adminAdvance &&
     !g.motion &&
     !g.final &&
     g.plan !== 'lobby' &&
@@ -323,12 +334,11 @@ export function adminMenu(g, room, button, esc) {
         ? `<div class="roomActions">
       ${player && g.phase === 'lobby' && g.canStart ? ctrl('start', 'Почати без очікування') : ''}
       ${player && g.phase === 'discuss' && !g.paused ? ctrl('speaker', 'Пропустити промовця') : ''}
-      ${player && g.phase === 'phone' && !g.paused && g.opened < 2 ? ctrl('evidence:' + g.opened, 'Відкрити доказ') : ''}
       ${player && g.phase === 'pitch' && !g.paused ? ctrl('reroll', 'Інша теза') : ''}
       ${player && g.motion ? ctrl('cancelVote', 'Скасувати голосування') : ''}
       ${canAdvance ? ctrl('skip', skipLabel) : ''}
       ${player && active && g.canRestart ? ctrl('restart', 'Переграти раунд') : ''}
-      ${g.phase !== 'lobby' ? button('lobby', 'Повернути всіх у лобі', 'quiet') : ''}
+      ${g.phase !== 'lobby' && !(g.adminAdvance && g.final && !g.motion) ? button('lobby', 'Повернути всіх у лобі', 'quiet') : ''}
     </div>${active && g.canRestart === false ? '<p>Для перегравання бракує гравців онлайн. Можна зачекати на паузі.</p>' : ''}<h3>Учасники</h3>${
       g.pending?.length
         ? `<small>Чекаємо: ${g.players
@@ -393,6 +403,7 @@ export function groupControls(g, button, esc) {
   return `<div class="consensus" id="readyStep"><small role="status">Готові: <span data-live-count="ready">${done}</span> з ${total} · ${note}</small>${button('agree', g.agreed ? '✓ Готовий · скасувати' : label, g.agreed ? 'quiet full' : 'primary full', g.canStart === false)}</div>`;
 }
 export function controlMessage(g, cmd, n) {
+  if (cmd === 'skip' && g.adminAdvance && !g.final) return { command: 'skip' };
   const target = g.players.find((p) => p.number === +n)?.nick;
   const confirmText = {
     transfer: `Передати керування гравцю «${target}»? Ти втратиш права адміністратора.`,

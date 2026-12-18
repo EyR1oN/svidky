@@ -8,7 +8,6 @@ import {
   boardView,
 } from './game.mjs';
 import { isAdmin, roomDeadline } from './room-play.mjs';
-import { evidenceAt } from './party/hotline.mjs';
 import { trapDeadline } from './party/wordtrap.mjs';
 
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -84,7 +83,6 @@ export class GameRoom {
     this.ctx.storage.setAlarm(
       Math.min(
         g.expires,
-        evidenceAt(g),
         trapDeadline(g),
         roomDeadline(g),
         g.emptyUntil || Infinity,
@@ -149,13 +147,11 @@ export class GameRoom {
     const before = g?.players.length;
     const turn = g?.turn;
     const admin = g?.admin;
-    const evidence = g?.session?.opened;
     if (!g || expire(g, now)) return this.close();
     // Expiry can complete a vote before this message is validated. A stale
     // command or a spectator handshake must not leave that change unpublished.
     if (
       before !== g.players.length ||
-      evidence !== g.session?.opened ||
       turn !== g.turn ||
       admin !== g.admin
     )

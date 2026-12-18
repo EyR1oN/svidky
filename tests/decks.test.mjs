@@ -49,12 +49,11 @@ test('mind: 500 open questions without prewritten answers', () => {
   distinct(rounds.map(r => r.question), 500);
   assert.ok(rounds.every(r=>!r.options));
 });
-test('calls: full accusation deck, linked evidence and six motives',()=>{
+test('calls: full accusation deck and six distinct motives',()=>{
   const rounds=[...deal('hotline',500)];
   distinct(rounds.map(r=>r.charge),500);
-  distinct(rounds.flatMap(r=>r.proof),1000);
   distinct(rounds.slice(0,100).map(r=>r.motive),100);
-  assert.ok(rounds.every(r=>r.options.includes(r.motive)&&r.proof.length===2));
+  assert.ok(rounds.every(r=>r.options.includes(r.motive)&&!r.proof));
   for (const r of rounds) distinct(r.options, 6);
 });
 

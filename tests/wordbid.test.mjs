@@ -148,7 +148,7 @@ test('three players: no automatic credit even for an exact match, forecast stays
 });
 
 test('large table: a full circle gives each player both positions, passes never score', () => {
-  const { g, see, bid, all, ids } = room(16);
+  const { g, see, bid, control, ids } = room(16);
   const turns = [new Set(), new Set()],
     words = new Set();
   for (const n of ids) {
@@ -161,7 +161,7 @@ test('large table: a full circle gives each player both positions, passes never 
     bid(b, 0);
     assert.equal(g.phase, 'result');
     assert.ok(Object.values(g.points).every((v) => v === 0));
-    all();
+    control(see().final ? 'lobby' : 'skip');
   }
   assert.deepEqual(
     turns.map((s) => s.size),

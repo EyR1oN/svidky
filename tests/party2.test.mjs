@@ -33,7 +33,7 @@ test('imitations: duplicates remain distinct and authors stay hidden until revea
   play('h');
   assert.deepEqual(g.points, { [a]: 3, [b]: 1, [c]: 0, [f]: 1 });
 });
-test('evidence opens only for accuser after unpaused time or manual release', () => {
+test('only the original question is shown throughout the call', () => {
   const { g, play, see } = room('hotline');
   const [a, b] = see().speakers;
   assert.ok(see(a).charge && !see(b).charge && !see().charge);
@@ -41,15 +41,14 @@ test('evidence opens only for accuser after unpaused time or manual release', ()
   play('h');
   play('h', 'pause', {}, 10000);
   expire(g, 45000);
-  assert.deepEqual(see(a).evidence, []);
+  const charge = see(a).charge;
   play('h', 'pause', {}, 50000);
   play('h', 'extend', {}, 52000);
   expire(g, 70000);
-  assert.equal(see(a).evidence.length, 1);
-  assert.ok(!see(b).evidence && !see().evidence);
-  assert.throws(() => play(a, 'evidence', { index: 1 }, 71000));
-  play('h', 'evidence', { index: 1 }, 72000);
-  assert.equal(see(a).evidence.length, 2);
+  expire(g, 110000);
+  assert.equal(see(a).charge, charge);
+  assert.ok(!see(a).evidence && !see(b).charge && !see().charge);
+  assert.throws(() => play('h', 'evidence', { index: 0 }, 111000));
 });
 test('role chat: real names, hidden reactions, silent players cannot score', () => {
   const { g, play, see } = room('chat', { chatMode: 'roles', minutes: 7 });

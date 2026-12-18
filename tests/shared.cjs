@@ -41,6 +41,11 @@ async function run(browser, mode) {
     const creator = await open('', 320);
     await click(creator, mode === 'witness' ? 'setup' : 'setup:' + mode);
     assert.equal(await creator.locator('[name=playStyle]').count(), 0);
+    assert.equal(await creator.locator('#setup option[value=host]').count(), 0);
+    assert.doesNotMatch(
+      await creator.innerText('#setup'),
+      /лише веду|граю разом з усіма|твоя участь/i,
+    );
     await creator.fill('[name=creator]', 'Перший');
     await creator.click('#setup button');
     const code = await creator.innerText('.code');
@@ -303,6 +308,19 @@ async function run(browser, mode) {
       assert.equal(await board.locator('main button,main form').count(), 0);
     }
     await phase(board, 'result');
+    if (mode === 'wordbid' || mode === 'hotline') {
+      assert.doesNotMatch(await board.innerText('main'), /Участь:/);
+      for (const p of ps) {
+        await phase(p, 'result');
+        assert.equal(await p.locator('[data-cmd=agree]').count(), 0);
+        assert.equal(
+          await p.locator('[data-cmd="control:skip"]').count(),
+          Number(p === admin),
+        );
+      }
+      await admin.getByRole('button', { name: /Наступний раунд/ }).click();
+      for (const p of pages) await phase(p, initial);
+    }
     await tools(admin);
     await click(admin, 'lobby');
     await phase(creator, 'lobby');

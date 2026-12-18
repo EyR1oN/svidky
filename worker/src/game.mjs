@@ -2,7 +2,6 @@ import { catalog, draw, rules, shuffle } from './cases.mjs';
 import { modes, partyAction, partyView, teamMode } from './party/index.mjs';
 import { settings } from './party/exchange-rules.mjs';
 import { remember } from './party/common.mjs';
-import { releaseEvidence } from './party/hotline.mjs';
 import { expireTraps } from './party/wordtrap.mjs';
 import {
   advanceParty,
@@ -178,7 +177,6 @@ export function disconnect(g, id, now) {
   }
 }
 export function expire(g, now) {
-  releaseEvidence(g, now);
   const count = g.players.length;
   for (const p of g.players.filter((p) => !p.online && p.until <= now))
     removePlayer(g, p);
@@ -786,13 +784,6 @@ function control(g, p, m, now) {
     g.session.topicVotes = {};
     g.turn++;
     return;
-  }
-  if (command === 'evidence') {
-    valid(
-      g.mode === 'hotline' && g.phase === 'phone' && !g.paused,
-      'Дзвінок не активний.',
-    );
-    return drive(g, 'evidence', now, { index: m.index });
   }
   valid(false, 'Невідома команда.');
 }

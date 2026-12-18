@@ -475,7 +475,7 @@ test('handoff on disconnect, reconnect and majority replacement of an idle admin
   play(3, 'leave');
   assert.notEqual(see().admin, 3);
 });
-test('hostless timed call: pause freezes evidence and actions, extend and skip to results', () => {
+test('timed call: a single question, pause, extend and skip to results', () => {
   const { g, play, control, see, board, all } = room('hotline');
   all();
   all(see().speakers);
@@ -483,13 +483,14 @@ test('hostless timed call: pause freezes evidence and actions, extend and skip t
   assert.ok(!board().charge && !board().motive && !board().evidence);
   control(1, 'pause', {}, 10100);
   expire(g, 200000);
-  assert.equal(g.session.opened, 0);
+  assert.equal(g.phase, 'phone');
+  assert.throws(() => control(1, 'evidence', { index: 0 }));
   assert.throws(() => control(2, 'resume'));
   control(1, 'extend', {}, 200001);
   control(1, 'resume', {}, 200100);
   assert.equal(g.timer.end, 310100);
   expire(g, 220100);
-  assert.equal(g.session.opened, 1);
+  assert.equal(see(see().speakers[0]).evidence, undefined);
   expire(g, 310100);
   assert.equal(g.phase, 'identify');
   control(1, 'pause', {}, 311100);
@@ -547,6 +548,7 @@ test('a missing player prevents a restart, not finishing the current discussion'
   all();
   control(1, 'skip');
   const pair = see().speakers;
+  if (pair[0] !== 1) control(1, 'transfer', { number: pair[0] });
   disconnect(g, `private-${6 - pair[0] - pair[1]}`, 300);
   assert.equal(see(pair[0]).canRestart, false);
   assert.notEqual(see(pair[0]).canStart, false);
@@ -883,8 +885,59 @@ test('butterfly: concealed hands, unanimous transition and opponent-approved cor
   for (const n of eligible) play(n, 'ruleVote', { value: true });
   assert.equal(see().solutions[0].credited[0], !previous);
 });
+for (const mode of ['hotline', 'wordbid'])
+  test(`${mode}: only the current administrator can advance a result`, () => {
+    const { g, play, see, all, control, board } = room(mode);
+    all();
+    for (let i = 0; i < 4 && g.phase !== 'result'; i++) control(1, 'skip');
+    const turn = g.turn;
+    assert.ok(see().adminAdvance);
+    assert.ok(!see().canAgree && !see(2).canAgree && !board().canAgree);
+    if (mode === 'wordbid') assert.deepEqual(board().progress, { done: 0, total: 4 });
+    assert.throws(() => play(2, 'agree', { value: true }));
+    assert.throws(() => control(2, 'skip'));
+    control(1, 'transfer', { number: 2 });
+    assert.throws(() => control(1, 'skip'));
+    disconnect(g, 'private-1', 200);
+    assert.equal(g.turn, turn);
+    control(2, 'skip');
+    assert.equal(g.round, 2);
+    assert.throws(() => play(2, 'control', { command: 'skip', turn }));
+  });
+test('hotline: listeners can reward a wrong caller; names appear only after the last vote', () => {
+  const { g, play, see, all, board, reload } = room('hotline', 5);
+  all();
+  const [caller, defender] = see().speakers;
+  const [a, b, c] = [1, 2, 3, 4, 5].filter(n => !see().speakers.includes(n));
+  all([caller, defender]);
+  expire(g, g.timer.end);
+  const choices = see(a).choices;
+  const right = choices.indexOf(see(defender).motive);
+  const wrong = (right + 1) % 6;
+  assert.throws(() => play(caller, 'identify', { pick: String(right), praise: 'yes' }));
+  assert.throws(() => play(defender, 'identify', { pick: String(right), praise: 'yes' }));
+  play(caller, 'identify', {pick:String(wrong)});
+  play(a, 'identify', {pick:String(right), praise:'yes'});
+  assert.throws(() => play(a, 'identify', {pick:String(right), praise:'yes'}));
+  play(b, 'identify', {pick:String(right), praise:'yes'});
+  reload();
+  for (const state of [board(), see(caller), see(defender), see(c)]) {
+    assert.ok(!state.breakdown && !state.approvals && !state.praise);
+  }
+  play(c, 'identify', {pick:String(wrong)});
+  const result=board();
+  assert.equal(result.earned[caller],2);
+  assert.equal(result.callerBonus,2);
+  assert.equal(result.earned[a],1);
+  assert.equal(result.earned[c],0);
+  assert.deepEqual(result.breakdown.map(x=>x.text),choices);
+  assert.deepEqual(result.breakdown[right].voters,[a,b]);
+  assert.deepEqual(result.breakdown[wrong].voters,[caller,c].sort((x,y)=>x-y));
+  assert.equal(result.breakdown.filter(x=>!x.voters.length).length,4);
+  assert.deepEqual(see(defender).breakdown,result.breakdown);
+});
 test('hotline: players can overturn a bonus only by majority; new timer starts on next round', () => {
-  const { g, play, see, all, board } = room('hotline');
+  const { g, play, see, all, board, control } = room('hotline');
   all();
   all(see().speakers);
   expire(g, g.timer.end);
@@ -893,14 +946,18 @@ test('hotline: players can overturn a bonus only by majority; new timer starts o
   for (const n of voters)
     play(n, 'identify', {
       pick: String(see(n).choices.indexOf(see(b).motive)),
+      ...(n!==a?{praise:'yes'}:{}),
     });
+  assert.equal(see().points[a],4);
   assert.equal(see().points[b], 1);
   play(a, 'proposeRule', { side: 1, slot: null, value: false });
+  assert.throws(() => control(1, 'skip'));
   assert.throws(() => play(b, 'ruleVote', { value: true }));
   play(voters[0], 'ruleVote', { value: true });
   assert.equal(see().points[b], 1);
   play(voters[1], 'ruleVote', { value: true });
   assert.equal(board().points[b], 0);
-  all();
+  assert.equal(board().points[a],4);
+  control(1, 'skip');
   assert.equal(see().round, 2);
 });
