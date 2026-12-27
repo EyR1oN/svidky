@@ -15,15 +15,22 @@
     <link rel="icon" href="/assets/icon.svg" />
     <link rel="stylesheet" href="/assets/styles.css" />
     <link rel="stylesheet" href="/assets/exchange.css" />
+    <link rel="stylesheet" href="/assets/flow.css" />
   </head>
   <body>
-    <header>
-      <a href="/" id="brand"
-        ><img src="/assets/icon.svg" width="42" height="42" alt="" />Поза протоколом</a
-      >
-      <button id="help" class="quiet">?　Як грати</button>
+    <header id="siteHeader">
+      <a href="/" id="brand" aria-label="Поза протоколом · усі ігри">
+        <img src="/assets/icon.svg" width="42" height="42" alt="" />
+        <span>Поза протоколом</span>
+      </a>
+      <div id="identity" hidden></div>
+      <button id="help" class="quiet" aria-label="Як грати" aria-haspopup="dialog">
+        <span aria-hidden="true">?</span><span>Як грати</span>
+      </button>
+      <div id="roomControls" hidden></div>
     </header>
     <main id="app"></main>
+    <div id="announcement" class="srOnly" role="status" aria-atomic="true"></div>
     <div id="toast" role="status" hidden></div>
     <dialog id="guide" aria-labelledby="guideTitle">
       <form method="dialog">
@@ -81,6 +88,6 @@
       </p>
     </dialog>
     <script src="/assets/vendor/qrcode.min.js"></script>
-    <script type="module" src="/assets/app.js?v=player-rooms"></script>
+    <script type="module" src="/assets/app.js?v=game-flow"></script>
   </body>
 </html>

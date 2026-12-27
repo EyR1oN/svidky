@@ -55,28 +55,21 @@ export const auction = {
             `<details id="proof"><summary>Усі докази</summary>${g.proof.map((x, i) => `<p>${esc(g.sources[i])}: ${esc(x)}</p>`).join('')}</details>`,
         ) + lineup
       );
-    const header =
-      (host
-        ? story
-        : `<details id="bidTop"><summary>Справа · ${esc(g.story)}</summary>Зіставляйте докази з досьє шістьох підозрюваних. Якщо обидві команди вгадають, виграє та, що зберегла більше монет.</details>`) +
-      balances +
-      (!market && g.locked.some(Boolean)
-        ? '<p>Торги без суперників: від 15 монет або 0 — пас.</p>'
-        : '') +
-      panel(
-        `<div class="${host ? 'auctionHost' : 'auctionPlayer'}"><div><span class="kicker">Лот ${g.lot + 1} / 5 · ${market ? 'Обмін' : 'Закриті ставки'}</span><h2>${esc(g.sources[g.lot])}</h2></div>` +
-          (sale
-            ? `<p>${esc(g.names[0])}: ${sale.bids[0]} ◉ · ${esc(g.names[1])}: ${sale.bids[1]} ◉</p><b>${sale.winner === null ? 'Лот пропущено' : 'Доказ отримує команда «' + esc(g.names[sale.winner]) + '»'}</b>`
-            : '') +
-          timer +
-          (host
-            ? ''
-            : `<nav class="quickLinks"><a href="#suspects">Досьє</a>${g.intel.length ? `<a href="#evidence">Докази · ${g.intel.length}</a>` : ''}${market && !g.locked[t] ? '<a href="#solve">Версія</a>' : ''}</nav>`) +
-          '</div>',
-      );
+    const saleResult = sale
+      ? `<b>${sale.winner === null ? 'Лот пропущено' : `Доказ отримує команда «${esc(g.names[sale.winner])}»`}</b>`
+      : '';
+    const lot = `<h2>${esc(g.sources[g.lot])}</h2>${saleResult}`;
+    const solo =
+      !market && g.locked.some(Boolean)
+        ? '<p>Без суперників: від 15 монет або пас.</p>'
+        : '';
     if (host)
       return (
-        header +
+        story +
+        balances +
+        solo +
+        panel(`<div class="auctionHost"><div><span class="kicker">Лот ${g.lot + 1} / 5 · ${market ? 'Обмін' : 'Закриті ставки'}</span>${lot}</div>
+          ${sale ? `<p>${esc(g.names[0])}: ${sale.bids[0]} ◉ · ${esc(g.names[1])}: ${sale.bids[1]} ◉</p>` : ''}${timer}</div>`) +
         `<div class="spread line"><span>${market ? (last ? 'Останній лот. Команди, надішліть фінальні версії.' : 'Обговоріть пропозиції. Команди можуть зафіксувати відповідь.') : 'Після закриття лота враховуються надіслані ставки.'}</span>` +
         next(
           market
@@ -89,6 +82,17 @@ export const auction = {
         lineup
       );
     const locked = g.locked[t];
+    const header = `<div class="auctionPlayer" id="bidTop">
+      <small>${esc(g.story)}</small>${lot}
+      <div class="lotBalances">${g.cash
+        .map(
+          (cash, i) => `<div class="${i ? 'b' : 'a'}">
+        <b class="team">${esc(g.names[i])}</b> <span>${cash} ◉</span>
+        <small>${g.locked[i] ? 'Версію обрано' : sale ? `Ставка: ${sale.bids[i]} ◉` : `Ставок: <span data-live-count="${i}">${g.counts[i]}</span>`}</small></div>`,
+        )
+        .join('')}</div>
+      ${solo}<nav class="quickLinks"><a href="#suspects">Досьє ↓</a>${g.intel.length ? `<a href="#evidence">Докази · ${g.intel.length}</a>` : ''}${market && !locked ? '<a href="#solve">Версія ↓</a>' : ''}</nav>
+    </div>`;
     const intel = g.intel.length
       ? panel(
           `<h3 id="evidence">Ваші докази</h3>` +
@@ -172,14 +176,11 @@ export const auction = {
           )}</details>`,
         );
       } else if (sale.winner !== t)
-        trade = panel(
-          'Суперники можуть запропонувати підказку. Чекай або домовся голосом.',
-        );
+        trade = panel('Можеш домовитися із суперниками про купівлю підказки.');
     }
     const solve = g.sent
-      ? '<p id="solve" class="accepted" role="status">✓ Голос прийнято</p>'
-      : `<p id="solve">${last ? 'Останній шанс відповісти!' : 'Не впевнені? Зачекайте наступного лота. Зафіксована версія завершує торги для команди.'}</p>` +
-        form(
+      ? '<p class="accepted" role="status">✓ Голос прийнято</p>'
+      : form(
           'solve',
           field(
             'Хто це зробив?',
@@ -192,7 +193,7 @@ export const auction = {
       header +
       intel +
       trade +
-      panel(solve + groupControls(g, button, esc)) +
+      `<section class="panel" id="solve">${solve}${groupControls(g, button, esc)}</section>` +
       lineup
     );
   },

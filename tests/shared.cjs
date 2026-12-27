@@ -13,7 +13,11 @@ async function checkStage(ps, board) {
   for (const p of ps) {
     await phase(p, current);
     const layout = await p.evaluate(() => ({
-      guide: document.querySelector('.stageGuide')?.textContent,
+      guide: document.querySelector('main .stageGuide h1')?.textContent,
+      stage: document.querySelector('main .turnBar .stepLabel')?.innerText,
+      materialTop: document
+        .querySelector('main .stageBody')
+        ?.getBoundingClientRect().top,
       width: document.documentElement.scrollWidth - innerWidth,
       duplicate: document.querySelectorAll('[data-cmd="agree"]').length > 1,
     }));
@@ -22,6 +26,11 @@ async function checkStage(ps, board) {
       `${current}: no instruction`,
     );
     assert.ok(layout.width <= 0, `${current}: overflow ${layout.width}px`);
+    assert.match(layout.stage, /Етап|Лот/);
+    assert.ok(
+      layout.materialTop < 420,
+      `${current}: task below first screen (${layout.materialTop})`,
+    );
     assert.equal(layout.duplicate, false);
   }
 }

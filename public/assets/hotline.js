@@ -31,24 +31,34 @@ export const hotline = {
     } = ctx;
     if (g.legacy) return classic.screen(ctx);
     const [a, b] = g.speakers;
-    const pair = `<div class="callPair"><div class="lineUser"><small>${mine === a ? 'Ти звинувачуєш' : 'Звинувачує'}</small><strong>${nick(a)}</strong></div><span aria-hidden="true">📞</span><div class="lineUser answering"><small>${mine === b ? 'Ти виправдовуєшся' : 'Виправдовується'}</small><strong>${nick(b)}</strong></div></div>`;
+    const pair = `<div class="callPair"><div class="lineUser"><small>Звинувачує</small><strong>${nick(a)}${mine === a ? ' · ти' : ''}</strong></div><span aria-hidden="true">📞</span><div class="lineUser answering"><small>Виправдовується</small><strong>${nick(b)}${mine === b ? ' · ти' : ''}</strong></div></div>`;
     const header = `<section class="panel callPanel ${g.phase}">${pair}${timer}</section>`;
     if (g.phase === 'result') {
       const ballots = [...g.breakdown].sort(
         (x, y) => Number(y.text === g.motive) - Number(x.text === g.motive),
       );
-      const missed = players.filter(({number})=>number!==b&&!ballots.some(x=>x.voters.includes(number)));
-      const distribution = ballots.map(({text,voters})=>`<div class="callChoice${text===g.motive?' correct':''}">
-        <b>${text===g.motive?'✓ ':''}${esc(text)}</b>
-        <div>${voters.map(n=>`<span class="${n===mine?'self':''}">${nick(n)}${n===mine?' · ти':''}</span>`).join('')||'<small>Ніхто не обрав</small>'}</div></div>`).join('');
+      const missed = players.filter(
+        ({ number }) =>
+          number !== b && !ballots.some((x) => x.voters.includes(number)),
+      );
+      const distribution = ballots
+        .map(
+          ({
+            text,
+            voters,
+          }) => `<div class="callChoice${text === g.motive ? ' correct' : ''}">
+        <b>${text === g.motive ? '✓ ' : ''}${esc(text)}</b>
+        <div>${voters.map((n) => `<span class="${n === mine ? 'self' : ''}">${nick(n)}${n === mine ? ' · ти' : ''}</span>`).join('') || '<small>Ніхто не обрав</small>'}</div></div>`,
+        )
+        .join('');
       return (
         header +
         panel(`<h2>Справжній мотив</h2><small>Вгадали: ${g.hits} з ${g.count}</small>
       ${distribution}
-      ${missed.length?`<p>Без відповіді: ${missed.map(p=>nick(p.number)).join(', ')}</p>`:''}
+      ${missed.length ? `<p>Без відповіді: ${missed.map((p) => nick(p.number)).join(', ')}</p>` : ''}
       <h3>Бали за дзвінок</h3>
-      <p><b>${nick(a)}</b> · за мотив +${g.earned[a]-g.callerBonus} · за допит +${g.callerBonus}
-      ${g.listeners?`<br><small>Вдалий допит: ${g.approvals} з ${g.listeners} слухачів</small>`:''}</p>
+      <p><b>${nick(a)}</b> · за мотив +${g.earned[a] - g.callerBonus} · за допит +${g.callerBonus}
+      ${g.listeners ? `<br><small>Вдалий допит: ${g.approvals} з ${g.listeners} слухачів</small>` : ''}</p>
       <p><b>${nick(b)}</b> · ${g.revoked ? 'бонус знято голосуванням' : `за виправдання +${g.earned[b]}`}</p>
       ${(host || g.shared) && g.bonus ? `<details id="review-1" class="ruling"><summary>Скоригувати результат</summary><p>Мотив назвали прямо? ${g.shared ? 'Рішення ухвалять інші гравці голосуванням.' : ''}</p>${button('adjust:1::' + !!g.revoked, g.revoked ? 'Повернути бонус' : 'Зняти бонус', 'quiet')}</details>` : ''}
       <details id="caseFile"><summary>Згадати запитання</summary>${esc(g.charge)}</details>`)
@@ -58,17 +68,17 @@ export const hotline = {
       return (
         header +
         panel(
-          `<h2>Який був мотив?</h2><p>Відповіли: <span data-live-count="total">${g.count}</span> з ${players.length - 1}</p>` +
+          `${host ? '<h2>Який був мотив?</h2>' : ''}<small class="liveCount">Відповіли: <span data-live-count="total">${g.count}</span> з ${players.length - 1}</small>` +
             (host
               ? next('Розкрити мотив')
               : mine === b
-                ? 'Не підказуй! Зараз інші обирають твій мотив.'
+                ? `<div class="paper"><small>Твій мотив</small>${esc(g.motive)}</div>`
                 : g.sent
                   ? '<p class="accepted" role="status">✓ Вибір прийнято</p>'
                   : form(
                       'identify',
-                      `<fieldset class="picks"><legend>Обери один варіант</legend>${g.choices.map((s, i) => `<label><input type="radio" name="pick" required value="${i}"><span>${esc(s)}</span></label>`).join('')}</fieldset>
-                      ${mine===a?'':`<label class="callPraise"><input type="checkbox" name="praise" value="yes"><span>Вдалий допит · ${nick(a)}<small>Необов’язково. За підтримки більшості слухачів обвинувачу +2.</small></span></label>`}`,
+                      `<fieldset class="picks"><legend class="srOnly">Обери один мотив</legend>${g.choices.map((s, i) => `<label><input type="radio" name="pick" required value="${i}"><span>${esc(s)}</span></label>`).join('')}</fieldset>
+                      ${mine === a ? '' : `<label class="callPraise"><input type="checkbox" name="praise" value="yes"><span>Вдалий допит · ${nick(a)}<small>Необов’язково. За підтримки більшості слухачів обвинувачу +2.</small></span></label>`}`,
                       'Зафіксувати вибір',
                     )),
         )
@@ -88,23 +98,21 @@ export const hotline = {
       return (
         header +
         `<section class="paper phoneSecret"><small>ТИ ЗВИНУВАЧУЄШ</small><h2>${esc(g.charge)}</h2></section>` +
-        (ring ? panel('Почни з «Алло!», коли запуститься таймер. За вгаданий мотив +2, за вдалий допит ще +2.') : '')
+        (ring ? '<p>За вгаданий мотив +2, за вдалий допит ще +2.</p>' : '')
       );
     if (mine === b)
       return (
         header +
         `<section class="paper phoneSecret"><small>ТВІЙ МОТИВ</small><h2>${esc(g.motive)}</h2></section>` +
-        panel(
-          ring
-            ? 'Дочекайся дзвінка. Звинувачення почуєш уперше — придумай пояснення на ходу.'
-            : 'Виправдовуйся! Натякай на мотив, не називаючи його. Ціль — щоб здогадалася більшість, але не всі.',
-        )
+        (ring
+          ? '<p>Звинувачення почуєш уперше. Придумай пояснення на ходу.</p>'
+          : '')
       );
     return (
       header +
-      panel(
-        '<h2>Ти слухаєш</h2>Чому це сталося? Шукай мотив у виправданнях. Не втручайся до голосування.',
-      )
+      (ring
+        ? `<p role="status">Готові до дзвінка: ${g.progress?.done ?? 0} з 2</p>`
+        : '')
     );
   },
 };

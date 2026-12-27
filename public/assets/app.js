@@ -1,4 +1,10 @@
-import { games, gallery, partyScreen, rules as gameRules } from './party.js';
+import {
+  games,
+  gallery,
+  poster,
+  partyScreen,
+  rules as gameRules,
+} from './party.js';
 import { callLength } from './hotline.js';
 import { refreshChat, revealChat } from './chat.js';
 import { selectChain } from './butterfly.js';
@@ -6,6 +12,7 @@ import { trapReady } from './wordtrap.js';
 import { countHint } from './wordbid.js';
 import { pickCard } from './double.js';
 import { inspire, updateSplit } from './opinion.js';
+import { task, turnBar, pathGuide } from './turn.js';
 import {
   adminMenu,
   boardLink,
@@ -143,6 +150,14 @@ function notify(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => ($('toast').hidden = true), 4200);
 }
+function formError(form, text) {
+  const alert = form.querySelector('.formError');
+  if (!alert) return notify(text);
+  alert.textContent = text;
+  alert.hidden = false;
+  alert.scrollIntoView({ block: 'nearest' });
+}
+const errorSlot = '<p role="alert" class="formError" hidden></p>';
 const button = (cmd, text, style = '', disabled = false) =>
   `<button type="button" data-cmd="${cmd}" class="${style}" ${disabled ? 'disabled' : ''}>${text}</button>`;
 const wrap = (body) => `<div class="center">${body}</div>`;
@@ -218,9 +233,11 @@ function incoming(raw) {
       return '';
     }
   }
-  return text.toUpperCase();
+  return text.replace(/[\s-]/gu, '').toUpperCase();
 }
 function reset() {
+  clearRoomHeader();
+  app.classList.remove('arrive');
   boardOnly = false;
   delete app.dataset.phase;
   delete app.dataset.view;
@@ -239,27 +256,69 @@ function reset() {
   history.replaceState(null, '', '/');
   window.scrollTo(0, 0);
 }
-function home() {
+let catalog;
+function home(restore = false) {
   reset();
   mode = 'witness';
   const active = playerToResume();
   app.innerHTML = `<section class="spread welcome"><div>
-    <span class="kicker">Ігри для компанії</span>
     <h1>Усі в зборі<em>?</em></h1>
-    <p>Кожен грає зі свого телефона чи комп’ютера. Запроси друзів кодом, посиланням або QR.</p>
-    ${active ? `<p>${button('resume', 'Повернутися до гри · ' + esc(active), 'quiet')}</p>` : ''}
-    </div>${button('entry', 'Приєднатися за кодом →', 'primary')}</section>
-    <div class="catalogHead"><h2>Ігри <small id="found" aria-live="polite">${Object.keys(games).length}</small></h2>
-    <label>Кількість гравців<select id="partySize"><option value="0">Усі ігри</option>${[3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].map((n) => `<option value="${n}">${n === 21 ? '21+' : n}</option>`).join('')}</select></label></div>${gallery(button)}`;
+    <p>Обери гру й запроси друзів. Кожен грає зі свого екрана.</p>
+    </div><div class="homeActions">${active ? button('resume', 'Повернутися до гри · ' + esc(active), 'primary') : ''}
+    ${button('entry', 'Приєднатися за кодом →', active ? 'quiet' : 'primary')}</div></section>
+    <div class="catalogHead">
+      <h2>Ігри <small id="found" aria-live="polite">${Object.keys(games).length}</small></h2>
+      <input id="gameSearch" type="search" placeholder="Знайти гру…" aria-label="Пошук за назвою або темою" autocomplete="off">
+      <label><span>Гравців</span><select id="partySize" aria-label="Кількість гравців"><option value="0">Усі</option>${Array.from(
+        { length: 19 },
+        (_, i) => i + 3,
+      )
+        .map((n) => `<option value="${n}">${n === 21 ? '21+' : n}</option>`)
+        .join('')}</select></label>
+    </div>
+    <div id="emptyCatalog" hidden><p>Нічого не знайшли. Спробуй іншу назву або кількість гравців.</p>${button('resetFilters', 'Показати всі ігри', 'quiet')}</div>
+    ${gallery()}`;
+  if (restore && catalog) {
+    $('gameSearch').value = catalog.phrase;
+    $('partySize').value = catalog.size;
+    filterGames();
+    window.scrollTo(0, catalog.top);
+    app
+      .querySelector(`[data-cmd="${catalog.command}"]`)
+      ?.focus({ preventScroll: true });
+  }
+  catalog = null;
+}
+const searchable = (text) =>
+  text.toLowerCase().replace(/[^а-яіїєґa-z0-9]/gu, '');
+function filterGames() {
+  const size = Number($('partySize').value);
+  const phrase = searchable($('gameSearch').value);
+  let matches = 0;
+  for (const card of app.querySelectorAll('.cover')) {
+    const fits =
+      !size ||
+      (size >= +card.dataset.min &&
+        (!card.dataset.max || size <= +card.dataset.max));
+    card.hidden = !(
+      fits &&
+      searchable(card.querySelector('.coverText').textContent).includes(phrase)
+    );
+    if (!card.hidden) matches++;
+  }
+  $('found').textContent = matches;
+  $('emptyCatalog').hidden = matches !== 0;
 }
 function setup() {
   window.scrollTo(0, 0);
-  app.innerHTML =
-    wrap(`${button('home', '← Усі ігри', 'quiet')}<p></p><span class="kicker">${game().size} гравців</span><h1>${game().name}</h1>
-    <p>${game().description}</p>
+  app.innerHTML = wrap(`${button('home', '← Усі ігри', 'quiet backLink')}
+    <div class="setupTitle" style="--accent:${game().color}">
+      <div class="badgeArt">${poster(mode)}</div>
+      <div><span class="kicker">${game().size} гравців</span><h1>${game().name}</h1></div>
+    </div>
+    <p class="setupText">${game().description}</p>
     <form id="setup" class="panel stack">
-    <div><label>Твій нік<input name="creator" minlength="2" maxlength="24" required value="${esc(nick)}" placeholder="Введи нік"></label>
-    <small>Ти граєш і керуєш кімнатою. Права можна передати іншому гравцеві.</small></div>
+    <label>Твій нік<input name="creator" minlength="2" maxlength="24" required value="${esc(nick)}" autocomplete="nickname" placeholder="Від 2 символів"></label>
     ${mode === 'exchange' ? exchangeSetup(select) : ''}
     ${
       mode === 'chat'
@@ -270,8 +329,8 @@ function setup() {
     }
     ${
       game().teams
-        ? `<div class="row"><label>Команда А<input name="a" value="Сови" maxlength="24" required></label>
-    <label>Команда Б<input name="b" value="Лисиці" maxlength="24" required></label></div>`
+        ? `<details class="teamSettings"><summary>Назви команд · Сови й Лисиці</summary><div class="row"><label>Команда А<input name="a" value="Сови" maxlength="24" required></label>
+    <label>Команда Б<input name="b" value="Лисиці" maxlength="24" required></label></div></details>`
         : ''
     }
     ${
@@ -282,18 +341,20 @@ function setup() {
           ? `<label>Кількість кіл<select name="cycles">${select({ 1: '1 коло', 2: '2 кола', 3: '3 кола' }, 1)}</select></label><p>${mode === 'opinion' ? 'За коло кожен пропонує одну дилему. Після прогнозів усі побачать, хто що обрав.' : mode === 'double' ? 'За коло кожен один раз пояснює пару, а решту раундів відгадує.' : mode === 'wordbid' ? 'За коло кожен двічі торгується: раз починає, раз відповідає. В інших раундах відгадує.' : mode === 'mind' ? 'За коло кожен один раз стане головним гравцем.' : mode === 'wordtrap' ? 'За коло кожен раз пояснює, раз відгадує, а решту раундів ставить пастки.' : mode === 'debate' ? 'Кожен бере участь у двох дискусіях за коло. Сторони визначає жереб.' : 'Одне коло — по одному дзвінку на гравця. Кожен встигне і зателефонувати, і відповісти.'}</p>`
           : `<label>Раундів у партії<select name="rounds">${select({ 3: '3 · швидка гра', 5: '5 · стандарт', 10: '10 · довга гра', 15: '15 · марафон' }, 5)}</select></label>`
     }
-    <button class="primary full">Створити лобі →</button></form>`);
+    ${errorSlot}<button class="primary full">Створити кімнату →</button><small>Ти теж граєш. Код для друзів з’явиться в лобі.</small></form>`);
   if (mode === 'exchange') configureExchange();
 }
 function entry(message = '') {
   reset();
   mode = 'witness';
   const last = playerToResume();
-  app.innerHTML = wrap(`<span class="kicker">Гравець</span><h1>Приєднатися</h1>
+  app.innerHTML =
+    wrap(`${button('home', '← Усі ігри', 'quiet backLink')}<h1>Приєднатися до гри</h1>
     ${message ? `<div class="notice">${esc(message)}</div>` : ''}
     <form class="panel" id="entry"><label>Код кімнати або посилання
     <input required id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Наприклад, R7CX3K"></label>
-    <button class="primary full">Знайти кімнату →</button></form>
+    <small>Введи 6 символів із запрошення або встав посилання.</small>
+    ${errorSlot}<button class="primary full">Знайти кімнату →</button></form>
     ${last ? button('resume', 'Повернутися · ' + esc(last), 'quiet') : ''}`);
 }
 function connect(code, hostToken, board = false) {
@@ -313,6 +374,7 @@ function connect(code, hostToken, board = false) {
   openSocket();
 }
 function openSocket() {
+  clearRoomHeader();
   app.innerHTML =
     wrap(`<h2>${attempts ? 'Відновлюємо зв’язок…' : 'Підключення…'}</h2>
     <p>Кімната ${room}</p>${button('home', 'На головну', 'quiet')}`);
@@ -339,6 +401,7 @@ function openSocket() {
     clearTimeout(deadline);
     const data = JSON.parse(e.data);
     if (data.error) {
+      if ($('join')) return formError($('join'), data.error);
       if (me && dirty) {
         nick = me.nick;
         dirty = false;
@@ -432,6 +495,7 @@ function openSocket() {
       dirty = false;
     }
     const joined = data.me && !me;
+    if (g?.admin !== data.admin) dismissMenu();
     g = data;
     mode = g.mode || 'witness';
     if (changed) save('mode:' + room, mode);
@@ -460,14 +524,7 @@ function openSocket() {
                 ? g.count
                 : g.counts[Number(key)];
       }
-      const strip = $('roomControls');
-      if (strip && g.shared && !boardOnly) {
-        const open = $('roomTools')?.open;
-        const boardOpen = $('boardTools')?.open;
-        strip.innerHTML = adminMenu(g, room, button, esc);
-        if (open) $('roomTools').open = true;
-        if (boardOpen) $('boardTools').open = true;
-      }
+      if (g.shared && me && !boardOnly) updateRoomMenu(true);
     } else if (sameChat) refreshChat(g, esc, ack);
     else render();
     if (newTip) notify('Тобі надійшла порада. Відкрий «Переговори».');
@@ -481,6 +538,10 @@ function openSocket() {
       window.scrollTo(0, 0);
       if (accepted)
         app.querySelector('.accepted')?.scrollIntoView({ block: 'nearest' });
+      if (me && g.shared && !newMotion)
+        $('announcement').textContent = accepted
+          ? 'Дію підтверджено.'
+          : `Новий етап. ${task(g, me) ?? ''}`;
     }
   };
   socket.onclose = (e) => {
@@ -524,6 +585,7 @@ function openSocket() {
     attempts++;
     for (const [key, fields] of captureForms())
       interruptedForms.set(key, fields);
+    clearRoomHeader();
     app.innerHTML = wrap(
       `<h2>Зв’язок перервався</h2><p>Повертаємо тебе в кімнату ${room}…</p>${button('home', 'На головну', 'quiet')}`,
     );
@@ -557,7 +619,7 @@ function join() {
             .join('')}</div>`
         : `<p>У кімнаті: ${g.players.map(playerName).join(', ') || 'поки нікого'}</p>`
     }
-    <p></p><button class="primary full">Приєднатися →</button></form>`
+    ${errorSlot}<button class="primary full">Приєднатися →</button></form>`
   }
     ${button('entry', 'Інша кімната', 'quiet')}`);
 }
@@ -567,22 +629,42 @@ function playerName(p) {
 function lobby() {
   const online = g.players.filter((p) => p.online).length;
   const managing = hosting || (g.shared && g.admin === g.me);
+  const ready = g.ready?.length ?? 0;
+  const available = canPlay();
+  const scope =
+    mode === 'witness'
+      ? `${levels[g.level]} · ${g.target ? 'до ' + g.target + ' балів' : 'без ліміту'}`
+      : mode === 'opinion'
+        ? `Кіл: ${g.cycles}`
+        : mode === 'hotline'
+          ? callLength(g.cycles, online)
+          : `Раундів: ${usesCycles() ? g.cycles * online : g.rounds}`;
+  const profile = hosting
+    ? ''
+    : `<details id="profile"><summary>${isTeam() && !managing ? 'Змінити нік або команду' : 'Змінити нік'}</summary>
+    <label>Нік · зберігається автоматично<input id="nick" value="${esc(nick)}" minlength="2" maxlength="24" autocomplete="nickname"></label>
+    ${isTeam() && !managing ? button('switch', 'Перейти в «' + name(1 - me.team) + '»', 'quiet') : ''}</details>`;
+  const status = (p) =>
+    !p.online
+      ? '<small>Поза мережею</small>'
+      : g.ready?.includes(p.number)
+        ? '<small class="readyMark">✓ Готовий</small>'
+        : '';
   const invite =
     hosting || g.shared
       ? `<section class="panel inviteCard"><div><small>Код кімнати</small><div class="code">${room}</div></div>
-    <div class="inviteActions">${button('copy', 'Копіювати посилання', 'primary')} ${button('qr', 'QR-код', 'quiet')}</div></section>${g.shared && mode !== 'wordtrap' ? groupControls(g, button, esc) : ''}`
+    <div class="inviteActions">${button('copy', 'Копіювати посилання', available ? 'quiet' : 'primary')} ${button('qr', 'QR-код', 'quiet')}</div></section>`
       : '';
-  if (mode === 'wordtrap')
-    return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн · Раундів: ${g.cycles * online}</p></div>${invite}
-  ${trapReady(g, button, esc)}
-  <section class="panel"><p>Тримайте свої картки в таємниці.</p>
-  ${g.players.map((p) => `<div class="line spread"><b>${playerName(p)}${p === me ? ' · ти' : ''}</b><small>${g.ready.includes(p.number) ? '✓ Готовий' : ''}</small></div>`).join('')}
-  <details id="profile"><summary>Змінити нік</summary><label>Нік<input id="nick" value="${esc(nick)}" maxlength="24"></label></details>
-  </section>`;
+  const heading = `<div class="spread lobbyHeading"><h1>Лобі</h1><small>${mode === 'chat' ? `${g.chatMode === 'roles' ? 'Увійди в роль' : 'Інкогніто'} · ${g.minutes} хв · ` : ''}${usesCycles() && !available ? `Кіл: ${g.cycles}` : scope}</small></div>
+    ${stageGuide(g, me, esc)}${mode === 'exchange' ? exchangeLobby(g) : ''}
+    ${invite}<div class="spread rosterTitle"><h2>${isTeam() ? 'Команди' : 'Учасники'}</h2><small>${online} онлайн${ready ? ' · Готові: ' + ready : ''}</small></div>`;
+  const start =
+    mode === 'wordtrap'
+      ? trapReady(g, button, esc)
+      : groupControls(g, button, esc);
   if (!isTeam())
-    return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн · ${mode === 'chat' ? `${g.chatMode === 'roles' ? 'Увійди в роль' : 'Інкогніто'} · ${g.minutes} хв · ` : ''}${mode === 'opinion' ? `Кіл: ${g.cycles}` : mode === 'hotline' ? callLength(g.cycles, online) : usesCycles() ? `Раундів: ${g.cycles * online}` : g.rounds + ' раундів'}</p></div>${invite}
-    <section class="panel">${g.players.map((p) => `<div class="line">${playerName(p)}${p === me ? ' (ти)' : ''}${g.ready?.includes(p.number) ? ' · ✓ Готовий' : ''}</div>`).join('') || '<p>Поділися кодом із друзями в Discord.</p>'}
-    ${hosting ? `<div class="roomStart spread"><small class="${canPlay() ? 'cardReady' : ''}">${canPlay() ? 'Можна починати' : `Для старту потрібно ще ${game().min - online} онлайн`}</small>${button('next', 'Почати гру →', 'primary', !canPlay())}</div>` : `<details id="profile"><summary>Змінити нік</summary><label>Нік<input id="nick" value="${esc(nick)}" maxlength="24"></label></details>`}</section>`;
+    return `${heading}<section class="panel roster">${g.players.map((p) => `<div class="spread line"><b>${esc(p.nick)}${p === me ? ' · ти' : ''}${p.number === g.admin ? ' <small>адмін</small>' : ''}</b>${status(p)}</div>`).join('') || '<p>Запроси друзів за кодом.</p>'}${profile}</section>
+      ${hosting ? button('next', 'Почати гру →', 'primary full', !available) : start}`;
   const chosen = g.players.find((p) => p.number === selected && p.online);
   const cards = teams
     .map(
@@ -591,7 +673,7 @@ function lobby() {
     ${
       roster(t)
         .map((p) => {
-          const text = `<span>${esc(p.nick)}${p === me ? ' (ти)' : ''}${g.ready?.includes(p.number) ? ' · ✓ Готовий' : ''}</span>${p.online ? '' : '<small>Поза мережею</small>'}`;
+          const text = `<span>${esc(p.nick)}${p === me ? ' · ти' : ''}</span>${status(p)}`;
           return managing && p.online
             ? button(
                 'select:' + p.number,
@@ -604,15 +686,9 @@ function lobby() {
     }</section>`,
     )
     .join('');
-  return `<div class="spread"><h1>Лобі</h1><p>${online} онлайн</p></div>
+  return `${heading}
     ${g.replay ? `<div class="notice">Переграємо раунд ${g.round} з новими підказками. Рахунок збережено: ${name(0)} ${g.scores[0]} : ${g.scores[1]} ${name(1)}. Потрібно по двоє онлайн у кожній команді.</div>` : ''}
-    ${
-      managing
-        ? `${invite}
-    <div class="spread"><p>Перемішати всіх онлайн порівну між командами.</p>${button('shuffle', 'Перемішати гравців', '', online < 2)}</div>`
-        : invite
-    }
-    <div class="grid">${cards}</div>
+    <div class="grid teamRoster">${cards}</div>
     ${
       managing
         ? `${
@@ -620,16 +696,11 @@ function lobby() {
               ? `<div class="panel"><b>${esc(chosen.nick)}</b><p>Для обміну натисни на гравця з іншої команди.</p>
       <div class="row">${button('move', 'Перевести в «' + name(1 - chosen.team) + '»')}
       ${button('cancel', 'Скасувати', 'quiet')}</div></div>`
-              : '<p>Натисни на гравця, щоб змінити його команду.</p>'
+              : `<div class="spread shuffleLine"><small>Натисни на ім’я, щоб змінити команду.</small>${button('shuffle', 'Перемішати', 'quiet', online < 2)}</div>`
           }
-      <div class="roomStart spread line"><span>${canPlay() ? (mode === 'witness' ? `${levels[g.level]} · ${g.target ? 'до ' + g.target + ' балів' : 'без ліміту'}` : `Раундів: ${g.rounds}`) : 'Для старту потрібно по двоє в кожній команді.'}</span>
-      ${hosting ? button('next', mode === 'witness' ? 'Роздати уламки всім →' : 'Почати гру →', 'primary', !canPlay()) : ''}</div>
-      ${!hosting ? `<details id="profile"><summary>Змінити нік</summary><label>Нік<input id="nick" value="${esc(nick)}" maxlength="24"></label></details>` : ''}`
-        : `<p role="status">Твоя команда — ${name(me.team)}.</p>
-      <details id="profile"><summary>Змінити нік або команду</summary>
-      <label>Нік · зберігається автоматично<input id="nick" value="${esc(nick)}" maxlength="24"></label>
-      ${button('switch', 'Перейти в «' + name(1 - me.team) + '»')}</details>`
-    }`;
+      ${hosting ? button('next', mode === 'witness' ? 'Роздати уламки всім →' : 'Почати гру →', 'primary', !available) : ''}`
+        : ''
+    }${profile}${start}`;
 }
 function answers() {
   const statuses = teams
@@ -649,10 +720,10 @@ function answers() {
       )
       .join('');
   return `<div id="ballot">
-    <nav><a class="team ${teamClass(me.team)}" href="#own">Своя справа<br>+2 ↓</a><a class="team ${teamClass(1 - me.team)}" href="#bonus">Перехоплення<br>+1 ↓</a></nav>
+    <nav aria-label="Розділи відповідей"><a class="team ${teamClass(me.team)}" href="#own">Своя справа ↓</a><a class="team ${teamClass(1 - me.team)}" href="#bonus">Перехоплення ↓</a></nav>
     <div class="grid">
       <section id="own" class="panel ${teamClass(me.team)}"><h2 class="team">Своя справа · +2</h2>
-      <p>${name(me.team)} · Обери всі три відповіді.</p>${group(me.team)}</section>
+      <p>${name(me.team)} · усі три обов’язкові</p>${group(me.team)}</section>
       <section id="bonus" class="panel ${teamClass(1 - me.team)}"><h2 class="team">Перехоплення · +1</h2>
       <p>${name(1 - me.team)} · За бажанням. Бал за кожен вгаданий пункт, де суперники помилилися.</p>${group(1 - me.team)}</section>
     </div><div class="formEnd"><small id="ownProgress" role="status"></small>${button('submit', 'Підтвердити відповіді', 'primary full')}</div></div>`;
@@ -717,12 +788,18 @@ function results() {
     }`;
 }
 function playing() {
+  const personal = g.shared && !hosting;
   const warning =
     hosting && g.interrupted?.length
       ? `<div class="notice">Під час раунду втратили зв’язок або вийшли: ${g.interrupted.map(esc).join(', ')}. Команді могло забракнути підказок.
     ${button('redial', canPlay() ? 'Переграти раунд' : 'Запросити заміну в лобі', 'quiet')}</div>`
       : '';
-  const heading = `<div class="spread witnessHeader"><span class="kicker">Раунд ${g.round} · ${esc(g.theme)}</span><small>${g.target ? 'Ціль: ' + g.target : 'Без ліміту'}</small></div>
+  const absent = g.players.filter((p) => !p.online);
+  const heading =
+    personal && g.phase !== 'result'
+      ? `<div class="caseSummary"><span>${esc(g.theme)}</span><div>${teams.map((t) => `<b class="${teamClass(t)}">${name(t)} · ${g.scores[t]}</b>`).join('')}</div></div>
+    ${absent.length ? `<p class="notice" role="status">${absent.map(playerName).join(', ')}. Може бракувати підказок.</p>` : ''}`
+      : `<div class="spread witnessHeader"><span class="kicker">Раунд ${g.round} · ${esc(g.theme)}</span><small>${g.target ? 'Ціль: ' + g.target : 'Без ліміту'}</small></div>
     <div class="grid score">${teams
       .map(
         (
@@ -731,9 +808,15 @@ function playing() {
       <small>${roster(t).map(playerName).join(', ')}</small></div>`,
       )
       .join('')}</div>
-    ${warning}<div class="steps">${Object.entries(phases)
-      .map(([k, v]) => (k === g.phase ? `<b>${v}</b>` : `<span>${v}</span>`))
-      .join('')}</div>`;
+    ${warning}${
+      personal
+        ? ''
+        : `<div class="steps">${Object.entries(phases)
+            .map(([k, v]) =>
+              k === g.phase ? `<b>${v}</b>` : `<span>${v}</span>`,
+            )
+            .join('')}</div>`
+    }`;
   if (g.standby)
     return (
       heading +
@@ -762,7 +845,9 @@ function playing() {
               : 'Ще не починали'
             : hosting && !boardOnly
               ? 'Передати слово'
-              : 'Таймер зупинено';
+              : g.paused
+                ? 'Пауза'
+                : 'Чекає на чергу';
       const inner = `<span class="team">${name(t)}</span><span class="clock" data-talk-clock="${t}">${fmt(talk.left[t])}</span><small>${status}</small>`;
       return hosting && !boardOnly
         ? button(
@@ -794,9 +879,8 @@ function playing() {
             : 'Час іде для підсвіченої команди. Можна перемкнути команду або натиснути «Далі».';
     return (
       heading +
-      `<section class="panel"><div class="spread"><h2>Допит</h2></div>
-    <p id="instruction">${instruction}</p>
-    <div class="grid">${teams.map(card).join('')}</div>
+      `<section class="panel">${personal ? '' : `<h2>Допит</h2><p id="instruction">${instruction}</p>`}
+    <div class="grid talkTeams">${teams.map(card).join('')}</div>
     ${
       hosting
         ? `<div class="spread line"><span>Таймер кожної команди йде лише під час її допиту.</span>${button('next', 'Далі — до відповідей →', 'primary')}</div>`
@@ -807,13 +891,17 @@ function playing() {
   }
   return (
     heading +
-    `<section class="panel">
-    <div class="spread"><h2>Запам’ятовування</h2><div class="clock" id="clock"></div></div>
+    `<section class="${personal ? 'clueStack' : 'panel'}">
+    ${
+      personal
+        ? ''
+        : `<div class="spread"><h2>Запам’ятовування</h2><div class="clock" id="clock"></div></div>
     <p id="instruction">${
       hosting
         ? 'Усі читають свої підказки мовчки. Час спливе — текст зникне.'
         : 'Читай мовчки. Після відліку підказки зникнуть.'
-    }</p>
+    }</p>`
+    }
     <div id="clues">${(g.clues || []).map((c, i) => `<div class="paper"><small>УЛАМОК ${i + 1}</small>${esc(c)}</div>`).join('')}</div>
     ${
       hosting
@@ -880,17 +968,18 @@ function tick() {
           ? 'Пауза'
           : overtime
             ? ''
-            : 'Лише орієнтир'
+            : 'Орієнтир'
         : !left
           ? 'Час минув'
           : !g.timer.end
             ? 'Пауза'
             : g.shared
               ? ({
-                  chatting: 'До голосування',
+                  study: 'До допиту',
+                  chatting: 'Час чату',
                   hunt: 'До підозр',
-                  phone: 'До голосування',
-                  explaining: 'До голосування',
+                  phone: 'Дзвінок',
+                  explaining: 'Пояснення',
                   brief: 'До торгів',
                   trade: 'До закриття',
                 }[g.phase] ?? '')
@@ -916,7 +1005,8 @@ function tick() {
       ))
         el.disabled = !left;
     if (!left || !g.timer.end) {
-      $('clues').replaceChildren();
+      $('clues')?.replaceChildren();
+      if (!$('instruction')) return;
       $('instruction').textContent = left
         ? 'Пауза. Текст повернеться після продовження.'
         : hosting
@@ -945,6 +1035,73 @@ function captureForms() {
       .map((f) => [f.dataset.turn + ':' + f.dataset.action, new FormData(f)]),
   );
 }
+function clearRoomHeader() {
+  $('siteHeader').classList.remove('inRoom');
+  $('identity').hidden = true;
+  $('roomControls').hidden = true;
+  $('roomControls').replaceChildren();
+  $('announcement').textContent = '';
+  app.style.removeProperty('--game');
+  document.title = 'Поза протоколом · Ігри для друзів';
+}
+function updateRoomMenu(sameTurn) {
+  const slot = $('roomControls');
+  const open = sameTurn && $('roomTools')?.open;
+  const boardOpen = open && $('boardTools')?.open;
+  const top = slot.querySelector('.roomSheet')?.scrollTop ?? 0;
+  const focus = slot.contains(document.activeElement)
+    ? document.activeElement
+    : null;
+  slot.hidden = false;
+  slot.innerHTML = adminMenu(g, room, button, esc);
+  if (open) $('roomTools').open = true;
+  if (boardOpen) $('boardTools').open = true;
+  if (open) slot.querySelector('.roomSheet').scrollTop = top;
+  if (focus) {
+    const cmd = focus.dataset.cmd;
+    const replacement =
+      open && cmd
+        ? slot.querySelector(`[data-cmd="${CSS.escape(cmd)}"]`)
+        : null;
+    (
+      replacement ??
+      slot.querySelector(
+        boardOpen ? '#boardTools summary' : '#roomTools > summary',
+      )
+    ).focus({ preventScroll: true });
+  }
+}
+function playerHeader(sameTurn) {
+  const identity = $('identity');
+  $('siteHeader').classList.add('inRoom');
+  app.style.setProperty('--game', game().color);
+  identity.hidden = false;
+  const round =
+    g.phase === 'lobby'
+      ? ''
+      : mode === 'opinion' && g.cycle
+        ? `Коло ${g.cycle}/${g.cycles}${g.position ? ` · Дилема ${g.position}/${g.size}` : ''}`
+        : `Раунд ${g.round}${mode === 'witness' ? '' : ' / ' + g.rounds}`;
+  identity.innerHTML = `<b style="color:${game().color}">${game().name}</b>
+    <div>${round ? `<span>${round}</span>` : ''}<small>${esc(me.nick)}${isTeam() ? ` · ${name(me.team)}` : ''}</small></div>`;
+  document.title = `${g.phase === 'lobby' ? 'Лобі' : round} · ${game().name}`;
+  updateRoomMenu(sameTurn);
+}
+function dismissMenu(focus = false) {
+  if (!$('roomTools')?.open) return;
+  $('roomTools').open = false;
+  if (focus)
+    $('roomTools').querySelector('summary').focus({ preventScroll: true });
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#roomTools')) dismissMenu();
+});
+document.addEventListener('focusin', (e) => {
+  if (!e.target.closest('#roomTools')) dismissMenu();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') dismissMenu(true);
+});
 function gameBar() {
   const self = hosting
     ? boardOnly
@@ -977,19 +1134,40 @@ function progress() {
     const count = draft[me.team].filter(Boolean).length;
     const steals = draft[1 - me.team].filter(Boolean).length;
     $('ownProgress').textContent =
-      `Своя справа: ${count}/3 · Перехоплення: ${steals}/3`;
-    app.querySelector('[data-cmd=submit]').disabled = count !== 3;
+      `Своя справа: ${count}/3${steals ? ' · Додатково: ' + steals : ''}`;
+    const submit = app.querySelector('[data-cmd=submit]');
+    submit.disabled = count !== 3;
+    submit.textContent = submit.disabled
+      ? 'Обери всі три'
+      : 'Підтвердити відповіді';
   }
   for (const form of app.querySelectorAll('form[data-action]')) {
     const label = form.querySelector('.formProgress');
     if (!label) continue;
     const fields = [...form.querySelectorAll('[required]')];
     const total = new Set(fields.map((x) => x.name)).size;
-    if (total < 2) continue;
+    if (!total) continue;
     const missing = new Set(
       fields.filter((x) => x.validity.valueMissing).map((x) => x.name),
     );
-    label.textContent = `Заповнено: ${total - missing.size} з ${total}`;
+    const footer = label.parentElement;
+    footer.classList.toggle('incomplete', missing.size > 0);
+    if (total < 2) continue;
+    if (
+      ['rate', 'unmask', 'wordVote', 'pairRatings'].includes(
+        form.dataset.action,
+      )
+    ) {
+      const submit = footer.querySelector('.primary');
+      submit.dataset.submitLabel ??= submit.textContent;
+      footer.classList.toggle('findMissing', missing.size > 0);
+      submit.textContent = missing.size
+        ? 'Знайти пропуск'
+        : submit.dataset.submitLabel;
+    }
+    label.textContent = missing.size
+      ? `Заповнено: ${total - missing.size} з ${total}`
+      : `✓ Заповнено всі ${total}`;
     label.classList.toggle('complete', !missing.size);
   }
 }
@@ -1000,9 +1178,10 @@ function boardScreen() {
     content = `<section class="panel"><h2>Приєднуйтесь за кодом</h2><div class="code">${room}</div>${g.players.map((p) => `<div class="line">${playerName(p)}</div>`).join('')}</section>`;
   else if (mode === 'witness') content = playing();
   else content = partyScreen({ ...g, host: true }, null, empty, esc);
-  const progress = g.progress && !g.adminAdvance
-    ? `<p>Участь: ${g.progress.done} / ${g.progress.total}</p>`
-    : '';
+  const progress =
+    g.progress && !g.adminAdvance
+      ? `<p>Участь: ${g.progress.done} / ${g.progress.total}</p>`
+      : '';
   return (
     gameBar() +
     (g.paused ? '<p class="notice">Гра на паузі</p>' : '') +
@@ -1037,6 +1216,13 @@ function render() {
   app.dataset.game = mode;
   app.dataset.view = hosting ? 'host' : me ? 'player' : 'joining';
   const sameTurn = app.dataset.turn === String(g.turn);
+  app.classList.toggle('arrive', !sameTurn && !hosting);
+  const personal = g.shared && me && !hosting;
+  const moveFocus =
+    !sameTurn &&
+    personal &&
+    app.contains(focus) &&
+    focus.matches(':focus-visible');
   app.dataset.turn = g.turn;
   const previousControl = sameTurn ? focus?.dataset.cmd : null;
   const previousField =
@@ -1058,24 +1244,28 @@ function render() {
     tick();
     return;
   }
+  if (personal) playerHeader(sameTurn);
   app.innerHTML =
     (!hosting && !g.hostOnline
       ? '<div class="notice">Ведучий відновлює зв’язок. Чекаємо до 5 хвилин.</div>'
       : '') +
     (!hosting && !me
       ? join()
-      : gameBar() +
-        (g.shared
-          ? `<div id="roomControls">${adminMenu(g, room, button, esc)}</div>`
+      : (personal ? turnBar(g, button) : gameBar()) +
+        (g.handover
+          ? '<p class="notice">Адміністратор офлайн. Якщо за 20 секунд не повернеться, права отримає інший гравець.</p>'
           : '') +
-        stageGuide(g, me, esc) +
+        (g.paused
+          ? '<div role="status" class="notice">Гра на паузі. Час збережено.</div>'
+          : '') +
+        (g.phase !== 'lobby' ? stageGuide(g, me, esc) : '') +
         (g.motion ? groupControls(g, button, esc) : '') +
         (g.skippedTurn
           ? '<p class="notice">Ти пропускаєш цей етап. З наступного знову граєш.</p>'
           : '') +
         `<div class="stageBody" ${g.paused || g.skippedTurn ? 'inert' : ''}>` +
         (g.phase === 'lobby'
-          ? (mode === 'exchange' ? exchangeLobby(g) : '') + lobby()
+          ? lobby()
           : mode === 'witness'
             ? playing()
             : partyScreen(g, me, button, esc)) +
@@ -1084,8 +1274,17 @@ function render() {
           ? ''
           : groupControls(g, button, esc)) +
         (hosting ? adminMenu(g, room, button, esc) : '') +
-        `<div class="spread line roomFooter"><small>Кімната ${room}</small>
-    ${hosting ? '' : button('leave', 'Вийти з кімнати', 'quiet')}</div>`);
+        (personal
+          ? ''
+          : `<div class="spread line roomFooter"><small>Кімната ${room}</small>
+    ${hosting ? '' : button('leave', 'Вийти з кімнати', 'quiet')}</div>`));
+  if (moveFocus) {
+    const heading = app.querySelector('h1,h2');
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+  }
   if (sameTurn) for (const id of expanded) if ($(id)) $(id).open = true;
   if (!sameTurn && $('ranking') && window.innerWidth >= 900)
     $('ranking').open = true;
@@ -1165,6 +1364,20 @@ function render() {
   tick();
 }
 app.oninput = (e) => {
+  const field = e.target;
+  const error = field.form?.querySelector('.formError');
+  if (error) error.hidden = true;
+  if (field.form?.dataset.action) {
+    field.closest('.fieldIssue')?.classList.remove('fieldIssue');
+    if (field.required && field.type !== 'radio' && field.tagName !== 'SELECT')
+      progress();
+  }
+  if (e.target.id === 'gameSearch') return filterGames();
+  if (e.target.closest('.teamSettings')) {
+    const f = e.target.form.elements;
+    e.target.closest('.teamSettings').querySelector('summary').textContent =
+      `Назви команд · ${f.a.value} й ${f.b.value}`;
+  }
   if (e.target.type === 'range' && e.target.form?.dataset.action === 'forecast')
     updateSplit(e.target.form);
   if (e.target.dataset.limit) countHint(e.target);
@@ -1207,19 +1420,7 @@ function distinctOptions(form) {
 app.onchange = (e) => {
   const el = e.target;
   if (el.name === 'decision' || el.name === 'proposal') updateOrders(g, el);
-  if (el.id === 'partySize') {
-    const size = +el.value;
-    let matches = 0;
-    for (const card of app.querySelectorAll('.cover')) {
-      card.hidden =
-        !!size &&
-        (size < +card.dataset.min ||
-          (!!card.dataset.max && size > +card.dataset.max));
-      if (!card.hidden) matches++;
-    }
-    $('found').textContent = matches;
-    return;
-  }
+  if (el.id === 'partySize') return filterGames();
   if (el.tagName === 'SELECT') distinctOptions(el.form);
   if (['variant', 'modifier'].includes(el.name)) configureExchange();
   if (el.dataset.t !== undefined)
@@ -1233,19 +1434,34 @@ app.onkeydown = (e) => {
 app.addEventListener('focusin', (event) => {
   if (event.target.id === 'sayText') revealChat(event.target);
 });
-// A required radio group may be inside a closed profile on a long ballot.
+// Guide the player to the first missing answer, including folded profiles.
 app.addEventListener(
   'invalid',
   (event) => {
-    const profile = event.target.closest('.roleGuess');
-    if (!profile) return;
+    const field = event.target;
+    const settings = field.closest('.teamSettings');
+    if (settings) settings.open = true;
+    const form = field.form;
+    if (!form?.dataset.action || !field.validity.valueMissing) return;
     event.preventDefault();
-    if (event.target !== event.target.form.querySelector('input:invalid'))
+    if (
+      field !==
+      form.querySelector('input:invalid, select:invalid, textarea:invalid')
+    )
       return;
-    profile.open = true;
-    event.target.focus({ preventScroll: true });
-    event.target.scrollIntoView({ block: 'center' });
-    notify('Обери роль для цього учасника.');
+    const profile = field.closest('.roleGuess');
+    if (profile) profile.open = true;
+    const block = field.closest('fieldset, .chatGuess') ?? field;
+    block.classList.add('fieldIssue');
+    field.focus({ preventScroll: true });
+    field.scrollIntoView({ block: 'center' });
+    notify(
+      profile
+        ? 'Обери роль для цього учасника.'
+        : field.type === 'radio' || field.tagName === 'SELECT'
+          ? 'Зроби вибір у виділеному полі.'
+          : 'Заповни виділене поле.',
+    );
   },
   true,
 );
@@ -1285,12 +1501,17 @@ app.onsubmit = async (e) => {
   if (form.id === 'entry') {
     const code = incoming($('code').value);
     if (!codeRE.test(code))
-      return notify('Введи код кімнати з шести символів або встав посилання.');
+      return formError(
+        form,
+        'Перевір код: 6 латинських літер або цифр, без I, O, 0 і 1.',
+      );
     connect(code);
   } else if (form.id === 'setup') {
     const data = new FormData(form);
     const btn = form.querySelector('button');
     btn.disabled = true;
+    const label = btn.textContent;
+    btn.textContent = 'Створюємо кімнату…';
     try {
       const response = await fetch('/api/rooms', {
         method: 'POST',
@@ -1316,14 +1537,15 @@ app.onsubmit = async (e) => {
       });
       const result = await response.json();
       if (!response.ok)
-        return notify(result.error || 'Не вдалося створити кімнату.');
+        return formError(form, result.error || 'Не вдалося створити кімнату.');
       save('mode:' + result.code, mode);
       save('id:' + result.code, result.token);
       return connect(result.code);
     } catch {
-      notify('Не вдалося створити кімнату. Перевір підключення.');
+      formError(form, 'Не вдалося створити кімнату. Перевір підключення.');
     } finally {
       btn.disabled = false;
+      btn.textContent = label;
     }
   } else if (form.id === 'join')
     send('join', {
@@ -1332,11 +1554,20 @@ app.onsubmit = async (e) => {
       seen: deckHistory(mode),
     });
 };
-app.onclick = async (e) => {
+$('roomControls').onclick = app.onclick = async (e) => {
   const btn = e.target.closest('[data-cmd]');
   if (!btn) return;
   const [cmd, n, slot, value] = btn.dataset.cmd.split(':');
   switch (cmd) {
+    case 'resetFilters':
+      $('gameSearch').value = '';
+      $('partySize').value = '0';
+      filterGames();
+      $('gameSearch').focus();
+      return;
+    case 'dismissTools':
+      dismissMenu(true);
+      return;
     case 'inspire':
       return inspire(btn.form);
     case 'moveSplit':
@@ -1440,8 +1671,14 @@ app.onclick = async (e) => {
         value: JSON.parse(value),
       });
     case 'home':
-      return home();
+      return home(true);
     case 'setup':
+      catalog = {
+        phrase: $('gameSearch').value,
+        size: $('partySize').value,
+        top: window.scrollY,
+        command: btn.dataset.cmd,
+      };
       mode = n || 'witness';
       return setup();
     case 'credit':
@@ -1480,6 +1717,13 @@ app.onclick = async (e) => {
     case 'buy':
       return send(cmd);
     case 'entry':
+      if ($('gameSearch'))
+        catalog = {
+          phrase: $('gameSearch').value,
+          size: $('partySize').value,
+          top: window.scrollY,
+          command: cmd,
+        };
       return entry();
     case 'resume':
       return connect(playerToResume());
@@ -1625,13 +1869,30 @@ const witnessGuide = $('guide').innerHTML;
 $('help').onclick = () => {
   const close =
     '<form method="dialog"><button aria-label="Закрити" class="quiet">✕</button></form>';
-  $('guide').innerHTML = app.querySelector('.collection')
+  $('guide').innerHTML = app.querySelector('.collection, #entry')
     ? close +
-      '<h2 id="guideTitle">Як почати</h2><p>Створи кімнату, введи нік і надішли друзям код, QR або посилання. Усі завдання й результати видно на власному екрані. Спільне табло необов’язкове.</p><p>Підтвердьте готовність. Етапи змінюються після відповідей або за таймером. У «Керуванні кімнатою» можна додати час, пропустити учасника або передати права. Якщо адміністратор відійшов, натисніть «Змінити» й оберіть іншого.</p>'
+      '<h2 id="guideTitle">Як почати</h2><p><b>Є запрошення?</b> Відкрий посилання або натисни «Приєднатися за кодом» і введи шість символів.</p><p><b>Створюєш гру?</b> Обери гру, введи нік і надішли друзям код, QR або посилання. У лобі кожен підтверджує готовність.</p><p><b>Під час гри</b> дивись на завдання під назвою етапу. Кнопка «?» відкриває правила, а «Кімната» — учасників і керування. Якщо адмін відійшов, там можна обрати іншого.</p>'
     : game().rules
       ? close + `<h2 id="guideTitle">${game().name}</h2>` + gameRules(game())
       : witnessGuide;
+  if (g?.shared && me) {
+    const when = app.querySelector('.stageGuide')?.innerText;
+    const clock = g.timer
+      ? g.suggested
+        ? 'Час — орієнтир. Навіть після нуля можна надіслати відповідь.'
+        : 'Коли час спливе, етап завершиться автоматично.'
+      : '';
+    $('guideTitle').insertAdjacentHTML(
+      'afterend',
+      pathGuide(g) +
+        (when && g.phase !== 'lobby'
+          ? `<p class="helpNow">${esc(when)}</p>`
+          : '') +
+        (clock ? `<p>${clock}</p>` : ''),
+    );
+  }
   $('guide').showModal();
+  $('guide').scrollTop = 0;
 };
 $('brand').onclick = (e) => {
   e.preventDefault();

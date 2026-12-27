@@ -4,9 +4,8 @@ export function trapReady(g, button, esc) {
   const remaining = g.players.filter(
     (p) => g.required.includes(p.number) && !g.ready.includes(p.number),
   );
-  const disabled =
-    (g.plan === 'start' && g.required.length < 3) ||
-    (g.plan === 'inspect' && !g.speakers.includes(g.me) && !g.mine);
+  const disabled = g.plan === 'start' && g.required.length < 3;
+  if (g.plan === 'inspect' && !g.speakers.includes(g.me) && !g.mine) return '';
   const labels = {
     start: 'Готовий грати',
     inspect: 'Готовий до перевірки',
@@ -16,15 +15,13 @@ export function trapReady(g, button, esc) {
     lobby: 'Повернутися в лобі',
   };
   const status = disabled
-    ? g.plan === 'start'
-      ? 'Потрібно щонайменше троє онлайн.'
-      : 'Спочатку збережи пастку.'
+    ? 'Потрібно щонайменше троє онлайн.'
     : g.plan === 'restart'
       ? 'Бракує учасника. За згодою всіх отримаєте нове слово без втрати балів.'
       : g.plan === 'lobby'
         ? 'Коли всі погодяться, рахунок обнулиться.'
         : ready
-          ? `Чекаємо: ${remaining.map((p) => esc(p.nick)).join(', ') || 'усі готові'}`
+          ? `Чекаємо: ${remaining.length > 3 ? 'ще ' + remaining.length : remaining.map((p) => esc(p.nick)).join(', ') || 'усі готові'}`
           : 'Далі — коли всі онлайн готові.';
   return `<div class="trapReady"><small role="status">Готові: ${g.ready.length} з ${g.required.length} · ${status}</small>
   ${button('ready', ready ? '✓ Готовий · скасувати' : labels[g.plan], ready ? 'quiet full' : 'primary full', disabled)}</div>`;
@@ -55,13 +52,14 @@ export const wordtrap = {
       ? `<div class="trapSecret"><small>${['trapVote', 'result'].includes(g.phase) ? 'Слово раунду' : 'Секретне слово'}</small><strong>${esc(g.word)}</strong></div>`
       : '';
     const title = (text) => `<h2>${text}</h2>${pair}${card}`;
+    const minerContext = `<div class="minerContext"><b>${esc(g.word)}</b><small>${nick(g.speakers[0])} → ${nick(g.speakers[1])}</small></div>`;
     const ready = trapReady(g, button, esc);
     if (
       !g.board &&
       g.phase !== 'result' &&
       ['restart', 'lobby'].includes(g.plan)
     )
-      return panel(`<h2>Чекаємо на гравців</h2>${pair}${ready}`);
+      return panel(pair + ready);
     if (g.board && g.phase !== 'result') {
       const heading = {
         planting: 'Ставимо пастки',
@@ -99,65 +97,62 @@ export const wordtrap = {
               g.mine ? 'Замінити пастку' : 'Поставити пастку',
             )
           : '';
-      return panel(
-        title('Ставимо пастки') +
-          (role === -1
-            ? g.mine
-              ? `<p class="accepted">✓ Збережено: ${esc(g.mine)}</p><details id="editTrap"><summary>Змінити пастку</summary>${edit}</details>`
-              : '<p>Яку асоціацію назве пара? Не мінуй «це», «якщо» чи «дуже».</p>' +
-                edit
-            : `<p>Ти ${role === 0 ? 'пояснюєш' : 'відгадуєш'}. Поки мовчи. Пояснення почнеться після перевірки.</p>`) +
-          ready,
+      return (
+        panel(
+          pair +
+            card +
+            (role === -1
+              ? g.mine
+                ? `<p class="accepted">✓ Збережено: ${esc(g.mine)}</p><details id="editTrap"><summary>Змінити пастку</summary>${edit}</details>`
+                : edit
+              : ''),
+        ) + ready
       );
     }
     if (g.phase === 'inspectTraps')
-      return panel(
-        title('Перевірка мінерів') +
-          (role === -1
-            ? `<p>Мовчки вилучіть усі копії повторів і слова з помилками. До старту їх можна повернути.</p>
-      <p>Активні: ${g.count} · Вилучено: ${g.removedCount}</p>${g.entries.map(entry).join('')}${!g.count ? '<p>Усі пастки вилучено. Пара гратиме без пасток.</p>' : ''}`
-            : '<p>Мінери звіряють список. Натисни «Готовий» і дочекайся таймера.</p>') +
-          ready,
+      return (
+        panel(
+          (role < 0 ? minerContext : pair + card) +
+            (role === -1
+              ? `<p>Активні: ${g.count} · Вилучено: ${g.removedCount}</p>${g.entries.map(entry).join('')}${!g.count ? '<p>Немає активних пасток.</p>' : ''}`
+              : ''),
+        ) + ready
       );
     if (g.phase === 'explaining')
       return panel(
-        title('Пояснення') +
-          (role === 0
-            ? '<p class="taskCue">Пояснюй уголос! Не називай слово, його частини чи переклад.</p>'
-            : role === 1
-              ? '<p class="taskCue">Відгадуй уголос! Твої відповіді теж можуть бути пастками.</p>'
-              : `<p>Позначайте будь-які пастки, які почули від пари до відгадки. Помилку можна скасувати до кінця часу.</p>${g.entries.map(entry).join('') || '<p>Немає активних пасток.</p>'}`) +
-          '<small>Коли закінчиться час, відкриється голосування.</small>',
+        role < 0
+          ? minerContext +
+              `<small>Позначки бачать лише мінери.</small>${g.entries.map(entry).join('') || '<p>Немає активних пасток.</p>'}`
+          : pair + card,
       );
     if (g.phase === 'trapVote')
       return panel(
-        title('Пара відгадала слово?') +
+        pair +
+          card +
           (g.sent
             ? `<p class="accepted" role="status">Твій голос: ${g.choice ? 'Так' : 'Ні'}</p>`
-            : `<p>Голосуй лише за відгадку. Спрацювання гра врахує окремо.</p><div class="row">${button('voteWord:yes', 'Так', 'primary')}${button('voteWord:no', 'Ні', 'quiet')}</div>`) +
+            : `<div class="pairActions">${button('voteWord:yes', 'Так, відгадали', 'quiet')}${button('voteWord:no', 'Ні', 'quiet')}</div>`) +
           `<p>Проголосували: ${g.count} з ${g.count + g.waiting.length}</p><small>Чекаємо: ${g.waiting.map(nick).join(', ')}</small>`,
       );
     const hits = g.groups.filter((x) => x.hit).length;
-    return (
-      panel(
-        title(
-          hits
-            ? `Спрацювало пасток: ${hits}`
-            : g.outcome === 'pair'
-              ? 'Слово відгадано без пасток'
-              : 'Відгадку не зараховано',
-        ) +
-          (g.yes === undefined
-            ? ''
-            : `<p>Так: ${g.yes} · Ні: ${g.no}${g.yes === g.no ? ' · нічия' : ''}</p>`) +
-          (g.groups
-            .map(
-              (x) =>
-                `<div class="line spread"><div><b>${esc(x.text)}</b><br><small>${nick(x.number)}</small></div><strong>${x.hit ? '✓ +2' : '0'}</strong></div>`,
-            )
-            .join('') || '<p>Усі пастки вилучено.</p>') +
-          `<p>Кожному в парі: +${g.earned[g.speakers[0]]}</p>`,
-      ) + ready
+    return panel(
+      title(
+        hits
+          ? `Спрацювало пасток: ${hits}`
+          : g.outcome === 'pair'
+            ? 'Слово відгадано без пасток'
+            : 'Відгадку не зараховано',
+      ) +
+        (g.yes === undefined
+          ? ''
+          : `<p>Так: ${g.yes} · Ні: ${g.no}${g.yes === g.no ? ' · нічия' : ''}</p>`) +
+        (g.groups
+          .map(
+            (x) =>
+              `<div class="line spread"><div><b>${esc(x.text)}</b><br><small>${nick(x.number)}</small></div><strong>${x.hit ? '✓ +2' : '0'}</strong></div>`,
+          )
+          .join('') || '<p>Усі пастки вилучено.</p>') +
+        `<p>Кожному в парі: +${g.earned[g.speakers[0]]}</p>`,
     );
   },
 };

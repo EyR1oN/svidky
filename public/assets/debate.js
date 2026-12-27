@@ -63,9 +63,11 @@ export const debate = {
       );
     if (g.phase === 'pitch' && g.shared) {
       return (
-        speakers +
+        (host
+          ? speakers
+          : `<p class="duelNames">Дискутують: ${g.speakers.map((n) => nick(n) + (mine === n ? ' (ти)' : '')).join(' і ')}</p>`) +
         panel(
-          `<h2>${g.proposals.length ? 'Оберіть тезу' : 'Підходить ця теза?'}</h2><p>${g.proposals.length ? 'Перемагає найпопулярніша теза. За нічиєї — жереб.' : 'Якщо всі згодні, одразу почнеться дискусія.'} Голосів: <span data-live-count="ready">${g.progress.done}</span> / ${g.progress.total}</p>` +
+          `${host ? '<h2>Оберіть тезу</h2>' : ''}` +
             [g.topic, ...g.proposals]
               .map((text, i) =>
                 g.board
@@ -77,10 +79,11 @@ export const debate = {
                         : !g.proposals.length
                           ? 'Голосую за: '
                           : '') + esc(text),
-                      `full ${g.topicVote === i ? 'primary' : 'quiet'}`,
+                      `full ${g.topicVote === i || (!g.proposals.length && g.topicVote == null) ? 'primary' : 'quiet'}`,
                     ),
               )
               .join('') +
+            `<small class="liveCount">Голосів: <span data-live-count="ready">${g.progress.done}</span> / ${g.progress.total}. ${g.proposals.length ? 'За нічиєї — жереб.' : 'Після всіх голосів почнеться дискусія.'}</small>` +
             (g.board || g.sent
               ? ''
               : `<details id="proposal"><summary>Запропонувати свою тезу</summary>${form('propose', '<label>Теза для дискусії<input name="text" required maxlength="160" placeholder="Котам слід платити зарплату"></label>', 'Надіслати анонімно')}</details>`),
@@ -120,7 +123,7 @@ export const debate = {
                   ? waiting
                   : form(
                       'rate',
-                      '<p>Оціни обох від 1 до 5. Можна ставити однакові оцінки.</p>' +
+                      '<small>Можна ставити однакові оцінки.</small>' +
                         g.speakers
                           .map(
                             (id, i) =>
@@ -132,6 +135,7 @@ export const debate = {
         ) + topic
       );
     }
+    if (g.shared && !host) return topic + speakers;
     return (
       (!host && g.speakers.includes(mine) && g.sides
         ? `<div class="taskCue">${task} Відповідай опоненту в Discord.</div>`

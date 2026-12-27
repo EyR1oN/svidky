@@ -57,7 +57,7 @@ export const games = {
 export function poster(key) {
   return `<svg class="poster" viewBox="0 0 130 130" aria-hidden="true"><circle cx="65" cy="65" r="57" fill="none" stroke="currentColor" opacity=".3" stroke-dasharray="3 6" stroke-width="3"/><g fill="#122337">${games[key].art}</g></svg>`;
 }
-export function gallery(button) {
+export function gallery() {
   return `<div class="collection">${Object.entries(games)
     .map(
       ([
@@ -135,11 +135,7 @@ export function partyScreen(g, me, button, esc) {
     g.missing?.length && !(g.mode === 'hotline' && g.legacy)
       ? `<div class="notice">Поза мережею: ${g.missing.map(nick).join(', ')}. ${g.shared ? (g.phase === 'discuss' ? 'Адміністратор може пропустити промовця.' : g.canRedial ? 'Можна взяти паузу або переграти раунд.' : 'Можна взяти паузу й дочекатися повернення.') : 'Дочекайтеся повернення.'} ${host ? button('redial', 'Переграти раунд без них', 'quiet', !g.canRedial) : ''}</div>`
       : '';
-  const body = standby
-    ? g.mode === 'wordtrap'
-      ? trapReady(g, button, esc)
-      : ''
-    : warning + game.screen(ctx);
+  const body = standby ? '' : warning + game.screen(ctx);
   if (!standby && (g.mode === 'exchange' || (g.mode === 'hotline' && g.legacy)))
     return body;
   if (g.phase !== 'result') return title + body;
@@ -175,14 +171,18 @@ export function partyScreen(g, me, button, esc) {
   } else if (!final) advance = next('Наступний раунд');
   else if (host) advance = button('lobby', 'До лобі', 'primary');
   const scoreBar = `<section class="resultBar spread"><div><h2>${final ? 'Фінал' : 'Рахунок'}</h2>
-    <b>${outcome}</b>${personal ? `<small>${game.teams ? 'Ваша команда' : 'Твій рахунок'}: ${personal[1]}${earned !== undefined ? ` · ${earned < 0 ? '' : '+'}${earned} за раунд` : ''}</small>` : ''}</div>
-    ${advance}</section>`;
+    <b>${outcome}</b>${personal ? `<small>${game.teams ? 'Ваша команда' : 'Твій рахунок'}: ${personal[1]}</small>` : ''}</div>
+    ${personal && earned !== undefined ? `<strong class="roundDelta">${earned < 0 ? '' : '+'}${earned} за раунд</strong>` : ''}${g.adminAdvance ? '' : advance}</section>`;
   const ranking = `<details id="ranking" ${final || standby ? 'open' : ''}><summary>Загальний рахунок · ${board.length}</summary>${rows}</details>`;
   if (g.mode === 'opinion') return body + scoreBar + ranking;
   return (
     title +
     scoreBar +
-    `<div class="resultGrid${final || standby ? ' finished' : ''}"><aside>${ranking}</aside><div>${body}</div></div>`
+    `<div class="resultGrid${final || standby ? ' finished' : ''}"><aside>${ranking}</aside><div>${body}</div></div>` +
+    (g.adminAdvance && advance
+      ? `<div class="roundProceed">${advance}</div>`
+      : '') +
+    (g.mode === 'wordtrap' && !host ? trapReady(g, button, esc) : '')
   );
 }
 function parasite({
@@ -204,20 +204,22 @@ function parasite({
     `<span class="kicker">Тема розмови в Discord</span><h2>${esc(g.topic)}</h2>${timer}`,
   );
   const secret = g.secret
-    ? `<div class="paper"><small>Ти — мисливець · +${g.secret.reward ?? 2}</small><h2>Ціль: ${nick(g.secret.target)}</h2>Що має зробити ціль:<br><b>${esc(g.secret.mission)}</b></div>`
+    ? `<div class="paper"><small>Твоя місія · +${g.secret.reward ?? 2}</small><h2>Ціль: ${nick(g.secret.target)}</h2>Що має зробити ціль:<br><b>${esc(g.secret.mission)}</b></div>`
     : '';
   if (g.phase === 'hunt')
     return (
       topic +
       secret +
-      panel(
-        `<p>${host ? 'Розпочніть розмову. Дайте всім спробувати виконати місії.' : 'Ти теж чиясь ціль. Після розмови вгадай свого мисливця та його завдання.'}</p>${next('Перейти до підозр')}`,
-      )
+      (host
+        ? panel(
+            `<p>Розпочніть розмову. Дайте всім спробувати виконати місії.</p>${next('Перейти до підозр')}`,
+          )
+        : '')
     );
   if (g.phase === 'suspect')
     return (
       panel(
-        `<h2>${host ? 'Хто на кого полював?' : 'Хто на тебе полював?'}</h2><p>Відповіли: <span data-live-count="total">${g.count}</span> / ${players.length}</p>` +
+        `${host ? '<h2>Хто на кого полював?</h2>' : ''}<small class="liveCount">Відповіли: <span data-live-count="total">${g.count}</span> / ${players.length}</small>` +
           (host
             ? next('Розкрити ланцюг')
             : g.sent
@@ -251,8 +253,8 @@ function parasite({
     const hunter = players.find((p) => g.links[p.number].target === mine);
     const link = hunter && g.links[hunter.number];
     return panel(
-      `<h2>Перевірка місій</h2>
-      ${link ? `<div class="paper"><small>Твій мисливець — ${nick(hunter.number)}</small>${esc(link.mission)}</div>` + (link.decided ? `<p class="accepted" role="status">✓ Твоє рішення: ${link.done ? 'місію виконано' : 'місію не виконано'}. Чекаємо на решту.</p>` : `<p>Чи вдалося мисливцю підштовхнути тебе до цієї дії?</p><div class="row">${button('confirmMission:yes', 'Так · +' + (link.reward ?? 2) + ' мисливцю', 'primary')}${button('confirmMission:no', 'Ні · 0', 'quiet')}</div>`) : ''}
+      `${host ? '<h2>Перевірка місій</h2>' : ''}
+      ${link ? `<div class="paper"><small>Твій мисливець — ${nick(hunter.number)}</small>${esc(link.mission)}</div>` + (link.decided ? `<p class="accepted" role="status">✓ Твоє рішення: ${link.done ? 'місію виконано' : 'місію не виконано'}. Чекаємо на решту.</p>` : `<div class="pairActions">${button('confirmMission:yes', 'Так · +' + (link.reward ?? 2) + ' мисливцю', 'primary')}${button('confirmMission:no', 'Ні · 0', 'quiet')}</div>`) : ''}
       <p>Перевірено: ${g.progress.done} з ${g.progress.total}</p>` +
         (g.board
           ? ''

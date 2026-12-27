@@ -32,7 +32,11 @@ const scenarios = {
     };
     const miners = [];
     for (const p of all) {
-      await p.getByRole('heading', { name: 'Ставимо пастки' }).waitFor();
+      await p.locator('[data-phase=planting] .stageGuide h1').waitFor();
+      assert.match(
+        await p.innerText('.stageGuide h1'),
+        /мінер|пояснюєш|відгадуєш/,
+      );
       if (await p.locator('[data-action=plant]').count()) miners.push(p);
     }
     assert.equal(miners.length, 3);
@@ -44,7 +48,11 @@ const scenarios = {
     await agree();
     const [a, b, c] = miners;
     for (const p of all) {
-      await p.getByRole('heading', { name: 'Перевірка мінерів' }).waitFor();
+      await p.locator('[data-phase=inspectTraps] .stageGuide h1').waitFor();
+      assert.match(
+        await p.innerText('.stageGuide h1'),
+        miners.includes(p) ? /Перевір пастки/ : /Чекаємо на мінерів/,
+      );
       assert.equal(
         await p.locator('.trapEntry').count(),
         miners.includes(p) ? 3 : 0,
@@ -58,8 +66,13 @@ const scenarios = {
     await row(c).getByText('Повернути').click();
     await row(a).getByText('Вилучити').waitFor();
     await agree();
-    for (const p of all)
-      await p.getByRole('heading', { name: 'Пояснення' }).waitFor();
+    for (const p of all) {
+      await p.locator('[data-phase=explaining] .stageGuide h1').waitFor();
+      assert.match(
+        await p.innerText('.stageGuide h1'),
+        miners.includes(p) ? /Позначай/ : /уголос/,
+      );
+    }
     await row(b).getByText('Спрацювала').click();
     await row(c).getByText('✓ Скасувати').click();
     await row(a).getByText('Спрацювала').waitFor();
@@ -326,14 +339,18 @@ const scenarios = {
             : 1
         ];
       const defender = actors.find((p) => p !== accuser);
-      assert.equal(await ps[0].locator('[data-cmd^="control:evidence"]').count(), 0);
+      assert.equal(
+        await ps[0].locator('[data-cmd^="control:evidence"]').count(),
+        0,
+      );
       assert.equal(await accuser.locator('.callEvidence').count(), 0);
       await agree(ps);
       const voters = ps.filter((p) => p !== defender);
       for (const p of voters) {
         await p.waitForSelector('[data-action=identify]');
         assert.equal(await p.locator('.picks input').count(), 6);
-        if (p === accuser) assert.equal(await p.locator('[name=praise]').count(),0);
+        if (p === accuser)
+          assert.equal(await p.locator('[name=praise]').count(), 0);
         else await p.check('[name=praise]');
         if (i === 1 && !actors.includes(p) && process.env.SHOTS)
           await p.screenshot({
@@ -351,11 +368,11 @@ const scenarios = {
           await p.getByText('✓ Вибір прийнято').waitFor();
       }
       await h.getByText('Справжній мотив').waitFor();
-      await accuser.getByText('+4 за раунд',{exact:false}).waitFor();
-      for(const p of [...ps,h]){
+      await accuser.getByText('+4 за раунд', { exact: false }).waitFor();
+      for (const p of [...ps, h]) {
         await p.waitForSelector('.callChoice.correct');
-        assert.equal(await p.locator('.callChoice').count(),6);
-        assert.equal(await p.locator('.callChoice.correct span').count(),3);
+        assert.equal(await p.locator('.callChoice').count(), 6);
+        assert.equal(await p.locator('.callChoice.correct span').count(), 3);
       }
       if (i === 1) {
         await ps[0].click('#review-1 summary');

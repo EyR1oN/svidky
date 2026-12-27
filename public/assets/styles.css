@@ -1242,7 +1242,8 @@ main .speakers {
 .speakers .panel:not(.onAir):has(+ .onAir) {
   background: var(--ink);
 }
-.callPraise, .callChoice {
+.callPraise,
+.callChoice {
   border: 1px solid var(--line);
   border-radius: 12px;
   margin: 8px 0;
@@ -1266,7 +1267,8 @@ main .speakers {
   display: block;
   font-weight: 400;
 }
-.callChoice.correct, .callPraise:has(:checked) {
+.callChoice.correct,
+.callPraise:has(:checked) {
   border-color: var(--a);
   background: #143c40;
 }
@@ -1280,9 +1282,11 @@ main .speakers {
   padding: 2px 8px;
   background: var(--ink);
   border-radius: 7px;
-  font-size: .9rem;
+  font-size: 0.9rem;
 }
-.callChoice .self {color: var(--gold)}
+.callChoice .self {
+  color: var(--gold);
+}
 .trapReady {
   margin-top: 14px;
   padding: 10px 0;
@@ -1405,25 +1409,6 @@ main[data-view='player'] .gameBar:has(.playerClock) {
   font-size: 1rem;
   color: var(--a);
 }
-.stageGuide {
-  background: #153b43;
-  border-left: 3px solid var(--a);
-  border-radius: 8px;
-  margin: 0 0 10px;
-  padding: 9px 12px;
-  line-height: 1.35;
-  font-size: 0.96rem;
-  color: #e0fffa;
-  overflow-wrap: anywhere;
-}
-.stageGuide a {
-  color: var(--a);
-  display: inline-block;
-  font-weight: 700;
-}
-#readyStep {
-  scroll-margin-top: 110px;
-}
 .roleGuess:has(input:checked) .roleStatus {
   color: var(--a);
 }
@@ -1434,9 +1419,6 @@ main[data-view='player'] .gameBar:has(.playerClock) {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-}
-.inviteCard .boardLink {
-  padding: 8px 0;
 }
 @media (max-width: 620px) {
   main[data-phase='lobby'] .stageBody > .spread:first-child {
@@ -1467,15 +1449,6 @@ main[data-view='player'] .gameBar:has(.playerClock) {
   }
   .inviteActions .primary {
     flex: 1;
-  }
-  .inviteCard .boardLink {
-    font-size: 0.86rem;
-  }
-  main[data-view='player'][data-phase='chatting'] .chatLog {
-    height: clamp(150px, calc(100dvh - 590px), 48dvh);
-  }
-  main[data-view='player'][data-phase='chatting'] .chatLog:empty {
-    height: auto;
   }
 }
 main[data-view] :is(button, details, input, select, summary, a) {
@@ -1562,7 +1535,8 @@ main[data-view='player']
     [data-action='bonus'],
     #ballot
   )
-  .formEnd {
+  .formEnd:not(.incomplete),
+main[data-view='player'] .formEnd.findMissing {
   position: sticky;
   bottom: 0;
   box-shadow: 0 -7px 10px #0d1b2a44;
@@ -1944,42 +1918,6 @@ main[data-view] h2 {
     transition: none;
   }
 }
-.controlStrip {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-.controlStrip > button {
-  padding-inline: 10px;
-  font-size: 0.91rem;
-}
-.controlStrip > details:not([open]) {
-  padding-inline: 9px;
-  overflow-wrap: anywhere;
-}
-.controlStrip:has([data-cmd='control:resume']) {
-  flex-wrap: wrap;
-}
-.controlStrip details {
-  margin: 0;
-  flex: 1;
-  background: var(--card);
-  border-radius: 12px;
-  padding: 0 14px;
-}
-.controlStrip summary {
-  font-size: 0.93rem;
-  color: var(--a);
-}
-.controlStrip:has([open]) {
-  flex-wrap: wrap;
-}
-.controlStrip details[open] {
-  flex-basis: 100%;
-  padding-bottom: 14px;
-}
 .roomActions {
   display: flex;
   flex-wrap: wrap;
@@ -1989,24 +1927,11 @@ main[data-view] h2 {
 .roomActions button {
   flex: auto;
 }
-.controlStrip .line button {
-  margin: 4px;
-}
 .boardLink {
   display: inline-block;
   font-weight: bold;
   color: var(--a);
   padding: 12px 0;
-}
-.consensus {
-  margin: 10px 0;
-  background: var(--card);
-  padding: 14px;
-  border-radius: 16px;
-}
-.consensus small {
-  display: block;
-  margin-bottom: 10px;
 }
 .stageBody[inert] {
   opacity: 0.55;

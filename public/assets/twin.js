@@ -36,7 +36,10 @@ export const twin = {
     const question = g.question
       ? `<div class="paper"><small>ЛИШЕ ДЛЯ ТЕБЕ</small>${esc(g.question)}</div>`
       : '';
-    const progress = `<p>Відповіли: <span data-live-count="total">${g.count}</span> / ${players.length}</p>`;
+    const progress = `<small class="liveCount">Відповіли: <span data-live-count="total">${g.count}</span> / ${players.length}</small>`;
+    const recall = question
+      ? `<details id="yourQuestion"><summary>Згадати своє запитання</summary>${question}</details>`
+      : '';
     const answer = (n) =>
       `<span class="twinText">${esc(g.texts[n] || 'Без відповіді')}</span>`;
     const responses = () => {
@@ -60,7 +63,9 @@ export const twin = {
     };
     if (g.phase === 'respond')
       return panel(
-        `<div class="stageHead"><h2>${host ? 'Усі пишуть' : 'Відповідай мовчки'}</h2>${timer}</div>${progress}` +
+        (host
+          ? `<div class="stageHead"><h2>Усі пишуть</h2>${timer}</div>`
+          : '') +
           (host
             ? '<p>У кожного на телефоні запитання. Не читайте його вголос.</p>' +
               next('Відкрити відповіді')
@@ -72,8 +77,9 @@ export const twin = {
                     g.numeric
                       ? `<label>Лише число, без пояснення<input name="text" inputmode="decimal" pattern="[0-9]{1,12}([,.][0-9]{1,2})?" maxlength="15" required autocomplete="off"></label>`
                       : '<label>Коротка відповідь<input name="text" maxlength="100" required autocomplete="off" placeholder="Поясниш потім уголос"></label>',
-                    'Надіслати',
-                  ))),
+                    'Надіслати відповідь',
+                  ))) +
+          progress,
       );
     if (g.phase === 'discuss') {
       const index = g.order?.indexOf(g.speaking) ?? -1;
@@ -88,16 +94,19 @@ export const twin = {
             : next('Голосувати');
       return (
         panel(
-          `<div class="spread"><h2>${index < 0 ? 'Обговорення' : mine === g.speaking ? 'Твоя черга!' : 'Пояснює ' + nick(g.speaking)}</h2>${timer}</div>
+          `${host ? `<div class="spread"><h2>${index < 0 ? 'Обговорення' : 'Пояснює ' + nick(g.speaking)}</h2>${timer}</div>` : ''}
           ${index >= 0 ? `<div class="twinFocus">${answer(g.speaking)}<small>${index + 1} з ${g.order.length}${index + 1 < g.order.length ? ' · Далі: ' + nick(g.order[index + 1]) : ''}</small></div>` : ''}
-          ${controls}<p>${host && !g.board ? 'Перемикай чергу після кожного пояснення.' : mine === g.speaking ? 'Поясни свій вибір, не переказуючи запитання.' : 'Слухай і став уточнювальні запитання.'}</p>${question ? `<details id="yourQuestion"><summary>Згадати своє запитання</summary>${question}</details>` : ''}`,
-        ) + responses()
+          ${controls}${recall}`,
+        ) +
+        (host
+          ? responses()
+          : `<details id="allResponses"><summary>Усі відповіді · ${players.length}</summary>${responses()}</details>`)
       );
     }
     if (g.phase === 'suspect')
       return (
         panel(
-          `<div class="stageHead"><h2>Хто двійник?</h2>${timer}</div>${progress}${question}` +
+          `${host ? `<div class="stageHead"><h2>Хто двійник?</h2>${timer}</div>` : recall}${progress}` +
             (host
               ? next('Назвати двійника')
               : g.sent
@@ -118,7 +127,7 @@ export const twin = {
     if (g.phase === 'bonus')
       return (
         panel(
-          `<span class="kicker">${g.caught ? 'Викрито' : 'Не викрито'}</span><h2>${mine === g.odd ? 'Ти — двійник!' : 'Двійник · ' + nick(g.odd)}</h2>${timer}<p>${mine === g.odd ? 'Знайди запитання більшості за +1 бал.' : 'Не підказуйте! Двійник вгадує запитання більшості.'}</p>` +
+          `<span class="kicker">${g.caught ? 'Викрито' : 'Не викрито'}</span>${mine === g.odd ? '' : `<h2>Двійник · ${nick(g.odd)}</h2>`}${timer}` +
             (g.sent
               ? '<b>✓ Вибір зафіксовано</b>'
               : mine === g.odd

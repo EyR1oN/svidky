@@ -85,7 +85,7 @@ export const butterfly = {
             ),
         )
       );
-    const intro = head + stories[sabotage ? 1 - t : t];
+    const intro = stories[sabotage ? 1 - t : t];
     const hand = (g.hand ?? [])
       .map(
         ({ code, text }) =>
@@ -107,10 +107,9 @@ export const butterfly = {
       return (
         intro +
         (g.hand.length
-          ? `<p class="taskCue">Назви літеру й перекажи подію команді. Твої картки залишаться під час голосування.</p>`
+          ? `<p>Назви команді літеру та перекажи подію. Картки залишаться під час голосування.</p>`
           : '<p>Усі п’ять карток у друзів. Запитай, що означає кожна літера, і допоможи команді скласти ланцюг.</p>') +
-        hand +
-        '<p>Звірте А, Б, В, Г, Д. Відкиньте дві хибні події й узгодьте порядок трьох інших.</p>'
+        hand
       );
     if (sabotage)
       return (
@@ -118,7 +117,7 @@ export const butterfly = {
         panel(
           form(
             'trap',
-            `<fieldset class="picks"><legend>Яку хибну подію підкинути суперникам?</legend>${g.traps.map((text, i) => `<label><input type="radio" name="pick" required value="${i}"><span>${esc(text)}</span></label>`).join('')}</fieldset>`,
+            `<fieldset class="picks"><legend>Хибна подія</legend>${g.traps.map((text, i) => `<label><input type="radio" name="pick" required value="${i}"><span>${esc(text)}</span></label>`).join('')}</fieldset>`,
             'Обрати пастку',
           ),
         )
@@ -129,7 +128,7 @@ export const butterfly = {
       panel(
         form(
           'chain',
-          `<p>Обери три літери в порядку подій. Уточни чужі картки голосом. Повторний натиск скасує вибір.</p>
+          `<small>Повторний натиск скасує вибір літери.</small>
       ${['a', 'b', 'c'].map((k) => `<input type="hidden" name="${k}">`).join('')}
       <div class="letterRow">${g.codes.map((code, i) => `<button type="button" class="chainCard" data-cmd="chainPick:${i}"><span>${code}</span><b></b></button>`).join('')}</div><output class="chainPreview" aria-live="polite"></output>`,
           'Підтвердити порядок',

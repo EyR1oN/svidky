@@ -1,0 +1,1411 @@
+/* Navigation, room and turn layout shared by the whole collection. */
+:root {
+  --ground: #112335;
+  --edge: #405971;
+  --reading: 740px;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#brand,
+#help {
+  min-height: 44px;
+}
+#help {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+#help span:first-child {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  font-size: 14px;
+  line-height: 1;
+}
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+button,
+summary {
+  line-height: 1.25;
+}
+button:focus-visible,
+summary:focus-visible,
+a:focus-visible {
+  outline-offset: 3px;
+}
+dialog {
+  overscroll-behavior: contain;
+}
+dialog form[method='dialog'] {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+#guide ol:not(.roundPath) {
+  padding-left: 1.4rem;
+}
+#guide li::marker {
+  color: var(--gold);
+  font-weight: 750;
+}
+#guideTitle {
+  padding-right: 48px;
+}
+.roundPath {
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+  gap: 5px 9px;
+  padding: 0;
+  font-size: 0.88rem;
+}
+.roundPath li {
+  margin: 0;
+}
+.roundPath li:not(:last-child)::after {
+  content: ' ›';
+  color: var(--muted);
+}
+.roundPath [aria-current] {
+  font-weight: 800;
+  color: var(--gold);
+}
+.helpNow {
+  border-left: 3px solid var(--a);
+  padding-left: 12px;
+  white-space: pre-line;
+}
+
+/* Discovery and setup */
+.welcome h1 {
+  margin-bottom: 8px;
+}
+.welcome p {
+  max-width: 44ch;
+}
+.homeActions {
+  display: grid;
+  gap: 10px;
+}
+.catalogHead h2 {
+  margin-right: auto;
+}
+#gameSearch {
+  width: min(28vw, 290px);
+  margin: 0;
+  font-size: 16px;
+}
+#emptyCatalog {
+  text-align: center;
+  padding: 42px 0;
+}
+.cover {
+  position: relative;
+}
+.cover button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.cover button:hover:enabled,
+.cover button:active:enabled {
+  transform: none;
+  filter: none;
+}
+.cover:has(button:focus-visible),
+.cover:hover {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.cover .poster {
+  width: 120px;
+}
+.coverText .spread small {
+  font-variant-numeric: tabular-nums;
+}
+.cover .art b {
+  padding: 4px 10px;
+}
+.center .backLink {
+  background: none;
+  padding: 0 4px;
+  min-height: 44px;
+  color: var(--muted);
+  border: 0;
+  margin-bottom: 12px;
+}
+.setupTitle {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.badgeArt {
+  background: var(--accent);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  width: 68px;
+  aspect-ratio: 1;
+  flex: none;
+  border-radius: 18px;
+}
+.badgeArt svg {
+  width: 80%;
+  margin: 0;
+}
+.setupTitle h1 {
+  font-size: clamp(1.65rem, 4vw, 2.25rem);
+  margin: 0;
+}
+.setupTitle .kicker {
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.setupText {
+  line-height: 1.4;
+}
+#setup {
+  display: grid;
+  gap: 16px;
+}
+#setup :is(label, details, p) {
+  margin: 0;
+}
+#setup p {
+  font-size: 0.91rem;
+  line-height: 1.4;
+}
+#setup .teamSettings {
+  border-block: 1px solid var(--line);
+}
+.teamSettings[open] {
+  padding-bottom: 12px;
+}
+#setup summary {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+#setup > small {
+  text-align: center;
+}
+#entry > small {
+  display: block;
+  margin: 0 0 14px;
+}
+#entry #code {
+  font-size: 1.17rem;
+  letter-spacing: 0.035em;
+}
+#entry #code::placeholder {
+  font-size: 0.95rem;
+}
+#app .formError {
+  color: #ffc2af;
+  padding: 8px 12px;
+  background: #422c2a;
+  border-left: 3px solid #ff9b83;
+  border-radius: 8px;
+  margin: 4px 0 8px;
+}
+#join .grid button {
+  min-height: 62px;
+}
+@media (max-width: 740px) {
+  #siteHeader {
+    gap: 8px;
+    padding-block: 10px;
+  }
+  #siteHeader:not(.inRoom) #brand {
+    font-size: clamp(0.86rem, 4vw, 1.05rem);
+  }
+  main:not([data-view]) {
+    padding-top: 15px;
+  }
+  .welcome {
+    gap: 14px;
+  }
+  .welcome p {
+    font-size: 0.93rem;
+    line-height: 1.4;
+  }
+  .homeActions {
+    width: 100%;
+  }
+  .catalogHead {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 7px;
+  }
+  .catalogHead h2 {
+    font-size: 1.04rem;
+  }
+  .catalogHead label span {
+    font-size: 0.8rem;
+  }
+  .catalogHead select {
+    min-height: 44px;
+    max-width: 82px;
+  }
+  #gameSearch {
+    width: 100%;
+    min-height: 44px;
+    padding-inline: 10px;
+  }
+  .cover {
+    grid-template-columns: minmax(62px, 21%) minmax(0, 1fr);
+  }
+  .cover .poster {
+    width: 95%;
+    margin-top: 33px;
+  }
+  .cover .art b {
+    padding: 6px 2px;
+    font-size: 0.72rem;
+  }
+  .coverText {
+    padding: 12px;
+  }
+  .coverText h2 {
+    margin: 4px 0 5px;
+  }
+  .coverText > small {
+    margin: 0;
+    font-size: 0.72rem;
+  }
+  .coverText .spread {
+    padding-top: 4px;
+  }
+  .coverText .primary {
+    min-height: 44px;
+  }
+  .setupTitle {
+    gap: 12px;
+  }
+  .badgeArt {
+    width: 56px;
+    border-radius: 14px;
+  }
+  .center .backLink {
+    margin-bottom: 6px;
+  }
+  .center .panel {
+    padding: 16px;
+  }
+  #setup {
+    gap: 13px;
+  }
+  #setup .teamSettings .row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  #setup .teamSettings input {
+    padding-inline: 9px;
+  }
+}
+
+/* The game and the person playing it stay in one header. */
+#siteHeader.inRoom {
+  max-width: 930px;
+  position: relative;
+  z-index: 8;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 10px;
+  padding: 8px 0;
+  border: 0;
+}
+.inRoom #brand {
+  flex: none;
+  min-width: 44px;
+  justify-content: center;
+}
+.inRoom #brand span {
+  display: none;
+}
+#identity {
+  flex: 1;
+  line-height: 1.3;
+}
+#identity > b {
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
+}
+#identity > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  align-items: baseline;
+}
+#identity small,
+#identity span {
+  font-size: 0.83rem;
+  font-variant-numeric: tabular-nums;
+}
+#identity small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#identity span {
+  white-space: nowrap;
+}
+#roomTools {
+  margin: 0;
+}
+#roomTools > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 0.88rem;
+  list-style: none;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  min-height: 44px;
+}
+#roomTools > summary::-webkit-details-marker {
+  display: none;
+}
+#roomTools > summary span {
+  font-size: 1.2rem;
+  line-height: 1;
+  margin-top: -6px;
+}
+#roomTools[open] > summary {
+  border-color: var(--a);
+}
+#roomTools[open] > summary span {
+  transform: rotate(180deg);
+  margin-top: 6px;
+}
+.roomSheet {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: min(100%, 470px);
+  max-height: min(72dvh, 650px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  box-shadow: 0 16px 52px #03101bc9;
+}
+.roomSheet h2,
+.roomSheet h3 {
+  font-size: 1.1rem;
+  margin: 0;
+}
+.roomSheet .line {
+  gap: 6px;
+  padding: 8px 0;
+}
+.roomSheet .line > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.roomSheet button {
+  padding-inline: 10px;
+  font-size: 0.86rem;
+  min-height: 44px;
+}
+.roomSheet > .danger {
+  margin-top: 12px;
+}
+.roomSheet p {
+  font-size: 0.91rem;
+  margin: 6px 0 10px;
+}
+.roomSheet #boardTools {
+  border-block: 1px solid var(--edge);
+}
+.roomSheet #boardTools summary {
+  color: var(--muted);
+}
+#siteHeader.inRoom #help {
+  flex: none;
+  min-height: 44px;
+}
+@media (max-width: 640px) {
+  #siteHeader.inRoom {
+    gap: 6px;
+    padding: 6px 0;
+  }
+  #siteHeader.inRoom #help {
+    min-width: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  #siteHeader.inRoom #help span:last-child {
+    display: none;
+  }
+  #siteHeader.inRoom #brand {
+    min-width: 40px;
+  }
+  #siteHeader.inRoom #brand img {
+    width: 28px;
+    height: 28px;
+  }
+  #identity > b {
+    font-size: 0.95rem;
+  }
+  #identity small,
+  #identity span {
+    font-size: 0.75rem;
+  }
+  #identity > div {
+    gap: 0 6px;
+  }
+  #roomTools > summary {
+    padding: 6px 8px;
+    font-size: 0.8rem;
+    gap: 5px;
+  }
+}
+
+/* Play: stage and time, one current action, then the material it needs. */
+main[data-view='player'] {
+  max-width: 930px;
+  padding-top: 0;
+  padding-bottom: calc(22px + env(safe-area-inset-bottom));
+}
+main[data-view='player'][data-phase='lobby'] {
+  max-width: var(--reading);
+}
+body:has(
+    main[data-view='player']:not([data-phase='result']):not(
+        [data-game='witness']
+      ):not([data-game='exchange'])
+  )
+  #siteHeader {
+  max-width: var(--reading);
+}
+.turnBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  margin-bottom: 14px;
+  border-block: 1px solid var(--line);
+  background: var(--ground);
+  min-height: 46px;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+.turnBar:has(.playerClock) {
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  box-shadow: 0 6px 12px #09152133;
+}
+.turnBar .stepLabel {
+  overflow-wrap: anywhere;
+}
+.turnBar .stepLabel .sentFlag {
+  color: var(--a);
+  font-weight: 800;
+}
+.stepLabel {
+  color: var(--muted);
+  line-height: 1.25;
+  margin-right: auto;
+  font-weight: 650;
+}
+.stepLabel span {
+  color: var(--game);
+  margin-right: 6px;
+  white-space: nowrap;
+}
+.turnBar button {
+  padding: 6px 10px;
+  font-size: 0.82rem;
+  flex: none;
+  min-height: 44px;
+  border-radius: 10px;
+}
+.turnBar .playerClock {
+  line-height: 1.15;
+  margin-right: 4px;
+}
+.turnBar .playerClock .clock {
+  font-size: 1.42rem;
+}
+.turnBar .playerClock small {
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+.turnBar .suggested :is(.clock, small:not(:empty)) {
+  color: var(--muted);
+}
+.turnBar .suggested .clock {
+  font-size: 1.12rem;
+}
+.turnBar .clock.overtime {
+  font: 600 0.85rem/1.2 system-ui;
+  letter-spacing: 0;
+}
+.stageGuide {
+  margin: 16px 0;
+  line-height: 1.4;
+}
+.stageGuide h1 {
+  font-size: clamp(1.45rem, 3.2vw, 1.95rem);
+  margin: 0 0 6px;
+  letter-spacing: -0.026em;
+}
+.stageGuide p,
+.stageGuide.simple {
+  font-size: 1rem;
+  max-width: 64ch;
+  margin: 0;
+  color: #ccdaea;
+}
+.stageGuide.simple {
+  margin: 10px 0 14px;
+}
+.stageGuide a {
+  display: inline-block;
+  font-weight: 700;
+  color: var(--a);
+  text-underline-offset: 3px;
+}
+.stageGuide.done h1 {
+  color: var(--a);
+  font-size: 1.18rem;
+}
+main[data-view='player'] .stageBody h2 {
+  font-size: clamp(1.12rem, 2.5vw, 1.4rem);
+  line-height: 1.25;
+}
+main[data-view='player'] .stageBody h3 {
+  line-height: 1.3;
+}
+main[data-view='player'] .paper {
+  border-radius: 10px;
+  box-shadow: none;
+}
+main[data-view='player'] :is(.panel, .paper, .marketBox) {
+  overflow-wrap: anywhere;
+}
+main[data-view='player'] .accepted {
+  font-size: 0.96rem;
+  line-height: 1.38;
+  margin: 8px 0;
+}
+main[data-view='player'] .stageBody .panel > .accepted:only-child {
+  margin: 0;
+}
+main[data-view='player'] :is(.panel, fieldset):has(.picks) {
+  min-width: 0;
+}
+.stageBody[inert] {
+  pointer-events: none;
+}
+main[data-view='player'] .notice {
+  margin: 10px 0;
+}
+main[data-view='player'] .stageBody summary {
+  color: #b7d9f5;
+}
+main[data-view='player'] .stageBody :is(.paper, .team) summary {
+  color: inherit;
+}
+.stageBody summary:focus-visible {
+  outline-offset: 0;
+}
+@media (max-width: 540px) {
+  .turnBar {
+    gap: 6px;
+    margin-bottom: 10px;
+    padding: 3px 0;
+  }
+  .turnBar .stepLabel {
+    font-size: 0.8rem;
+  }
+  .turnBar .stepLabel span {
+    display: block;
+  }
+  .turnBar button {
+    padding-inline: 8px;
+    font-size: 0.8rem;
+    min-width: 44px;
+  }
+  .turnBar .playerClock {
+    margin-right: 0;
+  }
+  .turnBar .playerClock small {
+    font-size: 0.7rem;
+  }
+  .turnBar .playerClock .clock {
+    font-size: 1.25rem;
+  }
+  .turnBar .suggested .clock {
+    font-size: 1.05rem;
+  }
+  .turnBar .clock.overtime {
+    font-size: 0.8rem;
+  }
+  .stageGuide {
+    margin: 12px 0;
+  }
+  .stageGuide p,
+  .stageGuide.simple {
+    font-size: 0.94rem;
+  }
+}
+@media (max-width: 350px) {
+  .turnBar:has([data-cmd='control:resume']) {
+    flex-wrap: wrap;
+  }
+  .turnBar .stepLabel {
+    font-size: 0.76rem;
+  }
+  .turnBar:has([data-cmd='control:extend']) button {
+    padding-inline: 6px;
+  }
+  .turnBar .playerClock small {
+    max-width: 74px;
+    white-space: normal;
+  }
+  .catalogHead label span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+@media (max-height: 470px) {
+  .turnBar:has(.playerClock) {
+    position: static;
+  }
+}
+
+/* Lobbies, shared decisions and the next step. */
+main[data-phase='lobby'] .lobbyHeading {
+  margin: 12px 0 6px;
+}
+main[data-phase='lobby'] .lobbyHeading h1 {
+  font-size: 1.58rem;
+  margin: 0;
+}
+.rosterTitle {
+  margin: 12px 0 8px;
+}
+main[data-view='player'] .rosterTitle h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.inviteCard .code {
+  letter-spacing: 0.065em;
+  font-size: clamp(1.5rem, 6vw, 2rem);
+  line-height: 1.1;
+}
+.inviteActions button {
+  min-height: 44px;
+}
+.inviteCard .inviteActions button:first-child {
+  flex: 1;
+}
+.roster .line {
+  padding: 8px 0;
+}
+.roster .line:first-child {
+  border: 0;
+  padding-top: 0;
+}
+.roster b small {
+  font-weight: 500;
+}
+.readyMark {
+  color: var(--a);
+}
+#profile {
+  margin: 0;
+}
+#profile summary {
+  font-size: 0.9rem;
+}
+.teamRoster {
+  gap: 10px;
+  grid-template-columns: 1fr 1fr;
+}
+.teamRoster .person {
+  padding: 7px;
+  min-height: 44px;
+  font-size: 0.92rem;
+  margin: 6px 0;
+}
+.teamRoster .person:last-child {
+  margin-bottom: 0;
+}
+.teamRoster .person small {
+  font-size: 0.76rem;
+}
+.shuffleLine {
+  gap: 6px;
+}
+.shuffleLine small {
+  flex: 1;
+}
+.shuffleLine button {
+  font-size: 0.85rem;
+  min-height: 44px;
+}
+.consensus,
+.trapReady,
+.roundProceed {
+  border: 0;
+  border-radius: 0;
+  background: var(--ground);
+  border-top: 1px solid var(--line);
+  padding: 10px 0 max(10px, env(safe-area-inset-bottom));
+  margin: 12px 0 0;
+  scroll-margin-top: 86px;
+}
+.consensus small,
+.trapReady small {
+  display: block;
+  line-height: 1.32;
+  margin: 0 0 8px;
+  font-size: 0.86rem;
+}
+.consensus small b {
+  white-space: nowrap;
+}
+.consensus.optional,
+.panel .trapReady {
+  background: transparent;
+}
+.consensus.optional button {
+  font-weight: 600;
+}
+.consensus button:disabled,
+.trapReady button:disabled {
+  background: #283f54;
+  color: var(--muted);
+  border-color: var(--edge);
+  box-shadow: none;
+}
+@media (min-height: 570px) {
+  main[data-view='player'] > .consensus:not(.optional, .afterAdvice),
+  main[data-view='player'] .stageBody > .roundProceed,
+  main[data-view='player'][data-phase='lobby'] :is(.consensus, .trapReady) {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    box-shadow: 0 -8px 14px #09152122;
+  }
+}
+@media (min-width: 640px) {
+  .consensus:not(.optional),
+  main[data-phase='lobby'] .trapReady {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+  }
+  .consensus:not(.optional) small,
+  main[data-phase='lobby'] .trapReady small {
+    margin: 0;
+  }
+  .consensus:not(.optional) button,
+  main[data-phase='lobby'] .trapReady button {
+    width: auto;
+    min-width: 210px;
+  }
+}
+
+/* Keep reading and acting together: quieter counts, marked choices, and
+   a single route to the next unfinished part of a long ballot. */
+.liveCount {
+  display: block;
+  margin: 6px 0 10px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.liveCount:last-child {
+  margin-top: 12px;
+}
+.pairActions {
+  display: flex;
+  gap: 10px;
+}
+.pairActions button {
+  flex: auto;
+}
+.roundProceed {
+  display: flex;
+  justify-content: flex-end;
+}
+.roundProceed button {
+  width: 100%;
+}
+.roundDelta {
+  color: var(--a);
+  font-size: 1.05rem;
+  white-space: nowrap;
+}
+.resultBar {
+  border-left: 3px solid var(--game, var(--gold));
+}
+.resultBar b {
+  color: var(--text);
+}
+.resultBar small {
+  font-size: 0.9rem;
+}
+#ranking summary {
+  font-weight: 650;
+}
+.resultGrid aside {
+  min-width: 0;
+}
+main[data-view='player'] .ruling > summary {
+  color: var(--muted);
+  font-size: 0.89rem;
+}
+.stageBody .panel > details:last-child {
+  margin-bottom: 0;
+}
+.stageBody .panel > details:only-child {
+  margin-block: 0;
+}
+.stageBody .panel > details:only-child > summary {
+  padding-block: 5px;
+}
+main[data-view='player'] .picks {
+  margin: 12px 0;
+}
+main[data-view='player'] .picks label {
+  margin: 7px 0;
+}
+main[data-view='player'] .picks legend {
+  color: var(--text);
+  font-size: 0.94rem;
+}
+main[data-view='player'] .picks label:has(input:checked) {
+  border-color: var(--gold);
+  background: #403629;
+}
+main[data-view='player'] label:has(input[type='radio']:focus-visible) {
+  outline: 2px solid var(--a);
+  outline-offset: 2px;
+}
+main[data-view='player'] :is(.stars, .pairMarks) label {
+  margin-bottom: 0;
+}
+main[data-view='player'] .formEnd {
+  padding-top: 8px;
+}
+main[data-view='player'] .formEnd.incomplete button.primary,
+main[data-view='player'] .formEnd button.primary:disabled {
+  background: #29435a;
+  border-color: #577086;
+  box-shadow: none;
+  color: #deedf6;
+}
+main[data-view='player'] .formEnd .complete {
+  font-weight: 700;
+}
+.formEnd.findMissing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+main[data-view='player'] .findMissing .formProgress {
+  margin: 0;
+  line-height: 1.25;
+}
+main[data-view='player'] .findMissing button.primary {
+  width: auto;
+  font-size: 0.85rem;
+  min-height: 44px;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+main[data-view='player'] .formEnd.incomplete:not(.findMissing) {
+  position: static;
+  box-shadow: none;
+}
+.formEnd .formProgress:not(:empty) {
+  font-variant-numeric: tabular-nums;
+}
+main[data-view='player'] .fieldIssue {
+  outline: 2px solid #ffad81;
+  outline-offset: 4px;
+}
+@media (min-height: 570px) {
+  main[data-view='player']
+    :is([data-action='pairRatings'], [data-action='wordVote'])
+    .formEnd {
+    position: sticky;
+    bottom: 0;
+    box-shadow: 0 -7px 10px #0d1b2a44;
+  }
+}
+@media (max-height: 569px) {
+  main[data-view='player'] form .formEnd,
+  main[data-view='player'] #ballot .formEnd,
+  main[data-view='player'] .commitOrder {
+    position: static;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes arrive {
+    from {
+      opacity: 0.65;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .arrive .stageGuide h1,
+  .arrive .resultBar {
+    animation: arrive 0.17s ease-out;
+  }
+}
+
+/* Case files and team turns */
+.caseSummary,
+.lotBalances {
+  display: flex;
+  align-items: baseline;
+  gap: 5px 14px;
+  flex-wrap: wrap;
+}
+.caseSummary {
+  font-size: 0.88rem;
+  margin-bottom: 12px;
+  color: var(--muted);
+}
+.caseSummary > span {
+  margin-right: auto;
+  color: var(--muted);
+}
+.caseSummary > div {
+  display: flex;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+}
+@media (max-width: 540px) {
+  .caseSummary {
+    gap: 2px 12px;
+  }
+  .caseSummary > div {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+.caseSummary b,
+.lotBalances > div {
+  border-top: 0;
+}
+.caseSummary b {
+  color: var(--team);
+}
+.caseSummary b::before,
+.lotBalances b::before {
+  content: '● ';
+  font-size: 0.76em;
+}
+#clues {
+  display: grid;
+  gap: 9px;
+  margin-block: 10px;
+}
+#clues .paper {
+  margin: 0;
+}
+.talkTeams {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.talkTeams .talkcard {
+  padding: 12px;
+  border-radius: 10px;
+  align-content: start;
+}
+.talkTeams .talkcard:not(.active) .clock {
+  color: var(--muted);
+}
+main[data-view='player'] #ballot nav {
+  gap: 8px;
+}
+main[data-view='player'] #ballot nav a {
+  font-size: 0.87rem;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+}
+#ballot section {
+  scroll-margin-top: 80px;
+}
+main[data-view='player'] #ballot label {
+  display: grid;
+  grid-template-columns: 7em minmax(0, 1fr);
+  gap: 5px;
+  align-items: center;
+  font-size: 0.92rem;
+}
+#ballot .formEnd:has(button:disabled) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+#ballot .formEnd:has(button:disabled) small {
+  margin: 0;
+}
+#ballot .formEnd button:disabled {
+  font-size: 0.85rem;
+  width: auto;
+  padding-inline: 10px;
+  flex: none;
+}
+@media (max-width: 420px) {
+  main[data-view='player'] #ballot label {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+#ballot select {
+  margin: 0;
+  padding-inline: 9px;
+  text-overflow: ellipsis;
+}
+#ballot select:valid[required] {
+  border-color: var(--a);
+}
+.storyEnds {
+  line-height: 1.32;
+}
+.storyEnds > span {
+  display: block;
+  line-height: 1.1;
+  color: var(--team);
+}
+.stageBody .letterRow {
+  margin: 10px 0;
+}
+.stageBody .letterRow .chainCard {
+  min-height: 58px;
+}
+.stageBody .letterRow .chainCard[aria-pressed='true'] {
+  border-color: var(--gold);
+}
+.stageBody .letterRow button:disabled {
+  opacity: 0.5;
+}
+@media (min-width: 700px) {
+  #clues {
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  }
+}
+
+/* Spotlight the live pair / speaker, not the whole queue. */
+.stageBody .twinFocus {
+  margin: 0 0 10px;
+}
+.stageBody .twinFocus .twinText {
+  margin-top: 0;
+}
+.stageBody .twinRow {
+  padding: 12px;
+}
+.stageBody .duelNames {
+  font-size: 0.93rem;
+}
+.stageBody .speakers h3 {
+  font-size: 0.9rem;
+}
+.stageBody .speakers .panel {
+  margin-bottom: 0;
+}
+main[data-view='player'] .callPanel {
+  padding-block: 10px;
+}
+.lineUser {
+  margin: 0;
+}
+.lineUser strong {
+  color: inherit;
+}
+.phoneSecret small {
+  font-weight: 750;
+}
+.stageBody .trapSecret {
+  padding: 10px;
+  margin-bottom: 12px;
+}
+.trapEntry.line {
+  padding: 10px 0;
+}
+.stageBody .trapEntry button {
+  padding-inline: 10px;
+}
+.stageBody .trapEntry.hit {
+  padding-left: 8px;
+}
+.stageBody .trapPair {
+  margin-bottom: 10px;
+}
+.stageBody .trapPair > div {
+  padding: 8px 12px;
+}
+.stageBody .trapPair strong {
+  font-size: 1.03rem;
+}
+.stageBody .trapReady {
+  margin-top: 8px;
+}
+.stageBody > .trapReady {
+  background: var(--ground);
+}
+.minerContext {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.minerContext b {
+  font-size: 1.25rem;
+  color: var(--game);
+}
+.compareWords {
+  padding: 8px 0;
+  background: var(--card);
+  margin-bottom: 8px;
+}
+.compareWords small,
+.compareWords small b {
+  font-size: 1.05rem;
+  color: var(--game);
+}
+.compareWords div {
+  margin-top: 4px;
+}
+@media (min-height: 650px) {
+  .compareWords {
+    position: sticky;
+    top: 60px;
+    z-index: 1;
+    box-shadow: 0 5px 10px #0d1b2a33;
+  }
+  [data-action='wordVote'] input {
+    scroll-margin-top: 170px;
+  }
+}
+main[data-phase='wordVote'] .bidDecision legend {
+  color: var(--text);
+  font-size: 1.03rem;
+  line-height: 1.3;
+}
+main[data-view='player'] .bidOptions span {
+  font-variant-numeric: tabular-nums;
+}
+.pairMarks label {
+  position: relative;
+  cursor: pointer;
+}
+main[data-view='player'] .pairMarks input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.pairMarks span {
+  font-size: 0.87rem;
+  line-height: 1.2;
+}
+.pairMarks label:has(input:checked) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 370px) {
+  .pairMarks label {
+    padding: 4px 2px;
+  }
+  .pairMarks span {
+    font-size: 0.8rem;
+  }
+  .talkTeams .talkcard {
+    padding: 10px 6px;
+    font-size: 0.91rem;
+  }
+  .talkTeams .clock {
+    font-size: 1.52rem;
+  }
+  .talkTeams small {
+    font-size: 0.78rem;
+  }
+}
+@media (min-height: 650px) {
+  main[data-view='player']:is(
+      [data-phase='inspectTraps'],
+      [data-game='wordtrap'][data-phase='result']
+    )
+    .stageBody
+    > .trapReady {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+  }
+}
+
+/* Chat: put the conversation and the composer in the same viewport. */
+main[data-view='player'][data-phase='chatting'] .chatLog {
+  height: clamp(155px, calc(100dvh - 535px), 48dvh);
+  scroll-padding-block: 8px;
+}
+main[data-view='player'][data-phase='chatting'] .chatLog:empty {
+  height: auto;
+}
+main[data-view='player'] .chatTop h2 {
+  font-size: 1.1rem;
+  margin-bottom: 0;
+}
+main[data-view='player'] .chatSeed {
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  line-height: 1.4;
+  margin: 5px 0 10px;
+}
+main[data-view='player'] .chatIdentity {
+  margin: 0 0 8px;
+  line-height: 1.4;
+}
+.stageBody .chatMeters {
+  gap: 10px;
+}
+.stageBody .roleGuess:has(input:checked) {
+  border-color: var(--a);
+}
+.stageBody #historyChat {
+  margin: 0;
+}
+main[data-view='player'] .say {
+  padding: 6px 0;
+  gap: 6px;
+}
+.stageBody .twinBallot .twinText {
+  font-size: 1rem;
+  margin: 3px 0;
+}
+
+/* Trading surfaces */
+.auctionPlayer {
+  padding: 0 0 4px;
+}
+main[data-view='player'] .auctionPlayer h2 {
+  margin: 4px 0;
+}
+.lotBalances {
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 10px;
+}
+.lotBalances > div {
+  background: var(--card);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 0.94rem;
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+.lotBalances b {
+  margin-right: 6px;
+}
+.lotBalances span {
+  white-space: nowrap;
+}
+.lotBalances small {
+  display: block;
+}
+.stageBody .auctionPlayer .quickLinks {
+  justify-content: flex-start;
+  gap: 14px;
+  margin: 0;
+}
+.stageBody #solve {
+  scroll-margin-top: 94px;
+}
+#solve .consensus {
+  margin: 4px 0 0;
+  padding-bottom: 0;
+}
+main[data-view='player'][data-game='exchange'] {
+  max-width: 850px;
+}
+.exchangePlayer .marketTabs button {
+  min-height: 44px;
+}
+.exchangePlayer .walletStrip {
+  margin: 6px 0;
+}
+.exchangePlayer .adviceGoal {
+  font-size: 0.96rem;
+  margin: 6px 0;
+}
+.exchangePlayer .marketTabs {
+  margin: 8px 0 6px;
+}
+.exchangePlayer .talkLinks {
+  margin-bottom: 6px;
+}
+.exchangePlayer .talkLinks a {
+  min-height: 44px;
+}
+.exchangePlayer .signal summary {
+  min-height: 44px;
+}
+.exchangePlayer .stepper input {
+  font-size: 1rem;
+}
+.exchangePlayer .orderLine > div:first-child {
+  flex: 1 1 240px;
+}
+.exchangePlayer .commitOrder {
+  padding-top: 8px;
+}
+.exchangePlayer .commitOrder .primary.passOrder {
+  color: var(--text);
+  background: var(--card);
+  border-color: var(--edge);
+  box-shadow: none;
+}
+@media (min-width: 800px) {
+  .negotiations {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  .exchangePlayer .talkLinks {
+    display: none;
+  }
+}

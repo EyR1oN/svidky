@@ -31,6 +31,20 @@ async function run(browser) {
   const host = await open(1280);
   await host.getByText('6 000 раундів', { exact: false }).waitFor();
   await shot(host, 'home');
+  const search = host.getByRole('searchbox', {
+    name: 'Пошук за назвою або темою',
+  });
+  await search.fill('АУКЦІОН');
+  assert.equal(await host.locator('.cover:visible').count(), 2);
+  await host.selectOption('#partySize', '3');
+  assert.equal(await host.locator('.cover:visible').count(), 1);
+  await host.locator('.cover:visible button').press('Enter');
+  await host.locator('[data-cmd=home]').press('Enter');
+  assert.equal(await search.inputValue(), 'АУКЦІОН');
+  assert.equal(await host.inputValue('#partySize'), '3');
+  await search.fill('Свідки');
+  await click(host, 'resetFilters');
+  assert.equal(await host.locator('.cover:visible').count(), 14);
   await click(host, 'setup');
   await host.fill('[name=creator]', 'Свідок 0');
   await host.selectOption('[name=level]', 'X');
@@ -56,7 +70,13 @@ async function run(browser) {
         ),
       );
       await click(p, 'entry');
-      await p.fill('#code', code.toLowerCase());
+      await p.fill('#code', 'XX');
+      await p.click('#entry button');
+      await p.locator('#entry [role=alert]').waitFor();
+      await p.fill(
+        '#code',
+        code.slice(0, 3).toLowerCase() + ' ' + code.slice(3).toLowerCase(),
+      );
       await p.click('#entry button');
     }
     await p.fill('#nick', 'Свідок ' + i);
@@ -97,6 +117,21 @@ async function run(browser) {
   }
   assert.equal(new Set(texts.map((t) => t.split('\n').at(-1))).size, 12);
   await shot(pages[1], 'study');
+  const help = pages[1].getByRole('button', { name: 'Як грати' });
+  await help.press('Enter');
+  await pages[1].waitForSelector('#guide[open] .roundPath [aria-current=step]');
+  assert.match(await pages[1].innerText('#guide .helpNow'), /Запам’ятай/);
+  await pages[1].keyboard.press('Escape');
+  assert.ok(await help.evaluate((el) => document.activeElement === el));
+  const menu = host.locator('#roomTools > summary');
+  await menu.press('Enter');
+  await host.keyboard.press('Tab');
+  await host.keyboard.press('Escape');
+  assert.ok(
+    await menu.evaluate(
+      (el) => !el.parentElement.open && document.activeElement === el,
+    ),
+  );
   await click(host, 'control:pause');
   await pages[1].waitForSelector('.paper', { state: 'detached' });
   await click(host, 'control:resume');

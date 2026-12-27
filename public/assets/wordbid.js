@@ -37,7 +37,7 @@ function auction({ g, mine, form, nick }) {
   return form(
     'wordBid',
     `<fieldset class="bidOptions"><legend>${title}</legend>${options}</fieldset>
-    <small>Під ставкою — бали за успіх і штраф за провал. Треба, щоб відгадало більше половини. Рівно половина — 0.</small>`,
+    <small>Більшість вгадала: плюс. Меншість: мінус. Половина: 0.</small>`,
     'Підтвердити хід',
   );
 }
@@ -169,9 +169,10 @@ export const wordbid = {
       )
       .join('');
     return panel(
-      header +
-        hint +
-        `<div class="spread"><h2>Перевірка</h2>${progress}</div><small>Вирішує більшість. Нічия — не зараховано.</small>` +
+      (g.board
+        ? header + hint
+        : `<div class="compareWords"><small>Слово: <b>${esc(g.word)}</b></small><div>Підказка: ${esc(g.hint)}</div></div>`) +
+        `<div class="spread">${g.board ? '<h2>Перевірка</h2>' : ''}${progress}</div><small>Вирішує більшість. Нічия — не зараховано.</small>` +
         (g.board
           ? items
           : g.sent

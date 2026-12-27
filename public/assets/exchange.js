@@ -32,7 +32,7 @@ export function configureExchange() {
   rounds.disabled = variant.value === 'blitz';
   if (rounds.disabled) rounds.value = '5';
   rounds.closest('label').hidden = rounds.disabled;
-  document.querySelector('.center>.kicker').textContent =
+  document.querySelector('.setupTitle .kicker').textContent =
     `${solo ? '3' : '4'}–20 гравців`;
 }
 export function marketPane(key) {
@@ -348,7 +348,7 @@ function tips({ g, esc, button }) {
 function ticket({ g, esc }) {
   if (g.order)
     return `<section class="marketBox"><h3 class="accepted" role="status">✓ Заявку прийнято</h3>${incomingCard(g, esc)}${g.order.some(Boolean) ? g.order.map((q, i) => (q ? `<p>${esc(g.assets[i].name)} · ${q > 0 ? 'купити' : 'продати'} ${Math.abs(q)}</p>` : '')).join('') : 'Цей раунд — пас.'}<small>Угоди відбудуться після закриття торгів.</small></section>`;
-  return `<form class="marketBox" data-action="order">${incomingCard(g, esc)}<h3>Твоя заявка · ${money(g.limits.cash)}</h3><small>− продати · + купити. ${g.variant === 'teams' ? 'Це твоя частка фонду. ' : ''}Усі нулі — пас.</small>
+  return `<form class="marketBox" data-action="order">${incomingCard(g, esc)}<h3>${g.variant === 'teams' ? 'Твоя частка фонду' : 'Доступно'} · ${money(g.limits.cash)}</h3>
   <details id="feeInfo"><summary>Резерв і ціни</summary>Резервуємо максимальну ціну з комісією ${g.fee}%. Гроші за продаж можна витратити в наступному раунді.</details>
   ${g.assets
     .map((x, i) => ({ x, i }))
@@ -440,6 +440,7 @@ export function updateOrders(g, changed) {
         : `Резерв: ${money(spent)} · вільно ${money(left)}`;
   output.className = mismatch || invalid || left < 0 ? 'fall' : '';
   submit.disabled = mismatch || left < 0 || !!invalid;
+  submit.classList.toggle('passOrder', !buys && !sells);
   submit.textContent =
     buys || sells
       ? `Подати заявку · ${[buys ? `+${buys}` : '', sells ? `−${sells}` : ''].filter(Boolean).join(' / ')}`
@@ -496,8 +497,8 @@ function screen(ctx) {
     : next(
         brief ? 'Відкрити торги' : trade ? 'Закрити торги' : 'Наступний раунд',
       );
-  const top = `<div class="marketTop"><div><span class="kicker">Раунд ${g.round} / ${g.rounds}</span><h2>${heading}</h2><small>${esc(g.format)} · ${esc(g.rule)}</small></div>${timer}${action}</div>
-  ${trade ? `<p role="status">Заявок: <span data-live-count="orders">${g.submittedCount}</span> / ${g.people.length} · онлайн ${g.online}. ${host ? 'Решта пропустять торги після закриття.' : ''}</p>` : ''}
+  const top = `${host || closed ? `<div class="marketTop"><div>${host ? `<span class="kicker">Раунд ${g.round} / ${g.rounds}</span>` : ''}<h2>${heading}</h2><small>${esc(g.format)} · ${esc(g.rule)}</small></div>${timer}${action}</div>` : ''}
+  ${trade ? `<small role="status">Заявок: <span data-live-count="orders">${g.submittedCount}</span> / ${g.people.length} · онлайн ${g.online}. ${host ? 'Решта пропустять торги після закриття.' : ''}</small>` : ''}
   ${closed ? `<div class="newsFlash"><b>${esc(g.assets[report].name)} ${delta(g.changes[report].change)}</b> · ${esc(g.changes[report].headline)}<small>${esc(g.shock[0])} ${delta(g.shock[1])}</small></div>` : ''}
   ${host ? tape(g, esc) : ''}`;
   const market = `<section class="marketBox"><div class="spread"><h3>Котирування</h3><small>${closed ? 'Натисни на актив для деталей' : 'Ціна до торгів'}</small></div>${board(ctx)}</section>`;
@@ -525,21 +526,25 @@ function screen(ctx) {
         (w.role[2] === 'flow' ? briefcase(ctx) : '') +
         `<details id="signals"><summary>Мої документи й ціль</summary>${tips(ctx)}${w.role[2] === 'flow' ? '' : briefcase(ctx)}</details>` +
         ticket(ctx)
-      : `<nav class="talkLinks"><a href="#myTips">Документи · ${known(g).length}</a><a href="#myAdvice">Моя порада</a></nav>` +
+      : `<nav class="talkLinks"><a href="#myTips">Документи · ${known(g).length}</a><a href="#myAdvice">${g.advice?.sent ? 'Моя порада' : 'Дати пораду'} ↓</a></nav>` +
         incomingCard(g, esc) +
-        tips(ctx) +
-        `<div id="myAdvice">${adviceCard(ctx)}</div>`;
+        `<div class="negotiations">${tips(ctx)}<div id="myAdvice">${adviceCard(ctx)}</div></div>`;
   const panes = [
     ['own', closed ? 'Мій звіт' : trade ? 'Заявка' : 'Переговори', own],
     ['market', 'Ринок', tape(g, esc) + market],
     ['rank', 'Рейтинг', rank(ctx)],
   ];
-  if (brief) panes.splice(1, 0, ['role', 'Роль і ціль', briefcase(ctx)]);
+  if (brief)
+    panes.splice(1, 0, [
+      'role',
+      'Роль і ціль',
+      `<small>${esc(g.format)} · ${esc(g.rule)}</small>` + briefcase(ctx),
+    ]);
   if (final) panes.unshift(panes.pop());
   return `<div class="exchange exchangePlayer">${top}${victory}
     <div class="walletStrip"><span>${g.variant === 'teams' ? 'Фонд' : 'Капітал'} <b>${money(w.value)}</b></span><span>Готівка <b>${money(w.cash)}</b></span>${w.debt ? `<span class="fall">Борг ${money(w.debt)}</span>` : ''}</div>
     ${w.reserved ? `<small>Гарантія: ${money(w.reserved)} · вільно ${money(w.cash - w.reserved)}</small>` : ''}
-    ${brief && g.advice ? `<div class="adviceGoal">Ти — ${intention(g.advice.intent)}. Переконай: ${esc(portfolioName(g, g.advice.to))}.</div>` : ''}
+    ${brief && g.advice ? `<div class="adviceGoal">${intention(g.advice.intent)} → ${esc(portfolioName(g, g.advice.to))} · ${g.advice.sent ? '✓ готово' : g.advice.intent === 'honest' ? 'порадь вигідну угоду' : 'порадь невигідну угоду'}</div>` : ''}
     ${!closed && w.stock.some(Boolean) ? `<details id="inventory"><summary>Мої активи · ${w.stock.filter(Boolean).length}</summary>${w.stock.map((q, i) => (q ? `<div class="spread line">${esc(g.assets[i].name)} × ${q}<b>${money(q * g.assets[i].price)}</b></div>` : '')).join('')}</details>` : ''}
     <nav aria-label="Розділи біржі" class="marketTabs">${panes.map(([key, label], i) => `<button type="button" aria-pressed="${i === 0}" data-cmd="marketPane:${key}">${label}${key === 'own' && g.incoming && !g.order ? ' •' : ''}${key === 'market' && !closed && g.posts.length ? ` · ${g.posts.length}` : ''}</button>`).join('')}</nav>
     ${final ? `<details id="finalAdvice"><summary>Поради останнього раунду</summary>${adviceReport(ctx)}</details>` : ''}

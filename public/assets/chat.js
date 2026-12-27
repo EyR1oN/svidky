@@ -120,8 +120,8 @@ export const chat = {
     const history = `<details id="historyChat"><summary>Перечитати чат · ${g.messages.length}</summary>${log}</details>`;
     if (live)
       return panel(
-        `<div class="chatTop"><div><small>${roles ? 'Увійди в роль' : 'Інкогніто'}</small><h2>${esc(g.title)}</h2></div>${timer}</div>
-         <div class="chatSeed"><b>Початок розмови</b>${esc(g.topic)}</div>` +
+        `<div class="chatTop"><div>${host ? `<small>${roles ? 'Увійди в роль' : 'Інкогніто'}</small>` : ''}<h2>${esc(g.title)}</h2></div>${timer}</div>
+         <div class="chatSeed">${esc(g.topic)}</div>` +
           (!host
             ? `<div class="chatIdentity">Ти · ${author(g, g.alias, esc)}<div>${esc(g.persona)}</div></div><div class="chatMeters"><small id="chatProgress">${progress(g)}</small>${reactions(g)}</div>`
             : '') +
@@ -166,14 +166,14 @@ export const chat = {
       .map((p) => [p.number, p.nick]);
     return panel(
       timer +
-        `<h2>${roles ? 'Хто яку роль грав?' : 'Хто є хто?'}</h2><p>Відповіли: <span data-live-count="total">${g.count}</span> / ${players.length}</p>` +
+        `${host ? `<h2>${roles ? 'Хто яку роль грав?' : 'Хто є хто?'}</h2>` : ''}<small class="liveCount">Відповіли: <span data-live-count="total">${g.count}</span> / ${players.length}</small>` +
         reactions(g) +
         history +
         (host
           ? next('Зняти маски')
           : g.sent
             ? waiting
-            : `<p>${roles ? 'Відкривай нік, читай репліки й обирай роль.' : `Ти — ${esc(g.profiles[g.alias])}. Кожне ім’я використай один раз.`} До підтвердження можна змінити 😂.</p>` +
+            : `<small>${roles ? '' : `Ти — ${esc(g.profiles[g.alias])}. `}Реакції можна змінити до підтвердження.</small>` +
               form(
                 'unmask',
                 g.profiles

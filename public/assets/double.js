@@ -38,7 +38,7 @@ function choose({ g, mine, nick, esc, form, panel, button }) {
       'pickPair',
       `<input type="hidden" name="first" value="${g.kept ? '0' : ''}"><input type="hidden" name="second">
     <div class="pairGrid">${g.choices.map((word, i) => button('pairCard:' + i, esc(word), 'pairCard quiet')).join('')}</div>
-    <small>Повторний натиск скасує вибір. ${g.refreshed ? 'Набір уже оновлено.' : 'Можна залишити одне вибране слово й замінити інші.'}</small>
+    <small>Натисни ще раз, щоб зняти вибір.</small>
     ${g.refreshed ? '' : button('refreshPair', 'Оновити всі слова · 1 раз', 'quiet full')}`,
       'Почати пояснення',
     ),
@@ -54,7 +54,7 @@ function guess({ g, mine, nick, esc, button, form, panel, timer }, pair) {
     return panel(
       `${pair}${progress}${
         end ||
-        `<p>Говори в Discord. Не називай слова, їхні частини чи переклади. Не пояснюй їх по черзі.</p>
+        `<p>Не називай слова, їхні частини чи переклади.</p>
     ${button('noMore', 'Більше немає підказок', 'quiet full')}<small>Це лише сигнал. Інші ще зможуть дописати відповідь.</small>`
       }`,
     );
@@ -70,7 +70,7 @@ function guess({ g, mine, nick, esc, button, form, panel, timer }, pair) {
     : form(
         'pairGuess',
         `<label>Твоя версія<input name="text" required maxlength="160" autocomplete="off" placeholder="Наприклад: школа / в’язниця"></label>
-    <small>Будь-який роздільник або просто пробіл. Можна вказати одне поняття. Після підтвердження змінити не можна.</small>`,
+    <small>Можна вказати одне поняття. Роздільник довільний.</small>`,
         'Підтвердити відповідь',
       ) + button('pairPass', 'Не знаю · пропустити', 'quiet full');
   return panel(title + end + answer + progress);
@@ -94,7 +94,7 @@ function review({ g, players, mine, nick, esc, form, panel, button }, pair) {
       const value = judging ? '' : `<strong>+${g.preview[n] ?? 0}</strong>`;
       let controls = '';
       if (text && judging && !g.board && !g.sent) {
-        controls = `<fieldset class="pairMarks"><legend>Скільки понять вгадано?</legend>${[0, 1, 2].map((k) => `<label><input type="radio" name="p${n}" value="${k}" required><span>${k}</span></label>`).join('')}</fieldset>`;
+        controls = `<fieldset class="pairMarks"><legend class="srOnly">Скільки понять вгадано: ${who}?</legend>${['Жодного', 'Одне', 'Обидва'].map((label, k) => `<label><input type="radio" name="p${n}" value="${k}" required><span>${label}</span></label>`).join('')}</fieldset>`;
       }
       if (text && !judging) {
         const counts = g.tally[n];
@@ -124,7 +124,7 @@ function review({ g, players, mine, nick, esc, form, panel, button }, pair) {
     <p>Були окремі підказки лише до одного слова? За підтримки більшості слухачів оповідач отримає 0. Ваші бали збережуться.</p>
     ${button('reportPair', g.reported ? 'Скасувати скаргу' : 'Підтримати скаргу', 'quiet full')}</details>`
       : '';
-  return panel(`${pair}<h2>${confirm ? 'Перевірте бали' : 'Бали за раунд'}</h2>
+  return panel(`${pair}${confirm && !g.board ? '' : '<h2>Бали за раунд</h2>'}
     <div class="spread"><b>${nick(g.narrator)} · оповідач</b><strong>+${g.preview[g.narrator]}</strong></div>
     <small>Вгадали обидва: ${g.full} з ${Object.keys(g.answers).length}</small>
     ${g.reports ? `<p class="notice">За порушення: ${g.reports} · потрібно ${g.required}.${g.denied ? ' Бонус оповідача знято.' : ''}</p>` : ''}

@@ -28,12 +28,11 @@ export const mind = {
     if (g.legacy) return classic.screen(ctx);
     const focus = mine === g.focus;
     const question = `<span class="kicker">${focus ? 'У центрі уваги · ти' : 'У центрі уваги · ' + nick(g.focus)}</span><h2>${esc(g.question)}</h2>`;
-    const progress = `<p>Відповіли: <span data-live-count="total">${g.count}</span> / ${players.length - (g.phase === 'recognize' ? 1 : 0)}</p>`;
+    const progress = `<small class="liveCount">Відповіли: <span data-live-count="total">${g.count}</span> / ${players.length - (g.phase === 'recognize' ? 1 : 0)}</small>`;
     if (g.phase === 'compose')
       return panel(
         question +
           timer +
-          progress +
           (host
             ? '<p>Усі пишуть від першої особи. Не підказуйте вголос.</p>' +
               next('Перемішати відповіді')
@@ -41,9 +40,10 @@ export const mind = {
               ? waiting
               : form(
                   'imitate',
-                  `<label>${focus ? 'Це про тебе. Напиши чесно.' : `Напиши від імені гравця «${nick(g.focus)}».`}<textarea name="text" required maxlength="140" rows="2" autocomplete="off" placeholder="Від першої особи, без підпису"></textarea></label>`,
-                  'Надіслати',
-                )),
+                  `<label>${focus ? 'Це про тебе' : `Від імені «${nick(g.focus)}»`}<textarea name="text" required maxlength="140" rows="2" autocomplete="off" placeholder="Пиши від першої особи…"></textarea></label>`,
+                  'Надіслати відповідь',
+                )) +
+          progress,
       );
     if (g.phase === 'recognize') {
       const list = g.ballot
@@ -58,12 +58,12 @@ export const mind = {
           (host
             ? list + next('Відкрити авторів')
             : focus
-              ? '<p>Не видавай себе. Друзі шукають твою відповідь.</p>' + list
+              ? list
               : g.sent
                 ? waiting
                 : form(
                     'recognize',
-                    `<fieldset class="picks"><legend>Де справжня відповідь?</legend>${g.ballot.map((text, i) => `<label><input type="radio" name="pick" value="${i}" ${i === g.own ? 'disabled' : 'required'}><span>${i + 1}. ${esc(text)}${i === g.own ? ' · твоя' : ''}</span></label>`).join('')}</fieldset>`,
+                    `<fieldset class="picks"><legend class="srOnly">Де справжня відповідь?</legend>${g.ballot.map((text, i) => `<label><input type="radio" name="pick" value="${i}" ${i === g.own ? 'disabled' : 'required'}><span>${i + 1}. ${esc(text)}${i === g.own ? ' · твоя' : ''}</span></label>`).join('')}</fieldset>`,
                     'Це оригінал',
                   )),
       );
