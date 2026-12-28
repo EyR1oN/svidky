@@ -13,6 +13,7 @@ import { wordtrap } from './wordtrap.mjs';
 import { wordbid } from './wordbid.mjs';
 import { double } from './double.mjs';
 import { opinion } from './opinion.mjs';
+import { echo } from './echo.mjs';
 import { mind as oldMind } from './legacy-mind.mjs';
 import { hotline as oldHotline } from './legacy-hotline.mjs';
 const legacy = { mind: oldMind, hotline: oldHotline };
@@ -30,6 +31,7 @@ export const modes = {
   wordbid,
   double,
   opinion,
+  echo,
 };
 export const teamMode = (g) => modes[g.mode]?.teams || g.variant === 'teams';
 function unavailable(g) {
@@ -44,6 +46,7 @@ function unavailable(g) {
   )
     actors = r.speakers;
   if (g.shared) {
+    if (g.phase === 'echoHint') actors = [r.author];
     if (g.phase === 'discuss') actors = [r.order[r.cursor]];
     if (g.phase === 'bonus') actors = [r.odd];
     if (g.phase === 'wordBids') actors = [r.bidder];

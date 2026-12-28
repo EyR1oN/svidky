@@ -15,6 +15,7 @@ const paths = {
   wordbid: ['wordBids', 'wordHint', 'wordGuess', 'wordVote'],
   double: ['doubleChoose', 'doubleGuess', 'doubleJudge', 'doubleConfirm'],
   opinion: ['opinionWrite', 'opinionVote', 'opinionForecast'],
+  echo: ['echoHint', 'echoReply', 'echoVote'],
 };
 
 const labels = {
@@ -59,6 +60,9 @@ const labels = {
   opinionWrite: 'Дилеми',
   opinionVote: 'Вибір',
   opinionForecast: 'Прогноз',
+  echoHint: 'Підказка',
+  echoReply: 'Ілюстрації',
+  echoVote: 'Вибір',
 };
 
 function steps(g) {
@@ -239,6 +243,12 @@ export function task(g, me) {
       return 'Оціни кожну відповідь';
     case 'doubleConfirm':
       return 'Звірте бали разом';
+    case 'echoHint':
+      return n === g.author ? 'Загадай картку' : 'Роздивись свої картки';
+    case 'echoReply':
+      return n === g.author ? 'Друзі підбирають картки' : 'Відповідай карткою';
+    case 'echoVote':
+      return n === g.author ? 'Знайди своє відлуння' : 'Знайди картку автора';
     case 'opinionWrite':
       return 'Придумай дилему';
     case 'opinionVote':

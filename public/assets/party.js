@@ -10,6 +10,7 @@ import { wordtrap, trapReady } from './wordtrap.js';
 import { wordbid } from './wordbid.js';
 import { double } from './double.js';
 import { opinion } from './opinion.js';
+import { echo } from './echo.js';
 export const games = {
   witness: {
     name: 'Свідки',
@@ -53,8 +54,10 @@ export const games = {
   wordbid,
   double,
   opinion,
+  echo,
 };
 export function poster(key) {
+  if (games[key].poster) return games[key].poster;
   return `<svg class="poster" viewBox="0 0 130 130" aria-hidden="true"><circle cx="65" cy="65" r="57" fill="none" stroke="currentColor" opacity=".3" stroke-dasharray="3 6" stroke-width="3"/><g fill="#122337">${games[key].art}</g></svg>`;
 }
 export function gallery() {
@@ -174,7 +177,8 @@ export function partyScreen(g, me, button, esc) {
     <b>${outcome}</b>${personal ? `<small>${game.teams ? 'Ваша команда' : 'Твій рахунок'}: ${personal[1]}</small>` : ''}</div>
     ${personal && earned !== undefined ? `<strong class="roundDelta">${earned < 0 ? '' : '+'}${earned} за раунд</strong>` : ''}${g.adminAdvance ? '' : advance}</section>`;
   const ranking = `<details id="ranking" ${final || standby ? 'open' : ''}><summary>Загальний рахунок · ${board.length}</summary>${rows}</details>`;
-  if (g.mode === 'opinion') return body + scoreBar + ranking;
+  if (g.mode === 'opinion' || g.mode === 'echo')
+    return body + scoreBar + ranking;
   return (
     title +
     scoreBar +

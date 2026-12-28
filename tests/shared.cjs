@@ -138,7 +138,103 @@ async function run(browser, mode) {
     await admin.waitForSelector(
       `main:not([data-turn="${turn}"]) [data-cmd="control:pause"]`,
     );
-    if (mode === 'double') {
+    if (mode === 'echo') {
+      const photo = async (page, label) => {
+        if (process.env.SHOTS)
+          await page.screenshot({
+            path: `${process.env.SHOTS}/echo-${label}.png`,
+            fullPage: true,
+          });
+      };
+      let author;
+      for (const p of ps) {
+        await p.waitForSelector(`main:not([data-turn="${turn}"]) .echoGrid`);
+        if (await p.getByLabel('Твоя підказка').count()) author = p;
+        assert.equal(await p.locator('.echoPicture img').count(), 5);
+      }
+      assert.ok(author);
+      const [a, b, c] = ps.filter((p) => p !== author);
+      assert.equal(await board.locator('.echoPicture').count(), 0);
+      const table = async (p) =>
+        p
+          .locator('.echoPicture img')
+          .evaluateAll((imgs) => imgs.map((img) => img.getAttribute('src')));
+      const hands = await Promise.all([author, a, b, c].map(table));
+      assert.equal(new Set(hands.flat()).size, 20);
+      await author.locator('.echoZoom').first().click();
+      await author.keyboard.press('ArrowRight');
+      await author.locator('#echoViewer img').evaluate((img) => img.decode());
+      await photo(author, 'zoom');
+      await author
+        .getByRole('button', { name: 'Обрати №2', exact: true })
+        .click();
+      await author.getByLabel('Твоя підказка').fill('Я тебе тримаю');
+      await photo(author, 'hint');
+      await author.locator('form[data-action=echoHint] .primary').click();
+      await phase(board, 'echoReply');
+      await author.getByText(/Підказку надіслано/).waitFor();
+      await checkStage([a, b, c], board);
+      assert.equal(await board.locator('.echoPicture').count(), 0);
+      await photo(a, 'reply');
+      for (const p of [a, b, c]) {
+        await p.getByRole('radio').first().check();
+        await p.locator('[data-action=echoReply] .primary').click();
+      }
+      await phase(board, 'echoVote');
+      await checkStage(ps, board);
+      const order = await table(board);
+      assert.deepEqual(
+        new Set(order),
+        new Set([hands[0][1], hands[1][0], hands[2][0], hands[3][0]]),
+      );
+      assert.equal(
+        await board
+          .locator('main button, main form, .own, .echoCaption')
+          .count(),
+        0,
+      );
+      assert.deepEqual(await table(c), order);
+      assert.equal(await a.getByRole('radio').count(), 3);
+      await photo(board, 'board');
+      await photo(author, 'vote');
+      for (const [p, src] of [
+        [author, hands[1][0]],
+        [a, hands[0][1]],
+        [b, hands[3][0]],
+        [c, hands[2][0]],
+      ]) {
+        await p.locator(`.echoPicture:has(img[src="${src}"]) input`).check();
+        await p.locator('[data-action=echoVote] .primary').click();
+        if (p === author) {
+          await p.getByText(/Вибір прийнято/).waitFor();
+          await p.reload();
+          await p.getByText(/Вибір прийнято/).waitFor();
+          assert.equal(
+            await p.locator('.echoTile.chosen img').getAttribute('src'),
+            src,
+          );
+          assert.equal(await board.locator('.chosen,.echoCaption').count(), 0);
+        }
+      }
+      await phase(board, 'result');
+      for (const p of ps) {
+        await phase(p, 'result');
+        assert.equal(await p.locator('.echoMatch b').count(), 2);
+        assert.equal(await p.locator('.echoCaption').count(), 4);
+        assert.equal(
+          await p.innerText('.roundDelta'),
+          p === author || p === a ? '+4 за раунд' : '+3 за раунд',
+        );
+      }
+      await photo(creator, 'result');
+      for (const p of ps) await click(p, 'agree');
+      await phase(board, 'echoHint');
+      await phase(a, 'echoHint');
+      assert.deepEqual((await table(a)).slice(0, 4), hands[1].slice(1));
+      await tools(admin);
+      await click(admin, 'control:skip');
+      await phase(board, 'result');
+    } else if (mode === 'double') {
       const listeners = [];
       let narrator;
       for (const p of ps) {
@@ -389,6 +485,7 @@ async function run(browser, mode) {
           'wordbid',
           'double',
           'opinion',
+          'echo',
         ])
       await run(browser, mode);
   } finally {

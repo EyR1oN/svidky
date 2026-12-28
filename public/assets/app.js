@@ -12,6 +12,7 @@ import { trapReady } from './wordtrap.js';
 import { countHint } from './wordbid.js';
 import { pickCard } from './double.js';
 import { inspire, updateSplit } from './opinion.js';
+import { updateEcho, zoomEcho } from './echo.js';
 import { task, turnBar, pathGuide } from './turn.js';
 import {
   adminMenu,
@@ -40,6 +41,7 @@ const usesCycles = () =>
     'wordbid',
     'double',
     'opinion',
+    'echo',
   ].includes(mode);
 const isTeam = () => game().teams || g?.variant === 'teams';
 const app = $('app');
@@ -338,7 +340,7 @@ function setup() {
         ? `<label>Складність · час на запам’ятовування<select name="level">${select(levels, 'M')}</select></label>
     <label>До скількох балів граємо?<select name="target">${select({ 12: '12 балів', 18: '18 балів', 24: '24 бали', 0: 'Без обмеження' }, 12)}</select></label>`
         : usesCycles()
-          ? `<label>Кількість кіл<select name="cycles">${select({ 1: '1 коло', 2: '2 кола', 3: '3 кола' }, 1)}</select></label><p>${mode === 'opinion' ? 'За коло кожен пропонує одну дилему. Після прогнозів усі побачать, хто що обрав.' : mode === 'double' ? 'За коло кожен один раз пояснює пару, а решту раундів відгадує.' : mode === 'wordbid' ? 'За коло кожен двічі торгується: раз починає, раз відповідає. В інших раундах відгадує.' : mode === 'mind' ? 'За коло кожен один раз стане головним гравцем.' : mode === 'wordtrap' ? 'За коло кожен раз пояснює, раз відгадує, а решту раундів ставить пастки.' : mode === 'debate' ? 'Кожен бере участь у двох дискусіях за коло. Сторони визначає жереб.' : 'Одне коло — по одному дзвінку на гравця. Кожен встигне і зателефонувати, і відповісти.'}</p>`
+          ? `<label>Кількість кіл<select name="cycles">${select({ 1: '1 коло', 2: '2 кола', 3: '3 кола' }, 1)}</select></label><p>${mode === 'echo' ? 'За коло кожен раз дає підказку. Усі грають і голосують зі своїх екранів.' : mode === 'opinion' ? 'За коло кожен пропонує одну дилему. Після прогнозів усі побачать, хто що обрав.' : mode === 'double' ? 'За коло кожен один раз пояснює пару, а решту раундів відгадує.' : mode === 'wordbid' ? 'За коло кожен двічі торгується: раз починає, раз відповідає. В інших раундах відгадує.' : mode === 'mind' ? 'За коло кожен один раз стане головним гравцем.' : mode === 'wordtrap' ? 'За коло кожен раз пояснює, раз відгадує, а решту раундів ставить пастки.' : mode === 'debate' ? 'Кожен бере участь у двох дискусіях за коло. Сторони визначає жереб.' : 'Одне коло — по одному дзвінку на гравця. Кожен встигне і зателефонувати, і відповісти.'}</p>`
           : `<label>Раундів у партії<select name="rounds">${select({ 3: '3 · швидка гра', 5: '5 · стандарт', 10: '10 · довга гра', 15: '15 · марафон' }, 5)}</select></label>`
     }
     ${errorSlot}<button class="primary full">Створити кімнату →</button><small>Ти теж граєш. Код для друзів з’явиться в лобі.</small></form>`);
@@ -412,6 +414,7 @@ function openSocket() {
     }
     attempts = 0;
     const changed = g?.turn !== data.turn;
+    if (changed || data.paused || data.skippedTurn) $('echoViewer')?.close();
     const newProposal =
       !changed &&
       data.phase === 'pitch' &&
@@ -1036,6 +1039,7 @@ function captureForms() {
   );
 }
 function clearRoomHeader() {
+  $('echoViewer')?.close();
   $('siteHeader').classList.remove('inRoom');
   $('identity').hidden = true;
   $('roomControls').hidden = true;
@@ -1142,6 +1146,7 @@ function progress() {
       : 'Підтвердити відповіді';
   }
   for (const form of app.querySelectorAll('form[data-action]')) {
+    if (mode === 'echo') updateEcho(form);
     const label = form.querySelector('.formProgress');
     if (!label) continue;
     const fields = [...form.querySelectorAll('[required]')];
@@ -1582,6 +1587,8 @@ $('roomControls').onclick = app.onclick = async (e) => {
       return;
     case 'pairCard':
       return pickCard(btn.form, n);
+    case 'echoZoom':
+      return zoomEcho(btn);
     case 'refreshPair': {
       const first = btn.form.elements.first.value;
       return send(cmd, { keep: first === '' ? null : Number(first) });

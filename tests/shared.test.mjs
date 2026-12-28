@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { illustrations } from '../public/assets/echo-deck.js';
 import {
   create,
   action,
@@ -72,6 +74,161 @@ test('new room requests require a player nickname even when made outside the set
   assert.equal(creator.me, creator.admin);
   assert.equal(creator.host, false);
   assert.equal(creator.players.length, 1);
+});
+
+test('echo: each playable illustration has a thumbnail and a large version', () => {
+  for (const card of Object.keys(illustrations))
+    for (const size of ['small/', '']) {
+      const file = new URL(
+        `../public/assets/echo/${size}${card}.webp`,
+        import.meta.url,
+      );
+      assert.ok(existsSync(file), file.pathname);
+    }
+});
+
+test('echo: private hands, anonymous gallery, two reciprocal pairs and scoring after a reload', () => {
+  const r = room('echo');
+  const { play, all, board, see } = r;
+  all();
+  const author = board().author;
+  const [a, b, c] = [1, 2, 3, 4].filter((id) => id !== author);
+  const ids = [author, a, b, c];
+  const hands = ids.map((id) => see(id).hand);
+  assert.equal(new Set(hands.flat()).size, 20);
+  const [first, second, third, fourth] = hands.map((hand) => String(hand[0]));
+  for (const data of [board(), see()]) {
+    assert.ok(!data.hands && !data.cards && !data.drawn);
+  }
+  assert.ok(!board().hand);
+  const turn = board().turn;
+  assert.throws(() => play(a, 'echoHint', { card: second, text: 'ні' }));
+  assert.throws(() => play(author, 'echoHint', { card: second, text: 'ні' }));
+  assert.throws(() => play(author, 'echoHint', { card: first, text: '  ' }));
+  play(author, 'echoHint', { card: first, text: '  Тихо   тут  ' });
+  assert.equal(board().hint, 'Тихо тут');
+  assert.equal(board().phase, 'echoReply');
+  assert.ok(!board().table && !see(a).myCard);
+  assert.throws(() => play(a, 'echoReply', { card: second, turn }));
+  assert.throws(() => play(a, 'echoReply', { card: first }));
+  play(a, 'echoReply', { card: second });
+  assert.throws(() => play(a, 'echoReply', { card: second }));
+  assert.equal(see(a).myCard, +second);
+  assert.equal(see(author).myCard, +first);
+  assert.ok(!see(b).cards && !board().myCard);
+  play(b, 'echoReply', { card: third });
+  play(c, 'echoReply', { card: fourth });
+  assert.equal(board().phase, 'echoVote');
+  assert.deepEqual(new Set(board().table), new Set(hands.map((h) => h[0])));
+  assert.throws(() => play(author, 'echoVote', { card: first }));
+  assert.throws(() => play(a, 'echoVote', { card: String(hands[0][1]) }));
+  play(author, 'echoVote', { card: second });
+  play(b, 'echoVote', { card: fourth });
+  r.reload();
+  assert.equal(see(b).myVote, +fourth);
+  assert.deepEqual(see(a).table, board().table);
+  for (const state of [see(), see(a), board()]) {
+    assert.ok(!state.votes && !state.cards && !state.drawn && !state.hand);
+  }
+  assert.ok(!board().myCard && !board().myVote && !see(a).myVote);
+  assert.throws(() => play(b, 'echoVote', { card: first }));
+  play(c, 'echoVote', { card: third });
+  play(a, 'echoVote', { card: first });
+  assert.equal(board().phase, 'result');
+  assert.deepEqual(board().earned, { [author]: 4, [a]: 4, [b]: 3, [c]: 3 });
+  assert.deepEqual(board().votes, { [author]: a, [a]: author, [b]: c, [c]: b });
+  assert.deepEqual(board().drawn.echo, board().table);
+  const scores = board().points;
+  all();
+  assert.notEqual(board().author, author);
+  for (const [i, id] of ids.entries()) {
+    const next = see(id).hand;
+    assert.deepEqual(next.slice(0, 4), hands[i].slice(1));
+    assert.ok(!hands.flat().includes(next[4]));
+  }
+  const before = ids.flatMap((id) => see(id).hand);
+  r.control(1, 'restart');
+  assert.ok(
+    ids.flatMap((id) => see(id).hand).every((id) => !before.includes(id)),
+  );
+  assert.deepEqual(board().points, scores);
+  assert.equal(board().round, 2);
+});
+
+test('echo: author exits, too few replies, skipped guests and forced reveal', () => {
+  const { all, play, board, see, control } = room('echo', 5);
+  all();
+  play(board().author, 'leave');
+  assert.equal(board().phase, 'result');
+  assert.ok(board().cancelled && !board().cards);
+  all();
+  const giveHint = () => {
+    const id = board().author;
+    play(id, 'echoHint', { text: 'Агов', card: String(see(id).hand[0]) });
+    return id;
+  };
+  giveHint();
+  control(board().admin, 'skip');
+  assert.ok(board().cancelled && !board().drawn);
+  all();
+  const author = giveHint();
+  const [afk, a, b] = board()
+    .people.map((p) => p.number)
+    .filter((id) => id !== author)
+    .sort((x, y) => y - x);
+  control(board().admin, 'skipPlayer', { number: afk });
+  assert.throws(() =>
+    play(afk, 'echoReply', { card: String(see(afk).hand[0]) }),
+  );
+  for (const n of [a, b])
+    play(n, 'echoReply', { card: String(see(n).hand[0]) });
+  assert.equal(board().table.length, 3);
+  for (const n of [a, b, afk])
+    play(n, 'echoVote', { card: String(see(author).myCard) });
+  control(board().admin, 'skip');
+  assert.equal(board().earned[afk], 2);
+  assert.equal(board().earned[author], 0);
+  assert.ok(!board().cards[afk]);
+});
+
+test('echo: three circles with a full room, including reshuffles, never deal a card twice in a hand or across players', () => {
+  const { all, play, see, board } = room('echo', 12, { cycles: 3 });
+  assert.throws(() => play(13, 'join', { nick: 'Зайвий' }));
+  const ids = Array.from({ length: 12 }, (_, i) => i + 1);
+  const played = new Set();
+  const authors = new Set();
+  for (let i = 0; i < 36; i++) {
+    all();
+    const { author } = board();
+    if (i % 12 === 0) authors.clear();
+    assert.ok(!authors.has(author));
+    authors.add(author);
+    const cards = ids.flatMap((n) => see(n).hand);
+    assert.equal(cards.length, 60);
+    assert.equal(new Set(cards).size, 60);
+    if (i < 10) assert.ok(cards.every((id) => !played.has(id)));
+    play(author, 'echoHint', {
+      card: String(see(author).hand[0]),
+      text: 'Ранок',
+    });
+    for (const id of ids.filter((n) => n !== author))
+      play(id, 'echoReply', { card: String(see(id).hand[0]) });
+    for (const card of board().table) played.add(card);
+    const lure = ids.find((n) => n !== author);
+    for (const n of ids)
+      play(n, 'echoVote', {
+        card: String(see(n === lure ? author : lure).myCard),
+      });
+    assert.equal(board().bonuses[lure].lure, 2);
+    assert.equal(board().earned[lure], 6);
+    assert.equal(board().final, i === 35);
+  }
+  // Four unplayed cards per player can still be held at the final reveal.
+  assert.ok(
+    played.size >= Math.min(36 * 12, Object.keys(illustrations).length - 48),
+  );
+  all();
+  assert.equal(board().phase, 'lobby');
 });
 
 test('opinion: eight phones, private votes and a seven-person forecast, named reveal and author bonus', () => {
@@ -583,6 +740,7 @@ test('last unready guest disconnects: start only when enough players remain', ()
 });
 
 const modes = [
+  'echo',
   'opinion',
   'witness',
   'parasite',

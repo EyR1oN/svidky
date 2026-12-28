@@ -44,7 +44,7 @@ async function run(browser) {
   assert.equal(await host.inputValue('#partySize'), '3');
   await search.fill('Свідки');
   await click(host, 'resetFilters');
-  assert.equal(await host.locator('.cover:visible').count(), 14);
+  assert.equal(await host.locator('.cover:visible').count(), 15);
   await click(host, 'setup');
   await host.fill('[name=creator]', 'Свідок 0');
   await host.selectOption('[name=level]', 'X');

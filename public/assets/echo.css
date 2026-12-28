@@ -1,0 +1,329 @@
+.echoFan {
+  width: 200px;
+  height: 148px;
+  display: grid;
+  place-items: center;
+}
+.echoFan img {
+  grid-area: 1 / 1;
+  width: 40%;
+  height: auto;
+  border: 2px solid #fff7e5;
+  border-radius: 8%;
+  box-shadow: 0 5px 9px #101f3055;
+}
+.echoFan img:first-child {
+  transform: translate(-60%, 8%) rotate(-16deg);
+}
+.echoFan img:nth-child(2) {
+  transform: translate(60%, 8%) rotate(16deg);
+}
+.echoFan img:last-child {
+  transform: translateY(-3%);
+}
+.badgeArt .echoFan {
+  width: 100%;
+  height: auto;
+}
+.echoHint {
+  padding: 10px 16px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  border-left: 4px solid #b1d6ff;
+  background: #203954;
+}
+.echoHint strong {
+  display: block;
+  color: #fff7e5;
+  font:
+    700 clamp(1.2rem, 3.6vw, 1.65rem) / 1.25 Georgia,
+    serif;
+  margin-top: 2px;
+}
+.echoProgress {
+  display: block;
+  margin: 8px 0 10px;
+  font-variant-numeric: tabular-nums;
+}
+.echoGrid {
+  --cols: 5;
+  --gap: clamp(9px, 1.8vw, 14px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--gap);
+  padding-block: 4px;
+}
+.echoGrid[data-size='3'] {
+  --cols: 3;
+}
+.echoGrid:is([data-size='4'], [data-size='7'], [data-size='8']) {
+  --cols: 4;
+}
+.echoGrid:is([data-size='6'], [data-size='11'], [data-size='12']) {
+  --cols: 6;
+}
+.echoTile {
+  width: calc((100% + var(--gap)) / var(--cols) - var(--gap));
+}
+.echoSingle .echoTile {
+  width: min(54vw, 230px);
+}
+.echoSingle .echoNumber {
+  display: none;
+}
+.echoPicture {
+  isolation: isolate;
+  position: relative;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 3px 9px #050e1c66;
+}
+.echoPicture label {
+  margin: 0;
+  cursor: pointer;
+}
+.echoPicture img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  border-radius: inherit;
+  font-size: 0.78rem;
+  color: var(--text);
+}
+.echoPicture label,
+.echoPicture label img {
+  border-radius: inherit;
+}
+.echoPicture input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.echoPicture:has(:checked),
+.echoTile.chosen .echoPicture {
+  outline: 3px solid var(--gold);
+}
+.echoPicture:has(input:focus-visible) {
+  outline: 3px solid var(--a);
+  outline-offset: 2px;
+}
+.echoNumber {
+  pointer-events: none;
+  background: #0b182cf0;
+  color: white;
+  border-radius: 9px;
+  position: absolute;
+  bottom: 5px;
+  left: 5px;
+  padding: 4px 7px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 0.8rem;
+  min-width: 27px;
+  max-width: calc(100% - 10px);
+  line-height: 1.25;
+}
+.echoTile.own .echoNumber {
+  background: #b1d6ff;
+  color: var(--ink);
+}
+.echoPicture input:checked ~ .echoNumber,
+.echoTile.chosen .echoNumber {
+  background: var(--gold);
+  color: var(--ink);
+}
+.echoPicture input:checked ~ .echoNumber::before {
+  content: '✓ ';
+}
+.echoZoom {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+  display: grid;
+  place-items: center;
+  background: transparent;
+}
+.echoZoom svg {
+  width: 30px;
+  background: #07162ace;
+  color: white;
+  border: 1px solid #ffffff52;
+  border-radius: 50%;
+  padding: 5px;
+}
+.echoPicture:not(:has(input)) .echoZoom {
+  width: 100%;
+  height: 100%;
+  place-items: start end;
+  padding: 7px;
+}
+.echoChoices {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.echoInput {
+  margin: 14px 0 6px;
+}
+main[data-game='echo'] .formEnd {
+  position: sticky;
+  bottom: 0;
+  margin-top: 6px;
+  padding-top: 9px;
+  background: var(--ground);
+}
+main[data-game='echo'] .formProgress {
+  display: none;
+}
+.echoMatch,
+.echoOutcome {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin-bottom: 8px;
+  font-size: 0.94rem;
+}
+.echoOutcome {
+  justify-content: space-between;
+}
+.echoMatch strong,
+.echoOutcome b {
+  color: var(--a);
+}
+.echoOutcome strong {
+  color: var(--gold);
+}
+.echoResults {
+  --cols: 4;
+  margin-bottom: 10px;
+}
+.echoCaption {
+  margin: 9px 0;
+  display: grid;
+  font-size: 0.9rem;
+  line-height: 1.25;
+  gap: 4px;
+}
+.echoCaption span {
+  padding-left: 8px;
+  border-left: 2px solid var(--a);
+  color: #d9f4ed;
+}
+#echoBreakdown {
+  margin-block: 12px;
+}
+@media (min-width: 740px) and (min-height: 560px) {
+  main[data-game='echo'][data-view='host'] .echoGrid[data-size] {
+    max-width: min(100%, (100svh - 255px) * var(--cols) / 3);
+    margin-inline: auto;
+  }
+  main[data-game='echo'][data-view='host']
+    .echoGrid:is(
+      [data-size='3'],
+      [data-size='4'],
+      [data-size='5'],
+      [data-size='6']
+    ) {
+    max-width: min(100%, (100svh - 255px) * var(--cols) / 1.5);
+  }
+}
+body:has(#echoViewer[open]) {
+  overflow: hidden;
+}
+#echoViewer {
+  width: min(100%, 660px);
+  max-height: 99dvh;
+  padding: 8px;
+  border-radius: 14px;
+  background: #101f30;
+  overscroll-behavior: contain;
+}
+#echoViewer::backdrop {
+  background: #050e1cf2;
+}
+#echoViewer img {
+  display: block;
+  width: 100%;
+  height: min(142vw, 79dvh);
+  background: center / contain no-repeat;
+  object-fit: contain;
+  margin: 7px 0;
+  touch-action: pan-y pinch-zoom;
+}
+@media (orientation: portrait), (min-height: 481px) {
+  #echoViewer:has(.primary:not([hidden])) img {
+    max-height: calc(98dvh - 181px);
+  }
+}
+.echoQuote:not(:empty) {
+  margin-top: 7px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-align: center;
+  line-height: 1.25;
+}
+.echoQuote:empty {
+  display: none;
+}
+.echoTools {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+.echoTools button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 10px;
+}
+@media (max-width: 650px) {
+  .echoGrid[data-size] {
+    --cols: 3;
+  }
+  .echoGrid[data-size='4'] {
+    --cols: 2;
+    max-width: min(100%, max(192px, (100svh - 440px) / 1.5));
+    margin-inline: auto;
+  }
+  .echoGrid:is([data-size='5'], [data-size='6']) {
+    max-width: max(286px, 100svh - 420px);
+    margin-inline: auto;
+  }
+  main[data-game='echo'] .stageGuide p {
+    font-size: 0.91rem;
+  }
+  .echoProgress {
+    margin-block: 5px;
+  }
+  .echoResults {
+    --cols: 2;
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  #echoViewer[open] {
+    display: grid;
+    grid-template-columns: 1fr minmax(210px, 45%);
+    align-items: center;
+    gap: 10px;
+  }
+  #echoViewer[open] img {
+    grid-area: 1 / 1 / 4 / 2;
+    margin: 0;
+    max-height: none;
+    height: 90dvh;
+  }
+}

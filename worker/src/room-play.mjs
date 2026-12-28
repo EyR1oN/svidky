@@ -121,6 +121,10 @@ function group(g) {
   return r.people.filter((p) => {
     if (!find(g, p.number)) return false;
     switch (g.phase) {
+      case 'echoHint':
+        return p.number === r.author;
+      case 'echoReply':
+        return p.number !== r.author;
       case 'opinionForecast':
         return !!r.sides[p.number];
       case 'doubleChoose':
@@ -161,6 +165,10 @@ function submitted(g, p) {
     n = p.number;
   if (g.skips?.turn === g.turn && g.skips.numbers.includes(n)) return true;
   switch (g.phase) {
+    case 'echoReply':
+      return !!r.cards[n];
+    case 'echoVote':
+      return !!r.votes[n];
     case 'opinionWrite':
       return Object.hasOwn(r.drafts, n);
     case 'opinionVote':
@@ -426,6 +434,9 @@ export function complete(g) {
   if (
     [
       'doubleChoose',
+      'echoHint',
+      'echoReply',
+      'echoVote',
       'doubleGuess',
       'opinionForecast',
       'bonus',
