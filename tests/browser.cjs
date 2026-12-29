@@ -47,9 +47,20 @@ async function run(browser) {
   assert.equal(await host.locator('.cover:visible').count(), 15);
   await click(host, 'setup');
   await host.fill('[name=creator]', 'Свідок 0');
-  await host.selectOption('[name=level]', 'X');
+  const level = host.getByRole('combobox', { name: 'Складність', exact: true });
+  assert.deepEqual(await level.getByRole('option').allTextContents(), [
+    'Легко',
+    'Звичайно',
+    'Складно',
+    'Експерт',
+  ]);
+  await level.selectOption('X');
   await host.click('#setup button');
   await click(host, 'copy');
+  assert.equal(
+    await host.innerText('.lobbyHeading small'),
+    'Експерт · до 12 балів',
+  );
   const code = await host.innerText('.code');
   const invite = await host.evaluate(() => navigator.clipboard.readText());
   assert.equal(invite, url + '?code=' + code);
@@ -109,11 +120,20 @@ async function run(browser) {
     0,
     'an old selection must not reappear after reconnect',
   );
+  const { catalog } = await import('../worker/src/cases.mjs');
+  const answers = [];
   for (const p of pages) await click(p, 'agree');
   const texts = [];
   for (const p of pages) {
     await p.waitForSelector('.paper');
-    texts.push(...(await p.locator('.paper').allInnerTexts()));
+    const cards = await p.locator('.paper').allInnerTexts();
+    texts.push(...cards);
+    // Identify the dealt case from a clue so both teams can solve both cases.
+    const clue = cards[0].split('\n').at(-1);
+    const own = (scene) => scene.some((item) => item.clues.includes(clue));
+    const pair = catalog.slice(5998, 6000).find((pair) => pair.some(own));
+    const other = pair.find((scene) => !own(scene));
+    answers.push([...pair.find(own), ...other].map((item) => item.label));
   }
   assert.equal(new Set(texts.map((t) => t.split('\n').at(-1))).size, 12);
   await shot(pages[1], 'study');
@@ -183,8 +203,9 @@ async function run(browser) {
           innerHeight,
       );
     }
-    for (const select of await p.locator('#own select, #bonus select').all())
-      await select.selectOption({ index: 1 });
+    const fields = await p.locator('#own select, #bonus select').all();
+    for (const [j, select] of fields.entries())
+      await select.selectOption(answers[i][j]);
     assert.equal(await p.isDisabled('[data-cmd=submit]'), false);
     await click(p, 'submit');
     if (i < 3)
@@ -192,7 +213,16 @@ async function run(browser) {
     if (!i)
       await host.getByText('Відповіли: 1 з 2', { exact: false }).waitFor();
   }
-  for (const p of pages) await p.getByText('Розгадка раунду').waitFor();
+  const board = await open(1024, '?board=' + code);
+  for (const p of [...pages, board]) {
+    await p.getByText('Розгадка раунду').waitFor();
+    assert.match(await p.innerText('.score'), /Сови\s*9[\s\S]*Лисиці\s*9/);
+    const both = p
+      .locator('section.panel > .line')
+      .filter({ hasText: /✓ \+2.*✓ \+1/s });
+    assert.equal(await both.count(), 6);
+  }
+  assert.equal(await board.locator('main button').count(), 0);
   const history = await host.evaluate(() =>
     JSON.parse(localStorage.getItem('sv2:history')),
   );
@@ -213,16 +243,23 @@ async function run(browser) {
       .getByRole('heading', { name: 'Спільне рішення' })
       .waitFor({ state: 'detached' });
   }
-  await host.locator('[data-cmd^="adjust:0:0:"]:enabled').first().click();
+  const who = host.locator('#review-0').getByRole('group', { name: 'Хто?' });
+  await who
+    .getByRole('button', { name: 'Лисиці · Зняти 1 бал' })
+    .press('Enter');
   await approve();
   await host
     .locator('.gold')
     .filter({ hasText: 'Спільне рішення' })
     .first()
     .waitFor();
-  assert.notEqual(await pages[0].innerText('.score'), original);
+  assert.match(await host.innerText('.score'), /Сови\s*9[\s\S]*Лисиці\s*8/);
+  await board
+    .locator('.score')
+    .getByText(/Лисиці\s*8/)
+    .waitFor();
   await shot(host, 'correction');
-  await click(host, 'adjust:0:0:null');
+  await who.getByRole('button', { name: 'Лисиці · Зарахувати 1 бал' }).click();
   await approve();
   await host.getByText('Спільне рішення').waitFor({ state: 'detached' });
   assert.equal(await pages[0].innerText('.score'), original);
@@ -238,7 +275,7 @@ async function run(browser) {
   await pages[3].waitForSelector('#code');
   assert.deepEqual(errors, []);
   console.log(
-    'OK: invitation, QR, rosters, shuffle, reconnect, 12 clues, pause, skip, single interrogation, individual votes and steals, results, next round, close',
+    'OK: difficulty, invitation, QR, rosters, shuffle, reconnect, 12 clues, pause, skip, interrogation, independent scores on players and board, correction, next round, close',
   );
 }
 chromium

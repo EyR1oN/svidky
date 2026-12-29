@@ -31,7 +31,7 @@ function setup(mode) {
   };
 }
 
-test('Witness: host replaces a steal with an accepted answer, restores and recalculates the winner', () => {
+test('Witness: crediting both teams creates a tie and separate corrections recalculate the winner', () => {
   const { g, send, next, adjust, see, reload } = setup('witness');
   g.scores = [10, 11];
   send('host', 'skip');
@@ -49,14 +49,21 @@ test('Witness: host replaces a steal with an accepted answer, restores and recal
   assert.throws(() => adjust(1, 1, 1));
   assert.throws(() => adjust(0, 0, 99));
   assert.throws(() => adjust(0, 4, 2));
+  assert.throws(() => adjust(0, 0, 2));
+  adjust(0, 0, 3);
+  assert.deepEqual(see().scores, [12, 12]);
+  assert.equal(see().winner, null);
   adjust(0, 0, 2);
   adjust(0, 0, 2);
   assert.deepEqual(see(2).scores, [12, 11]);
   assert.equal(see(2).winner, 0);
   assert.equal(see(2).rows[0][0].own, wrong[0][0]);
   reload();
+  adjust(0, 0, 3);
   adjust(0, 0, null);
   assert.deepEqual(see().scores, [10, 12]);
+  assert.equal(see().winner, 1);
+  assert.equal(see().rows[0][0].adjusted, false);
   adjust(0, 0, 0);
   assert.equal(see().winner, null);
   assert.deepEqual(see().scores, [10, 11]);

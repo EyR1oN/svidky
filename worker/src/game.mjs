@@ -3,6 +3,7 @@ import { modes, partyAction, partyView, teamMode } from './party/index.mjs';
 import { settings } from './party/exchange-rules.mjs';
 import { remember } from './party/common.mjs';
 import { expireTraps } from './party/wordtrap.mjs';
+import { setPoints, witnessCorrection } from './witness-score.mjs';
 import {
   advanceParty,
   canStart,
@@ -279,6 +280,13 @@ export function migrate(g, now) {
     delete g.hostSeen;
     for (const p of g.players) delete p.seen;
   }
+  // Keep settled scores. Old votes that transfer points or restore the old
+  // single-team verdict need a fresh proposal under independent scoring.
+  if (g.mode === 'witness' && g.phase === 'result' && g.motion) {
+    const { side, slot, value } = g.motion.ruling;
+    if (value === null || (g.rows[side][slot].points ^ value) === 3)
+      delete g.motion;
+  }
   // Preserve accepted answers in rooms created before individual voting.
   if (!g.votes) {
     g.votes = (g.sub || [null, null]).map((picks) => (picks ? [picks] : []));
@@ -344,19 +352,10 @@ function tally(votes, side, slot) {
   const leaders = [...counts.keys()].filter((x) => counts.get(x) === top);
   return [leaders.length === 1 ? leaders[0] : '', leaders.length > 1];
 }
-function verdict(row) {
-  return row.own === row.correct ? 2 : row.steal === row.correct ? 1 : 0;
-}
 function updateWinner(g) {
   const [a, b] = g.scores;
   g.winner =
     g.target && Math.max(a, b) >= g.target && a !== b ? (a > b ? 0 : 1) : null;
-}
-function setPoints(g, team, row, points) {
-  if (row.points) g.scores[row.points === 2 ? team : 1 - team] -= row.points;
-  if (points) g.scores[points === 2 ? team : 1 - team] += points;
-  row.points = points;
-  row.adjusted = points !== verdict(row);
 }
 function finish(g, now) {
   g.rows = g.case.sides.map(({ key }, team) =>
@@ -364,7 +363,7 @@ function finish(g, now) {
       const [own, ownTie] = tally(g.votes[team], team, i);
       const [steal, stealTie] = tally(g.votes[1 - team], team, i);
       const row = { correct, own, steal, ownTie, stealTie };
-      setPoints(g, team, row, verdict(row));
+      setPoints(g, team, row);
       return row;
     }),
   );
@@ -511,16 +510,11 @@ function dispatch(g, id, m, now, system = false) {
   if (m.type === 'adjust') {
     const { side, slot, value } = m;
     valid(
-      g.phase === 'result' &&
-        teams.includes(side) &&
-        [0, 1, 2].includes(slot) &&
-        [null, 0, 1, 2].includes(value),
+      g.phase === 'result' && teams.includes(side) && [0, 1, 2].includes(slot),
       'Перевір пункт і результат.',
     );
     const row = g.rows[side][slot];
-    valid(value !== 2 || row.own, 'Команда не обрала відповідь.');
-    valid(value !== 1 || row.steal, 'Немає відповіді для перехоплення.');
-    setPoints(g, side, row, value ?? verdict(row));
+    setPoints(g, side, row, witnessCorrection(row, value));
     updateWinner(g);
     return;
   }

@@ -1,5 +1,6 @@
 import { check, one } from './party/common.mjs';
 import { modes, partyAction, participants, ready } from './party/index.mjs';
+import { witnessCorrection } from './witness-score.mjs';
 
 const online = (g) => g.players.filter((p) => p.online);
 const find = (g, n) => g.players.find((p) => p.number === n);
@@ -328,19 +329,22 @@ export function ruleVote(g, p, m, apply) {
   check(!r || r.people.some((x) => x.number === p.number));
   if (m.type === 'proposeRule') {
     check(g.motion?.turn !== g.turn, 'Спочатку завершіть поточне голосування.');
-    const { side, slot, value } = m;
+    const { side, slot } = m;
+    let value = m.value;
     let title, exclude, opponents;
     check([0, 1].includes(side));
     if (g.mode === 'witness') {
-      check([0, 1, 2].includes(slot) && [0, 1, 2, null].includes(value));
+      check([0, 1, 2].includes(slot));
       const row = g.rows[side][slot];
-      check((value !== 2 || row.own) && (value !== 1 || row.steal));
-      const points =
-        value ??
-        (row.own === row.correct ? 2 : row.steal === row.correct ? 1 : 0);
-      const recipient = points === 1 ? 1 - side : side;
-      opponents = points ? 1 - recipient : row.points === 1 ? 1 - side : side;
-      title = `${g.names[side]} · ${['Хто', 'Де', 'Подія'][slot]}: ${value ? `+${value} для ${g.names[recipient]}` : value === 0 ? 'зняти бали' : 'відновити початковий результат'}?`;
+      value = witnessCorrection(row, value);
+      const change = row.points ^ value;
+      check(change, 'Такий результат уже зараховано.');
+      const recipient = change === 2 ? side : 1 - side;
+      const adding = value > row.points;
+      // A team must consent to losing points, but cannot approve its own gain.
+      opponents = adding ? 1 - recipient : recipient;
+      const amount = change === 2 ? '2 бали' : '1 бал';
+      title = `Справа «${g.names[side]}» · ${['Хто', 'Де', 'Подія'][slot]}: ${adding ? `зарахувати ${amount} команді` : `зняти ${amount} з команди`} «${g.names[recipient]}»?`;
     } else if (g.mode === 'butterfly') {
       check(
         [0, 1, 2].includes(slot) &&

@@ -165,11 +165,12 @@ test('witness: saved game through target, tie extension and restart', () => {
     advance();
     advance('skip');
     advance();
-    // Use the answer key only to create a controlled 12:12 tie.
+    // Two rounds of own cases reach 12:12. Only one rival guess breaks the tie.
     for (const id of players) {
       const picks = solutions().map((row) => [...row]);
-      if (i === 2 && id % 2)
-        picks[1][0] = see(id).options[1][0].find((x) => x !== picks[1][0]);
+      if (i < 2) picks[1 - (id % 2)] = [];
+      else if (id % 2)
+        picks[0][0] = see(id).options[0][0].find((x) => x !== picks[0][0]);
       send(id, 'submit', { picks });
     }
     assert.equal(see().phase, 'result');
@@ -178,7 +179,7 @@ test('witness: saved game through target, tie extension and restart', () => {
       [
         [6, 6],
         [12, 12],
-        [19, 16],
+        [21, 20],
       ][i],
     );
     assert.equal(see().winner, i === 2 ? 0 : null);

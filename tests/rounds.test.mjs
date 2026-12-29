@@ -150,13 +150,35 @@ test('role boundaries, private deals, timer, simultaneous scoring and no duplica
   act('p3', 'submit', { picks });
   assert.equal(g.rows[1][0].ownTie, true);
   assert.equal(g.phase, 'result');
-  assert.deepEqual(g.scores, [7, 4]);
+  assert.deepEqual(g.scores, [9, 7]);
   assert.throws(() => act('host', 'next', { turn }));
-  assert.deepEqual(g.scores, [7, 4]);
+  assert.deepEqual(g.scores, [9, 7]);
   act('host', 'next');
   assert.equal(g.round, 2);
   assert.equal(new Set(g.used).size, 2);
   assert.ok(!view(g, 'p0', 0).rows);
+});
+test('witness: each team scores independently on correct, wrong, tied or skipped answers', () => {
+  const { g, act } = fixture();
+  act('host', 'next');
+  act('host', 'skip');
+  act('host', 'next');
+  const [a, b] = g.case.sides;
+  const wrong = (s, i) => s.options[i].find((x) => x !== s.key[i]);
+  const guess = [b.key[0], b.key[1], wrong(b, 2)];
+  act('p0', 'submit', { picks: [a.key, guess] });
+  act('p2', 'submit', { picks: [a.key, [wrong(b, 0), ...guess.slice(1)]] });
+  for (const id of ['p1', 'p3'])
+    act(id, 'submit', {
+      picks: [[a.key[0], wrong(a, 1)], [b.key[0], wrong(b, 1), wrong(b, 2)]],
+    });
+  const result = view(g, 'p0', 0);
+  assert.deepEqual(result.scores, [7, 3]);
+  assert.equal(result.rows[1][0].stealTie, true);
+  assert.deepEqual(result.rows[0].map((r) => r.points), [3, 2, 2]);
+  assert.deepEqual(result.rows[1].map((r) => r.points), [2, 1, 0]);
+  assert.throws(() => act('host', 'adjust', { side: 1, slot: 0, value: 3 }));
+  assert.throws(() => act('host', 'adjust', { side: 0, slot: 2, value: 3 }));
 });
 test('only offline players may be missing at early finish', () => {
   const { g, act } = fixture();

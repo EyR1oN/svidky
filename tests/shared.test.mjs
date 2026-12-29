@@ -817,11 +817,59 @@ test('automatic witness interrogation, active team consent and independent pause
   for (let i = 1; i <= 4; i++)
     play(i, 'submit', { picks: g.case.sides.map((s) => s.key) });
   assert.equal(board().phase, 'result');
-  play(1, 'proposeRule', { side: 0, slot: 0, value: 0 });
-  assert.throws(() => play(2, 'ruleVote', { value: true }));
-  play(1, 'ruleVote', { value: true });
-  play(3, 'ruleVote', { value: true });
-  assert.deepEqual(g.scores, [4, 6]);
+  assert.deepEqual(board().scores, [9, 9]);
+  assert.deepEqual(board().rows, see(2).rows);
+});
+function solvedWitness() {
+  const r = room('witness');
+  r.all();
+  for (let i = 0; i < 3; i++) r.control(1, 'skip');
+  const picks = r.g.case.sides.map((s) => s.key);
+  for (let i = 1; i <= 4; i++) r.play(i, 'submit', { picks });
+  return r;
+}
+test('witness: voting changes one award at a time, including after a saved room resumes', () => {
+  const { play, see, board, reload } = solvedWitness();
+  const propose = (value) =>
+    play(1, 'proposeRule', { side: 0, slot: 0, value });
+  const approve = (voters) => {
+    assert.throws(() =>
+      play(voters[0] === 1 ? 2 : 1, 'ruleVote', { value: true }),
+    );
+    for (const n of voters) play(n, 'ruleVote', { value: true });
+  };
+  assert.throws(() => propose(0));
+  assert.throws(() => propose(3));
+  propose(1);
+  approve([1, 3]);
+  assert.deepEqual(see().scores, [7, 9]);
+  propose(0);
+  approve([2, 4]);
+  assert.deepEqual(board().scores, [7, 8]);
+  reload();
+  assert.throws(() => propose(null));
+  propose(2);
+  approve([2, 4]);
+  assert.deepEqual(see().scores, [9, 8]);
+  propose(null);
+  reload();
+  approve([1, 3]);
+  assert.deepEqual(board().scores, [9, 9]);
+  assert.equal(board().rows[0][0].adjusted, false);
+});
+test('witness: reopening an old result preserves scores and retires incompatible pending votes', () => {
+  const r = solvedWitness();
+  for (const row of r.g.rows.flat()) row.points = 2;
+  r.g.scores = [6, 6];
+  for (const value of [1, null]) {
+    r.g.motion = { turn: r.g.turn, ruling: { side: 0, slot: 0, value } };
+    r.reload();
+    assert.deepEqual(r.see().scores, [6, 6]);
+    assert.equal(r.see().motion, undefined);
+  }
+  r.play(1, 'proposeRule', { side: 0, slot: 0, value: 3 });
+  for (const n of [1, 3]) r.play(n, 'ruleVote', { value: true });
+  assert.deepEqual(r.board().scores, [6, 7]);
 });
 test('twin: a departed speaker cannot stall the queue or a missing double hold up the bonus', () => {
   const { g, play, all, see } = room('twin', 6);

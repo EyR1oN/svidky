@@ -72,7 +72,7 @@ test('witness: only dealt players vote and count toward automatic completion', (
   assert.throws(() => play(5, 'submit', { picks }));
   for (let i = 1; i <= 4; i++) play(i, 'submit', { picks });
   assert.equal(g.phase, 'result');
-  assert.deepEqual(g.scores, [6, 6]);
+  assert.deepEqual(g.scores, [9, 9]);
   next();
   assert.ok(see(5).clues.length);
 });

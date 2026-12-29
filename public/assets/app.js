@@ -62,10 +62,10 @@ const phases = {
   result: 'Підсумок',
 };
 const levels = {
-  L: 'Легко · 60 с',
-  M: 'Звичайно · 45 с',
-  S: 'Складно · 35 с',
-  X: 'Експерт · 25 с',
+  L: 'Легко',
+  M: 'Звичайно',
+  S: 'Складно',
+  X: 'Експерт',
 };
 const memory = new Map();
 function read(key, fallback) {
@@ -337,7 +337,7 @@ function setup() {
     }
     ${
       mode === 'witness'
-        ? `<label>Складність · час на запам’ятовування<select name="level">${select(levels, 'M')}</select></label>
+        ? `<label>Складність<select name="level">${select(levels, 'M')}</select></label>
     <label>До скількох балів граємо?<select name="target">${select({ 12: '12 балів', 18: '18 балів', 24: '24 бали', 0: 'Без обмеження' }, 12)}</select></label>`
         : usesCycles()
           ? `<label>Кількість кіл<select name="cycles">${select({ 1: '1 коло', 2: '2 кола', 3: '3 кола' }, 1)}</select></label><p>${mode === 'echo' ? 'За коло кожен раз дає підказку. Усі грають і голосують зі своїх екранів.' : mode === 'opinion' ? 'За коло кожен пропонує одну дилему. Після прогнозів усі побачать, хто що обрав.' : mode === 'double' ? 'За коло кожен один раз пояснює пару, а решту раундів відгадує.' : mode === 'wordbid' ? 'За коло кожен двічі торгується: раз починає, раз відповідає. В інших раундах відгадує.' : mode === 'mind' ? 'За коло кожен один раз стане головним гравцем.' : mode === 'wordtrap' ? 'За коло кожен раз пояснює, раз відгадує, а решту раундів ставить пастки.' : mode === 'debate' ? 'Кожен бере участь у двох дискусіях за коло. Сторони визначає жереб.' : 'Одне коло — по одному дзвінку на гравця. Кожен встигне і зателефонувати, і відповісти.'}</p>`
@@ -723,32 +723,30 @@ function answers() {
       )
       .join('');
   return `<div id="ballot">
-    <nav aria-label="Розділи відповідей"><a class="team ${teamClass(me.team)}" href="#own">Своя справа ↓</a><a class="team ${teamClass(1 - me.team)}" href="#bonus">Перехоплення ↓</a></nav>
+    <nav aria-label="Розділи відповідей"><a class="team ${teamClass(me.team)}" href="#own">Своя справа ↓</a><a class="team ${teamClass(1 - me.team)}" href="#bonus">Чужа справа ↓</a></nav>
     <div class="grid">
       <section id="own" class="panel ${teamClass(me.team)}"><h2 class="team">Своя справа · +2</h2>
       <p>${name(me.team)} · усі три обов’язкові</p>${group(me.team)}</section>
-      <section id="bonus" class="panel ${teamClass(1 - me.team)}"><h2 class="team">Перехоплення · +1</h2>
-      <p>${name(1 - me.team)} · За бажанням. Бал за кожен вгаданий пункт, де суперники помилилися.</p>${group(1 - me.team)}</section>
+      <section id="bonus" class="panel ${teamClass(1 - me.team)}"><h2 class="team">Чужа справа · +1</h2>
+      <p>${name(1 - me.team)} · За бажанням. Бал за кожну правильну відповідь, навіть якщо суперники теж вгадали.</p>${group(1 - me.team)}</section>
     </div><div class="formEnd"><small id="ownProgress" role="status"></small>${button('submit', 'Підтвердити відповіді', 'primary full')}</div></div>`;
 }
 function witnessReview(rows, team) {
   if (!hosting && !g.shared) return '';
   return `<details class="ruling" id="review-${team}"><summary>Скоригувати результат</summary>
-  <p>${g.shared ? 'Запропонуй зміну. Її мають підтримати суперники.' : 'Обери, кому зарахувати кожен пункт. Зміни одразу бачать усі.'}</p>
+  <p>${g.shared ? 'Додаткові бали має схвалити більшість суперників. Щоб зняти бали, потрібна згода більшості команди, яка їх втрачає.' : 'Змінюй бали кожної команди окремо. Зміни одразу бачать усі.'}</p>
   ${rows
     .map((r, i) => {
-      const choice = (value, text, disabled = false) =>
+      const choice = (recipient, award, answer) =>
         button(
-          `adjust:${team}:${i}:${value}`,
-          text,
-          r.points === value ? 'primary' : 'quiet',
-          disabled || r.points === value,
+          `adjust:${team}:${i}:${r.points ^ award}`,
+          `${name(recipient)} · ${r.points & award ? 'Зняти' : 'Зарахувати'} ${award === 2 ? '2 бали' : '1 бал'}`,
+          'quiet',
+          !answer,
         );
-      return `<div class="line"><b>${slots[i]}</b><div class="rulingActions">
-    ${choice(2, `${name(team)} +2`, !r.own)}
-    ${choice(1, `${name(1 - team)} +1`, !r.steal)}
-    ${choice(0, '0 балів')}
-    ${r.adjusted ? button(`adjust:${team}:${i}:null`, 'Скасувати зміну', 'quiet') : ''}
+      return `<div class="line"><b>${slots[i]}</b><div class="rulingActions" role="group" aria-label="${slots[i]}">
+    ${choice(team, 2, r.own)}
+    ${choice(1 - team, 1, r.steal)}
     </div></div>`;
     })
     .join('')}</details>`;
@@ -767,8 +765,8 @@ function results() {
           r,
           i,
         ) => `<div class="line"><small>${slots[i]}</small><br><strong>${esc(r.correct)}</strong>
-    <br>${name(t)}: ${esc(r.ownTie ? 'Нічия' : r.own || '—')} ${r.points === 2 ? '✓ +2' : ''}
-    <br>Перехоплення · ${name(1 - t)}: ${esc(r.stealTie ? 'Нічия' : r.steal || '—')} ${r.points === 1 ? '✓ +1' : ''}
+    <br>${name(t)}: ${esc(r.ownTie ? 'Нічия' : r.own || '—')} ${r.points & 2 ? '<b>✓ +2</b>' : ''}
+    <br>${name(1 - t)}: ${esc(r.stealTie ? 'Нічия' : r.steal || '—')} ${r.points & 1 ? '<b>✓ +1</b>' : ''}
     ${r.adjusted ? `<br><small class="gold">${g.shared ? 'Спільне рішення' : 'Рішення ведучого'}</small>` : ''}</div>`,
       )
       .join('')}${witnessReview(rows, t)}</section>`,
@@ -872,7 +870,7 @@ function playing() {
               : 'Час команди завершився.'
             : me.team === talk.active
               ? 'Перекажіть підказки з пам’яті. Визначте, хто, де і що трапилося.'
-              : 'Слухайте суперників. За їхні пропущені відповіді можна отримати бали.'
+              : 'Слухайте суперників. За кожну правильну відповідь у їхній справі — +1.'
           : talk.active === null
             ? talk.first === null
               ? 'Оберіть команду, яку допитувати першою. Її таймер почнеться одразу.'
