@@ -116,7 +116,7 @@
 
 ## Розробка
 
-У «Відлунні» 300 ілюстрацій. Для доповнення колоди додайте опис із незмінним числовим номером до `public/assets/echo-deck.js` і два файли WebP: `public/assets/echo/small/НОМЕР.webp` (300 × 450) та `public/assets/echo/НОМЕР.webp` (768 × 1152). Той самий номер використовується в історії гри. У браузерну історію потрапляють лише картки з відкритої галереї.
+У «Відлунні» 500 ілюстрацій. Для доповнення колоди додайте опис із незмінним числовим номером до `public/assets/echo-deck.js` і два файли WebP: `public/assets/echo/small/НОМЕР.webp` (300 × 450) та `public/assets/echo/НОМЕР.webp` (768 × 1152). Той самий номер використовується в історії гри. У браузерну історію потрапляють лише картки з відкритої галереї.
 
 Node 24, npm і Chrome. `npm ci`, `npm test`, `npm run dev`. В іншому терміналі `npm run browser`, `node tests/party.cjs`, `node tests/shared.cjs`, `node tests/opinion.cjs` та `node tests/sessions.cjs`. Браузерні сценарії приймають URL як перший аргумент.
 
