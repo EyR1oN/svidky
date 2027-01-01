@@ -15,6 +15,7 @@ import {
   isFinal,
   pauseRoom,
   presence,
+  reportIssue,
   resumeRoom,
   sharedState,
   stageDeadline,
@@ -716,6 +717,12 @@ function control(g, p, m, now) {
     return;
   }
   if (command === 'kick') return kick(g, number, now);
+  if (command === 'dismissReports') {
+    // Only a different administrator may review reports about this one.
+    g.reports = g.reports?.filter((r) => r.target === g.admin);
+    if (!g.reports?.length) delete g.reports;
+    return;
+  }
   if (command === 'pause') return pauseRoom(g, now);
   if (command === 'resume') {
     resumeRoom(g, now);
@@ -817,6 +824,7 @@ export function action(g, id, m, now) {
     'Перевір підключення або зачекай на оновлення етапу.',
   );
   if (m.type === 'elect') return elect(g, p, m.number);
+  if (m.type === 'reportIssue') return reportIssue(g, p, m);
   if (m.type === 'control') return control(g, p, m, now);
   valid(!g.paused, 'Гра на паузі.');
   valid(

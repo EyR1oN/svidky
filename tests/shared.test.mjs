@@ -51,6 +51,48 @@ function room(mode, size = 4, options = {}) {
   };
 }
 
+test('reports stay with the room admin and never expose private cards, text or reporter IDs', () => {
+  const { all, play, see, board, control, reload } = room('witness');
+  all();
+  const report = { number: 3, reason: 'abuse', text: 'private' };
+  const send = (data) => play(2, 'reportIssue', data);
+  assert.throws(() => send({ ...report, reason: 'private' }));
+  assert.throws(() => send({ ...report, number: 2 }));
+  assert.throws(() => send({ ...report, number: 99 }));
+  send(report);
+  assert.throws(() => send(report));
+  assert.equal(see(2).canReport, false);
+  assert.equal(see(3).reports, undefined);
+  assert.equal(board().reports, undefined);
+  assert.throws(() => control(2, 'dismissReports'));
+  reload();
+  assert.deepEqual(see().reports, [
+    { subject: 'Гравець 3', reason: 'Образи або погрози', round: 1 },
+  ]);
+  control(1, 'transfer', { number: 4 });
+  assert.equal(see().reports, undefined);
+  assert.equal(see(4).reports.length, 1);
+  control(4, 'dismissReports');
+  assert.equal(see(4).reports, undefined);
+  control(4, 'skip');
+  send({ number: 0, reason: 'content' });
+  assert.equal(see(4).reports[0].subject, 'Контент у кімнаті');
+});
+
+test('an admin cannot read or dismiss reports against themselves', () => {
+  const { play, see, control, reload } = room('witness');
+  play(2, 'reportIssue', { number: 1, reason: 'abuse' });
+  assert.equal(see().reports, undefined);
+  play(3, 'reportIssue', { number: 0, reason: 'spam' });
+  assert.equal(see().reports.length, 1);
+  control(1, 'dismissReports');
+  reload();
+  control(1, 'transfer', { number: 4 });
+  assert.deepEqual(see(4).reports, [
+    { subject: 'Гравець 1', reason: 'Образи або погрози', round: 0 },
+  ]);
+});
+
 test('new room requests require a player nickname even when made outside the setup form', async () => {
   const room = Object.create(GameRoom.prototype);
   room.persist = () => {};

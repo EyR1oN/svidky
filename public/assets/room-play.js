@@ -338,9 +338,17 @@ export function adminMenu(g, room, button, esc) {
     })
     .join('');
   return `<details id="${g.host ? 'menu' : 'roomTools'}">
-    <summary aria-label="Кімната · ${admin ? 'керування' : 'учасники та вибір адміністратора'}">Кімната <span aria-hidden="true">⌄</span></summary>
+    <summary aria-label="Кімната · ${admin ? 'керування' : 'учасники та вибір адміністратора'}${g.reports ? ' · є скарги' : ''}">Кімната ${g.reports ? '!' : ''}<span aria-hidden="true">⌄</span></summary>
     <div class="roomSheet"><div class="spread"><h2>Кімната ${room}</h2>${button('dismissTools', 'Згорнути', 'quiet')}</div>
     <p>${admin ? 'Ти адміністратор' : `Адміністратор: ${esc(owner?.nick ?? '—')}`}</p>
+    ${
+      g.reports
+        ? `<details id="reports"><summary>Скарги · ${g.reports.length}</summary>
+          ${g.reports.map((r) => `<p>${r.round ? 'Раунд ' + r.round : 'Лобі'} · <b>${esc(r.subject)}</b>: ${esc(r.reason)}</p>`).join('')}
+          <p>Перевір ситуацію. За потреби виключи учасника зі списку нижче.</p>
+          ${ctrl('dismissReports', 'Позначити як розглянуті')}</details>`
+        : ''
+    }
     ${
       admin
         ? `<div class="roomActions">
@@ -365,6 +373,7 @@ export function adminMenu(g, room, button, esc) {
     <details id="boardTools"><summary>Табло для глядачів</summary>
     <p>Лише перегляд, без приватних карток. Гравцям достатньо власного екрана.</p>
     ${showBoard(room)} ${button('copyBoard', 'Копіювати посилання на табло', 'quiet full')}</details>
+    ${g.canReport !== undefined ? button('reportIssue', g.canReport ? 'Повідомити про порушення' : 'Скаргу надіслано', 'quiet full', !g.canReport) : ''}
     ${g.host && g.replay ? button('lobby', 'Обнулити рахунок', 'quiet') : ''}
     ${!g.host ? button('leave', 'Вийти з кімнати', 'quiet full') : ''}
     ${admin ? button('close', 'Закрити кімнату для всіх', 'quiet full danger') : ''}

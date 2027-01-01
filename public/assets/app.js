@@ -45,6 +45,7 @@ const usesCycles = () =>
   ].includes(mode);
 const isTeam = () => game().teams || g?.variant === 'teams';
 const app = $('app');
+const mobile = window.pozaMobile;
 const esc = (value) =>
   String(value ?? '').replace(
     /[&<>"']/g,
@@ -279,7 +280,8 @@ function home(restore = false) {
         .join('')}</select></label>
     </div>
     <div id="emptyCatalog" hidden><p>Нічого не знайшли. Спробуй іншу назву або кількість гравців.</p>${button('resetFilters', 'Показати всі ігри', 'quiet')}</div>
-    ${gallery()}`;
+    ${gallery()}
+    ${mobile ? '<button class="quiet full" data-mobile="privacy">Політика конфіденційності</button>' : ''}`;
   if (restore && catalog) {
     $('gameSearch').value = catalog.phrase;
     $('partySize').value = catalog.size;
@@ -357,6 +359,7 @@ function entry(message = '') {
     <input required id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Наприклад, R7CX3K"></label>
     <small>Введи 6 символів із запрошення або встав посилання.</small>
     ${errorSlot}<button class="primary full">Знайти кімнату →</button></form>
+    ${mobile ? '<button class="quiet full" data-mobile="qr">Зчитати QR-код зі знімка</button>' : ''}
     ${last ? button('resume', 'Повернутися · ' + esc(last), 'quiet') : ''}`);
 }
 function connect(code, hostToken, board = false) {
@@ -427,6 +430,9 @@ function openSocket() {
     const noMore =
       !changed && data.phase === 'doubleGuess' && data.noMore && !g.noMore;
     const newMotion = data.motion && !g?.motion;
+    const reportsChanged =
+      data.canReport !== g?.canReport ||
+      JSON.stringify(data.reports) !== JSON.stringify(g?.reports);
     const myTurn =
       data.phase === 'discuss' &&
       data.speaking === data.me &&
@@ -528,8 +534,13 @@ function openSocket() {
                 : g.counts[Number(key)];
       }
       if (g.shared && me && !boardOnly) updateRoomMenu(true);
-    } else if (sameChat) refreshChat(g, esc, ack);
-    else render();
+    } else if (sameChat) {
+      refreshChat(g, esc, ack);
+      if (reportsChanged && g.shared && me && !boardOnly) updateRoomMenu(true);
+    } else render();
+    if (reportsChanged && data.reports) notify('Нова скарга в меню «Кімната».');
+    if (reportsChanged && data.canReport === false)
+      notify('Скаргу надіслано адміністратору кімнати.');
     if (newTip) notify('Тобі надійшла порада. Відкрий «Переговори».');
     if (newProposal) notify('Додали нову тезу. Проголосуй ще раз.');
     if (newScore) notify('Бали змінилися. Звірте їх і підтвердьте ще раз.');
@@ -656,7 +667,11 @@ function lobby() {
   const invite =
     hosting || g.shared
       ? `<section class="panel inviteCard"><div><small>Код кімнати</small><div class="code">${room}</div></div>
-    <div class="inviteActions">${button('copy', 'Копіювати посилання', available ? 'quiet' : 'primary')} ${button('qr', 'QR-код', 'quiet')}</div></section>`
+    <div class="inviteActions">${
+      mobile
+        ? `<button class="${available ? 'quiet' : 'primary'}" data-mobile="share">Запросити</button>${button('copy', 'Копіювати', 'quiet')}`
+        : button('copy', 'Копіювати посилання', available ? 'quiet' : 'primary')
+    } ${button('qr', 'QR-код', 'quiet')}</div></section>`
       : '';
   const heading = `<div class="spread lobbyHeading"><h1>Лобі</h1><small>${mode === 'chat' ? `${g.chatMode === 'roles' ? 'Увійди в роль' : 'Інкогніто'} · ${g.minutes} хв · ` : ''}${usesCycles() && !available ? `Кіл: ${g.cycles}` : scope}</small></div>
     ${stageGuide(g, me, esc)}${mode === 'exchange' ? exchangeLobby(g) : ''}
@@ -1038,6 +1053,7 @@ function captureForms() {
 }
 function clearRoomHeader() {
   $('echoViewer')?.close();
+  $('reportDialog')?.close();
   $('siteHeader').classList.remove('inRoom');
   $('identity').hidden = true;
   $('roomControls').hidden = true;
@@ -1050,6 +1066,7 @@ function updateRoomMenu(sameTurn) {
   const slot = $('roomControls');
   const open = sameTurn && $('roomTools')?.open;
   const boardOpen = open && $('boardTools')?.open;
+  const reportsOpen = open && $('reports')?.open;
   const top = slot.querySelector('.roomSheet')?.scrollTop ?? 0;
   const focus = slot.contains(document.activeElement)
     ? document.activeElement
@@ -1058,6 +1075,7 @@ function updateRoomMenu(sameTurn) {
   slot.innerHTML = adminMenu(g, room, button, esc);
   if (open) $('roomTools').open = true;
   if (boardOpen) $('boardTools').open = true;
+  if (reportsOpen && $('reports')) $('reports').open = true;
   if (open) slot.querySelector('.roomSheet').scrollTop = top;
   if (focus) {
     const cmd = focus.dataset.cmd;
@@ -1094,6 +1112,33 @@ function dismissMenu(focus = false) {
   $('roomTools').open = false;
   if (focus)
     $('roomTools').querySelector('summary').focus({ preventScroll: true });
+}
+function reportDialog() {
+  const dialog = document.createElement('dialog');
+  dialog.id = 'reportDialog';
+  dialog.setAttribute('aria-labelledby', 'reportTitle');
+  const people = g.players
+    .filter((p) => p.number !== g.me)
+    .map((p) => `<option value="${p.number}">${esc(p.nick)}</option>`)
+    .join('');
+  dialog.innerHTML = `<h2 id="reportTitle">Повідомити про порушення</h2>
+    <p>Адміністратор кімнати побачить причину й вибраний нік, без твого імені або приватних карток. Якщо проблема з адміністратором, можна переобрати його в меню «Кімната».</p>
+    <form method="dialog" class="stack">
+    <label>На що скаржишся?<select name="subject"><option value="0">Контент у кімнаті</option>${people}</select></label>
+    <label>Причина<select name="reason"><option value="abuse">Образи або погрози</option><option value="content">Неприйнятний контент</option><option value="personal">Чужі особисті дані</option><option value="spam">Спам</option></select></label>
+    <button class="primary" value="send">Надіслати скаргу</button>
+    <button class="quiet" value="cancel">Скасувати</button></form>`;
+  dialog.onclose = () => {
+    const form = dialog.querySelector('form');
+    dialog.remove();
+    if (dialog.returnValue === 'send')
+      send('reportIssue', {
+        number: Number(form.elements.subject.value),
+        reason: form.elements.reason.value,
+      });
+  };
+  document.body.append(dialog);
+  dialog.showModal();
 }
 document.addEventListener('click', (e) => {
   if (!e.target.closest('#roomTools')) dismissMenu();
@@ -1471,6 +1516,8 @@ app.addEventListener(
 app.onsubmit = async (e) => {
   e.preventDefault();
   const form = e.target;
+  if (mobile && ['setup', 'join'].includes(form.id) && !mobile.accept(form))
+    return;
   if (form.dataset.action) {
     const data = Object.fromEntries(new FormData(form));
     if (form.dataset.action === 'say') {
@@ -1571,6 +1618,8 @@ $('roomControls').onclick = app.onclick = async (e) => {
     case 'dismissTools':
       dismissMenu(true);
       return;
+    case 'reportIssue':
+      return reportDialog();
     case 'inspire':
       return inspire(btn.form);
     case 'moveSplit':

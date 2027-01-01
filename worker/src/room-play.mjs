@@ -11,6 +11,29 @@ export const isFinal = (g) =>
   g.phase === 'result' &&
   (g.mode === 'witness' ? g.winner != null : g.round >= g.rounds);
 
+// No private cards, message text or reporter identity are sent to the admin.
+// A target of zero flags the content itself (including anonymous answers).
+export function reportIssue(g, p, { number, reason }) {
+  check(p.number !== g.admin && p.reportTurn !== g.turn, 'Скаргу вже надіслано.');
+  const subject = find(g, number);
+  check(number === 0 || (subject && subject !== p), 'Учасник уже вийшов.');
+  const labels = {
+    abuse: 'Образи або погрози',
+    content: 'Неприйнятний контент',
+    personal: 'Чужі особисті дані',
+    spam: 'Спам',
+  };
+  check(typeof reason === 'string' && Object.hasOwn(labels, reason));
+  p.reportTurn = g.turn;
+  const report = {
+    target: number,
+    subject: subject?.nick ?? 'Контент у кімнаті',
+    reason: labels[reason],
+    round: g.round,
+  };
+  g.reports = [...(g.reports || []).slice(-19), report];
+}
+
 export function transfer(g, number) {
   check(
     find(g, number)?.online && number !== g.admin,
@@ -256,6 +279,12 @@ export function sharedState(g, p) {
     handover: g.handover,
   };
   if (p) {
+    if (p.number === g.admin) {
+      const reports = g.reports
+        ?.filter((r) => r.target !== g.admin)
+        .map(({ subject, reason, round }) => ({ subject, reason, round }));
+      if (reports?.length) state.reports = reports;
+    } else state.canReport = p.reportTurn !== g.turn;
     if (['lobby', 'result'].includes(g.phase))
       state.canStart = isFinal(g) || canStart(g);
     else if (p.number === g.admin) state.canRestart = canStart(g);
